@@ -1,9 +1,9 @@
-# finance-v2
+# p-switch
 
-finance v2 collects the records of assets held in several accounts into one
+p-switch collects the records of assets held in several accounts into one
 place and shows the total value, the allocation, and the history on one
-dashboard. It is a tool for one person and runs on a home server. The name is
-provisional. It replaces the stopped Python project `mkuri/finance`.
+dashboard. It is a tool for one person and runs on a home server. It
+replaces the stopped Python project `mkuri/finance`.
 
 ## Read first
 
@@ -41,8 +41,7 @@ and read every document that your task touches before you change code.
 ## Code
 
 - Go, standard library first, and plain PostgreSQL features first. Module
-  path: `github.com/mkuri/finance-v2` (provisional, follows the repository
-  name).
+  path: `github.com/mkuri/p-switch`.
 - Feature packages under `internal/<feature>/` with `domain.go`,
   `service.go`, `store.go`, and `handler.go`; shared provider-neutral code in
   `internal/core/`; shared provider-specific code in `internal/platform/`;
