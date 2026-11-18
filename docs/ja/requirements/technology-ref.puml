@@ -15,7 +15,7 @@ cloud "External services" {
 node "Home server" {
   [Reverse proxy (home-infra)] as proxy
   [Backup (home-infra)] as backup
-  package "finance v2 (Docker Compose)" {
+  package "p-switch (Docker Compose)" {
     [web (Go)] as web
     [worker (Go)] as worker
     database "PostgreSQL" as db

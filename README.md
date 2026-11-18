@@ -1,9 +1,8 @@
-# finance-v2
+# p-switch
 
-finance v2 collects the records of assets held in several accounts into one
+p-switch collects the records of assets held in several accounts into one
 place and shows the total value, the allocation, and the history on one
-dashboard. It is a tool for one person and runs on a home server. The name is
-provisional.
+dashboard. It is a tool for one person and runs on a home server.
 
 It replaces the stopped Python project `mkuri/finance`. There is no code yet:
 the repository holds the requirement documents first.
