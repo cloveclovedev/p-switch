@@ -7,7 +7,7 @@ provisional. It replaces the stopped Python project `mkuri/finance`.
 
 ## Read first
 
-All documents are in Japanese under `docs/ja/`. Start at `docs/ja/index.md`
+All documents are in Japanese under `docs/ja/`. Start at `docs/ja/requirements/index.md`
 and read every document that your task touches before you change code.
 
 - `docs/ja/requirements/overview.md` holds the goal, scope, and phases.
@@ -15,6 +15,8 @@ and read every document that your task touches before you change code.
   holds the rules of the code structure.
 - `docs/ja/requirements/backlog.md` lists candidate features that are not in
   the current version. Do not build those things.
+- `*.ref.md` files are reference drafts, not the source of truth. The
+  Maintainer writes `overview.md` first; fill the other pages from it.
 - Use the `cumin-trace-docs` skill before you write a requirement or design
   document.
 

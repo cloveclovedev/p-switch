@@ -10,14 +10,14 @@ the repository holds the requirement documents first.
 
 ## Documents
 
-The documents are in Japanese. Start at [docs/ja/index.md](docs/ja/index.md).
+The documents are in Japanese. Start at [docs/ja/requirements/index.md](docs/ja/requirements/index.md).
 
-- [Requirements overview](docs/ja/requirements/overview.md): problems, goal,
-  scope, and phases
-- [Technology](docs/ja/requirements/technology.md): the technologies and the
-  reasons, and the rules of the code structure
-- [Backlog](docs/ja/requirements/backlog.md): candidate features that are not
-  in v0.1
+The requirement pages are still the empty templates of `cumin-trace init`.
+The Maintainer writes `docs/ja/requirements/overview.md` first. Two reference
+drafts sit next to the templates and are removed once the real pages exist:
+
+- [overview.ref.md](docs/ja/requirements/overview.ref.md)
+- [technology.ref.md](docs/ja/requirements/technology.ref.md)
 
 ## Check the documents
 
