@@ -1,5 +1,7 @@
 # p-switch
 
+<img src="assets/icon/icon-128.png" alt="p-switch icon" width="128" height="128">
+
 p-switch collects the records of assets held in several accounts into one
 place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
