@@ -33,7 +33,7 @@ and read every document that your task touches before you change code.
 ## How we work
 
 - Requirement first. Every behavior traces to a requirement such as
-  `FIN-ASSET-001`. If no requirement covers a behavior, ask.
+  `PSW-ASSET-001`. If no requirement covers a behavior, ask.
 - Test first. A requirement verified by `test` gets a test that proves it.
 - Verify external APIs (Binance, price sources) in their official
   documentation before use, and say which page you checked.
