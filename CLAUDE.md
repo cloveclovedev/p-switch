@@ -15,8 +15,7 @@ and read every document that your task touches before you change code.
   holds the rules of the code structure.
 - `docs/ja/requirements/backlog.md` lists candidate features that are not in
   the current version. Do not build those things.
-- `*.ref.md` files are reference drafts, not the source of truth. The
-  Maintainer writes `overview.md` first; fill the other pages from it.
+- The Maintainer writes `overview.md`; fill the other pages from it.
 - Use the `cumin-trace-docs` skill before you write a requirement or design
   document.
 
