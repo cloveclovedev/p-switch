@@ -50,8 +50,5 @@ and read every document that your task touches before you change code.
   for them in Go.
 - Code, comments, test names, commit messages, and pull request titles are in
   English. Documents under `docs/ja/` are in Japanese.
-- In Japanese documents, put no space between Japanese text and English
-  words, numbers, or code spans (`APIで`, `v0.1の`, `` `PSW`とする ``), and use
-  full-width parentheses (`家のネットワーク（tailnet）`).
 - Do not write requirement IDs in code, comments, test names, or
   configuration files. Name them in issues and pull requests.
