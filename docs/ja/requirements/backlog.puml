@@ -1,0 +1,46 @@
+@startuml backlog
+title Goals, v0.1, and the backlog
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Goals" {
+  rectangle "Automatic update\nof the asset status" as g_update
+  rectangle "Visualization\nof the asset status" as g_visual
+  rectangle "Automatic\nasset management" as g_manage
+  rectangle "Automatic\ntax return" as g_tax
+}
+
+rectangle "v0.1" {
+  rectangle "Collection and manual entry\nof holding records" as v_asset
+  rectangle "Collection of prices" as v_price
+  rectangle "Dashboard: total valuation,\nallocation, history" as v_dash
+  rectangle "Import from\nthe current finance" as v_import
+}
+
+rectangle "Backlog" {
+  rectangle "Allocation by asset class\nand region" as b_xray
+  rectangle "Life-strategy indicators" as b_kpi
+  rectangle "Monthly cash flow,\nfixed costs" as b_cash
+  rectangle "Notifications: cash level,\nundefined asset, monthly report,\nIPO schedule" as b_notify
+  rectangle "Asset goal" as b_goal
+  rectangle "Allocation drift notification" as b_drift
+  rectangle "Automatic crypto purchases" as b_dca
+  rectangle "Automatic allocation change" as b_rebalance
+  rectangle "Input to the accounting\nsoftware (freee)" as b_tax
+}
+
+g_update --> v_asset
+g_update --> v_price
+g_update --> v_import
+g_visual --> v_dash
+g_visual --> b_xray
+g_visual --> b_kpi
+g_visual --> b_cash
+g_visual --> b_notify
+g_manage --> b_goal
+g_manage --> b_drift
+g_manage --> b_dca
+g_manage --> b_rebalance
+g_tax --> b_tax
+@enduml
