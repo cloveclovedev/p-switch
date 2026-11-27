@@ -1,0 +1,40 @@
+@startuml technology
+title Technology overview
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+
+node "Home server" {
+  package "home-infra" {
+    [Reverse proxy] as proxy
+    folder "Backup drop directory\n(p-switch)" as drop
+    [Backup job (restic)] as backup
+  }
+  package "p-switch (Docker Compose)" {
+    [web (Go)] as web
+    database "PostgreSQL" as db
+    [worker (Go)] as worker
+  }
+}
+
+cloud "External services" {
+  [Binance API] as binance
+  [Price source] as prices
+  [Healthchecks.io] as hc
+  [Backblaze B2] as b2
+}
+
+user --> proxy : HTTPS, tailnet only
+proxy --> web
+web --> db
+worker --> db
+worker --> binance : read holdings and prices
+worker --> prices : read prices
+worker --> hc : job results, including the dump
+worker --> drop : daily pg_dump
+drop <-- backup : daily snapshot
+backup --> b2 : off-site copy
+backup --> hc : snapshot and copy results
+@enduml
