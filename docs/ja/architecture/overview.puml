@@ -1,0 +1,46 @@
+@startuml overview
+title Layers and the direction of dependencies
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+package "cmd/" {
+  [web: main.go] as web
+  [worker: main.go] as worker
+}
+
+package "internal/<feature>/" {
+  [handler.go\nHTTP entry] as handler
+  [service.go\nuse cases] as service
+  [domain.go\ntypes and pure rules] as domain
+  [store.go\nSQL] as store
+  interface "interface of an\nexternal service" as port
+}
+
+package "internal/platform/" {
+  [provider-specific adapters\n(Binance, ...)] as platform
+}
+
+package "internal/core/" {
+  [provider-neutral foundations\n(config, logging, HTTP, DB, jobs)] as core
+}
+
+database "PostgreSQL" as db
+cloud "External services" as ext
+
+web --> handler : wires
+worker --> service : wires
+web ..> platform : wires
+worker ..> platform : wires
+
+handler --> service
+service --> domain
+service --> store
+service --> port
+platform ..|> port : implements
+
+store --> core
+handler --> core
+platform --> core
+store --> db
+platform --> ext
+@enduml
