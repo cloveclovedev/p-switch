@@ -1,0 +1,28 @@
+@startuml glossary
+title Terms of the asset status
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Account" as account
+rectangle "Asset definition" as definition
+rectangle "Asset" as asset
+rectangle "Holding record\n(account, asset, quantity, time)" as holding
+rectangle "Price\n(asset, time)" as price
+rectangle "Valuation\n(quantity x price, in JPY)" as valuation
+rectangle "Allocation\n(share of the total valuation)" as allocation
+rectangle "History\n(change over time)" as history
+rectangle "Asset goal" as goal
+
+definition --> asset : describes
+account --> holding : holds
+asset --> holding : is held as
+asset --> price : has
+holding --> valuation
+price --> valuation
+valuation --> allocation
+valuation --> history
+allocation --> history
+goal ..> valuation : compared with
+goal ..> allocation : compared with
+@enduml
