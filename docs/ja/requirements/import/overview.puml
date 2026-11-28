@@ -1,0 +1,32 @@
+@startuml overview
+title IMPORT: one-time import from the past product
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+database "Data of the\npast product" as old {
+  rectangle "Holding history" as oldh
+  rectangle "Price history" as oldp
+  rectangle "Weekly totals" as oldt
+}
+file "Mapping file\n(old account and code\n-> account and asset)" as map
+
+rectangle "p-switch" {
+  [Import command] as cmd
+  database "PostgreSQL" as db {
+    rectangle "Holding records\n(source: import)" as holdings
+    rectangle "Prices\n(source: import)" as prices
+  }
+  rectangle "Report\n(counts, skipped rows,\ndifference of totals)" as report
+}
+
+user --> cmd : runs once by hand
+oldh --> cmd
+oldp --> cmd
+oldt --> cmd : for comparison only
+map --> cmd
+cmd --> holdings
+cmd --> prices
+cmd --> report
+@enduml
