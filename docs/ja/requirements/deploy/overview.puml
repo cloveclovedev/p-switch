@@ -1,0 +1,36 @@
+@startuml overview
+title DEPLOY: running on the home server
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+
+node "Home server" {
+  package "home-infra" {
+    [Reverse proxy] as proxy
+    folder "Backup drop directory" as drop
+    [Secret delivery\n(systemd-creds, bws)] as secrets
+  }
+  package "p-switch (Docker Compose)" {
+    [migrate (one-shot)] as migrate
+    [web] as web
+    [worker] as worker
+    database "PostgreSQL" as db
+  }
+}
+
+cloud "Healthchecks.io" as hc
+cloud "Discord" as discord
+
+user --> proxy : tailnet only
+proxy --> web : /, /livez, /readyz
+migrate --> db : before the switch
+web --> db
+worker --> db : job runs
+worker --> drop : daily dump
+worker --> hc : success, failure
+hc --> discord : failed or missing runs
+secrets --> web : files
+secrets --> worker : files
+@enduml
