@@ -12,10 +12,10 @@ rectangle "Goals" {
 }
 
 rectangle "v0.1" {
-  rectangle "Collection and manual entry\nof holding records" as v_asset
-  rectangle "Collection of prices" as v_price
+  rectangle "Automatic retrieval and manual entry\nof holding records" as v_asset
+  rectangle "Automatic retrieval of prices" as v_price
   rectangle "Dashboard: total valuation,\nallocation, history" as v_dash
-  rectangle "Import from\nthe current finance" as v_import
+  rectangle "Import from\nthe past product" as v_import
 }
 
 rectangle "Backlog" {
