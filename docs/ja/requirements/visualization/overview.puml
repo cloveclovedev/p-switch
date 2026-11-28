@@ -1,0 +1,34 @@
+@startuml overview
+title VISUALIZATION: from records to the dashboard
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Holding records" as holdings
+rectangle "Prices" as prices
+rectangle "Asset definitions\n(asset class)" as definitions
+
+rectangle "Calculation (in Go, decimal)" {
+  rectangle "Holdings on a day" as onday
+  rectangle "Valuation\n(quantity x price, in JPY)" as valuation
+}
+
+rectangle "Dashboard" {
+  rectangle "Total valuation" as total
+  rectangle "Allocation\n(by asset, account, asset class)" as allocation
+  rectangle "History" as history
+  rectangle "Holdings table" as table
+  rectangle "Warnings\n(stale records, missing prices)" as warnings
+}
+
+holdings --> onday
+onday --> valuation
+prices --> valuation
+valuation --> total
+valuation --> allocation
+definitions --> allocation
+valuation --> history
+valuation --> table
+holdings --> warnings
+prices --> warnings
+@enduml
