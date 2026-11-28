@@ -1,0 +1,24 @@
+# p-switch
+
+資産状況を1箇所に整理して把握し、資産を目標どおりにコントロールするためのツール。
+
+## 概要
+
+- [要求仕様書](requirements/overview.md)
+- [技術要素](requirements/technology.md)
+- [用語集](requirements/glossary.md)
+- [バックログ](requirements/backlog.md)
+
+## 要件
+
+- [要件一覧](requirements/index.md)
+- [口座、資産の定義、保有記録](requirements/asset/index.md)
+- [価格](requirements/price/index.md)
+- [資産状況の可視化](requirements/visualization/index.md)
+- [過去のプロダクトのデータのインポート](requirements/import/index.md)
+- [ホームサーバでの動作](requirements/deploy/index.md)
+
+## 設計
+
+- [ソースコード全体構成](architecture/overview.md)
+- [文書のサイト](designs/docs-site/index.md)
