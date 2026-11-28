@@ -178,5 +178,5 @@ p-switchの画面は、tailnetの中からだけ開ける。Composeの定義は�
 ## 未決事項
 
 - ホームサーバへの載せ方（デプロイを誰が起動するか、シークレットをどう届けるか）は、home-infraで決める（[home-infra#154](https://github.com/mkuri/home-infra/issues/154)）
-- 文書のサイトの配り方は、[文書のサイトの設計](../../designs/docs-site/index.md)に書く。ホスト名は、home-infraで決める
+- 文書のサイトの配り方は、[文書のサイトの設計](../../designs/docs-site/index.md)に書く
 - バックアップの受け渡し場所の形と、スナップショットの間隔は、home-infraで決める（[home-infra#158](https://github.com/mkuri/home-infra/issues/158)）。決まったら、PSW-DEPLOY-010の分析を書く

@@ -30,9 +30,10 @@ Status: Draft
 
 ### 文書のサイトは、アプリとは別のホスト名にする
 
-サイトは、p-switchの画面とは別のホスト名で配る。サイトの`base`は`/`のままにする。
+サイトは、p-switchの画面とは別のホスト名`docs.p-switch.home.mkuri.dev`で配る。画面のホスト名は`p-switch.home.mkuri.dev`を見込む。サイトの`base`は`/`のままにする。
 
 - 理由: 画面より先に、文書だけを配り始められる。サイトのURLにパスの前置きが要らず、`.cumin-trace.toml`の設定が増えない。
+- 理由: ホスト名の`home`は、ホームサーバで動いていることを示す。home-infraのほかのアプリ（`<アプリ>.home.mkuri.dev`）と同じ並びにする。
 - 採らなかった案: 画面のホスト名の下の`/docs`。Caddyの1つのサイトの定義に、アプリへの受け渡しと静的なファイルの配信が混ざる。画面のルーティングが`/docs`を避ける必要も出る。
 
 ### ビルドはGitHub Actionsで行い、ホームサーバは出来上がったファイルを取るだけにする
@@ -60,7 +61,6 @@ Status: Draft
 
 ## 未決事項
 
-- ホスト名。home-infraの今の並び（`<アプリ>.home.mkuri.dev`）に合わせるなら、`docs.p-switch.home.mkuri.dev`になる。`home`を入れるかどうかは、p-switchの画面のホスト名と一緒に、home-infraで決める
 - アーティファクトを取るトークンの権限。fine-grainedのpersonal access tokenで、対象を`mkuri/p-switch`だけにし、Actionsの読み取りだけを付ければ足りる見込みである。[アーティファクトのAPIの文書](https://docs.github.com/en/rest/actions/artifacts)で読めたのは、classicのトークンには`repo`のスコープが要ることだけである。実装のときに確かめる
 - ホームサーバが取りに行く間隔。home-infraのサイトと同じ1時間ごとを見込む
 - アーティファクトを残す日数。1日に1回ビルドするので、数日で足りる
