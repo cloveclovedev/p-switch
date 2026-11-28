@@ -13,7 +13,7 @@ rectangle "p-switch" {
   database "PostgreSQL" as db {
     rectangle "Accounts" as accounts
     rectangle "Asset definitions" as definitions
-    rectangle "Holding records\n(account, asset, date, quantity, source)" as holdings
+    rectangle "Holding records\n(account, asset, date, quantity, record method)" as holdings
   }
 }
 
@@ -21,9 +21,9 @@ user --> web : registers accounts\nand asset definitions
 user --> web : manual entry
 web --> accounts
 web --> definitions
-web --> holdings : source: manual entry
+web --> holdings : recorded by: manual entry
 worker --> exchange : reads holdings,\nread-only key
-worker --> holdings : source: automatic retrieval
+worker --> holdings : recorded by: automatic retrieval
 accounts <.. holdings
 definitions <.. holdings
 @enduml

@@ -12,7 +12,7 @@ rectangle "p-switch" {
   [worker] as worker
   [web] as web
   database "PostgreSQL" as db {
-    rectangle "Asset definitions\n(price method, symbol, currency)" as definitions
+    rectangle "Asset definitions\n(price method, code, currency)" as definitions
     rectangle "Prices\n(asset or currency, date, value, source)" as prices
   }
   rectangle "Price in JPY on a day\n(latest price on or before the day\nx FX rate)" as jpy
