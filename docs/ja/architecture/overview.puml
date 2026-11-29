@@ -21,16 +21,19 @@ package "internal/platform/" {
 }
 
 package "internal/core/" {
+  [config\nload the settings] as config
   [httpserver\nserve and stop cleanly] as httpserver
   [health\n/livez] as health
-  [other provider-neutral foundations\n(config, logging, DB, jobs; not written yet)] as core
+  [other provider-neutral foundations\n(logging, DB, jobs; not written yet)] as core
 }
 
+file "config/p-switch.toml" as settings
 database "PostgreSQL" as db
 cloud "External services" as ext
 
 web --> handler : wires
 worker --> service : wires
+web --> config : loads
 web --> httpserver : starts
 web --> health : wires
 web ..> platform : wires
@@ -42,6 +45,7 @@ service --> store
 service --> port
 platform ..|> port : implements
 
+config --> settings : reads
 store --> core
 handler --> core
 platform --> core
