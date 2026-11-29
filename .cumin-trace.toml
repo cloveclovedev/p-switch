@@ -2,4 +2,4 @@
 prefix = "PSW"
 
 # The allowed areas. Add an area here before you write its first requirement.
-areas = ["ASSET", "PRICE", "VISUALIZATION", "IMPORT", "DEPLOY", "SECURITY", "DOCS", "WORKER", "MONITOR", "BACKUP"]
+areas = ["ASSET", "PRICE", "VALUATION", "VISUALIZATION", "IMPORT", "DEPLOY", "SECURITY", "DOCS", "WORKER", "MONITOR", "BACKUP"]

@@ -1,0 +1,18 @@
+@startuml overview
+title VALUATION: calculating the valuation
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Holding records\n(quantity held on a day)" as holdings
+rectangle "Prices\n(price in JPY on a day)" as prices
+rectangle "Valuation on a day\n(quantity x price, decimal, no rounding)" as valuation
+rectangle "Assets with no price\n(left out)" as noprice
+rectangle "Dashboard\n(VISUALIZATION)" as dashboard
+
+holdings --> valuation
+prices --> valuation
+prices ..> noprice : no price on or before the day
+valuation --> dashboard : today and every past day
+noprice ..> dashboard : listed, not in the total
+@enduml
