@@ -1,12 +1,12 @@
 # ドキュメントサイトの設計
 
-Status: Draft
+Status: Approved
 
 要件文書、設計文書、要件の進捗を載せたサイトを、どこでビルドし、どこから配り、誰が開けるかを決める。
 
 ## 要件
 
-- [ホームサーバでの動作](../../requirements/deploy/index.md)
+- [ドキュメントサイト](../../requirements/docs/index.md)
   - `PSW-DOCS-001` ドキュメントサイトはtailnetの中からだけ開く
   - `PSW-DOCS-002` ドキュメントサイトは自動で更新される
 
@@ -26,7 +26,7 @@ Status: Draft
 
 - 理由: p-switchの画面と同じ「tailnetの中からだけ開く」に揃う。文書をホームサーバの外に置かず、新しく信頼する相手が増えない。home-infraのサイトが、同じAstro + Starlightのサイトを同じCaddyから配っていて、仕組みがすでにある。
 - 採らなかった案: Cloudflare Workersの静的アセットとCloudflare Access。GitHub Actionsから直接デプロイでき、ホームサーバの側に置くものがないので、日々の管理はこちらが軽い。tailnetの外からも読める。採らなかったのは、文書がCloudflareに載ることと、アクセス制限の設定という別の管理の対象が増えることのためである。ホームサーバが長く止まるようになったら、この案を見直す。
-- 採らなかった案: GitHub Pages。privateのリポジトリのサイトを非公開にできるのは、Enterpriseのプランだけである。
+- 採らなかった案: GitHub Pages。サイトを非公開で配れるのは、GitHub Enterprise Cloudを使う組織だけである（[GitHubの文書](https://docs.github.com/en/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site)）。
 
 ### ドキュメントサイトは、アプリとは別のホスト名にする
 
