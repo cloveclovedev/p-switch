@@ -22,6 +22,7 @@ definitions --> worker : which price to fetch
 worker --> exchange : public price API
 worker --> sources
 worker --> prices : source: automatic retrieval
+worker --> prices : estimate\n(base asset price x factor)
 user --> web : manual entry of a price
 web --> prices : source: manual entry
 prices --> jpy
