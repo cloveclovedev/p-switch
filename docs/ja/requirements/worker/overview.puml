@@ -1,0 +1,17 @@
+@startuml overview
+title WORKER: behavior common to all jobs
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Settings\n(job times, time zone)" as settings
+[worker] as worker
+database "PostgreSQL" as db {
+  rectangle "Job run records\n(name, start, end, result, reason)" as runs
+}
+rectangle "Jobs\n(retrieval, dump, ...)" as jobs
+settings --> worker
+worker --> jobs : at the set time
+worker --> runs : every run
+runs --> worker : on start: find runs missed while stopped
+@enduml

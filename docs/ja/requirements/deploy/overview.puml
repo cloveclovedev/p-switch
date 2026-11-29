@@ -1,0 +1,27 @@
+@startuml overview
+title DEPLOY: placing and replacing p-switch
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+cloud "CI\n(builds the image)" as ci
+cloud "Registry" as registry
+node "Home server" {
+  package "p-switch (Docker Compose)" {
+    [migrate (one-shot)] as migrate
+    [web] as web
+    [worker] as worker
+    database "PostgreSQL" as db
+  }
+}
+node "Local machine" {
+  [Same stack,\none command] as local
+}
+ci --> registry : image by digest
+registry --> migrate
+migrate --> db : before the switch
+migrate ..> web : then replace
+migrate ..> worker : then replace
+web --> db
+worker --> db
+@enduml

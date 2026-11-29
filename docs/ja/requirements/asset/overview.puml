@@ -1,0 +1,29 @@
+@startuml overview
+title ASSET: accounts, asset definitions, and holding records
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+cloud "Exchange\n(Binance Japan)" as exchange
+
+rectangle "p-switch" {
+  [web] as web
+  [worker] as worker
+  database "PostgreSQL" as db {
+    rectangle "Accounts" as accounts
+    rectangle "Asset definitions" as definitions
+    rectangle "Holding records\n(account, asset, date, quantity, record method)" as holdings
+  }
+}
+
+user --> web : registers accounts\nand asset definitions
+user --> web : manual entry
+web --> accounts
+web --> definitions
+web --> holdings : recorded by: manual entry
+worker --> exchange : reads holdings,\nread-only key
+worker --> holdings : recorded by: automatic retrieval
+accounts <.. holdings
+definitions <.. holdings
+@enduml
