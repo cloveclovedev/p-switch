@@ -21,4 +21,4 @@
 ## 設計
 
 - [ソースコード全体構成](architecture/overview.md)
-- [文書のサイト](designs/docs-site/index.md)
+- [ドキュメントサイト](designs/docs-site/index.md)

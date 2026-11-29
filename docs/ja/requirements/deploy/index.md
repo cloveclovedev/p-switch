@@ -156,9 +156,9 @@ p-switchの画面はtailnetの中からだけ開ける。Composeの定義はホ�
 
 ---
 
-### 文書のサイト
+### ドキュメントサイト
 
-#### `PSW-DEPLOY-017` 文書のサイトはtailnetの中からだけ開く
+#### `PSW-DEPLOY-017` ドキュメントサイトはtailnetの中からだけ開く
 
 要件文書、設計文書、要件の進捗を載せたサイトは、tailnetの中からだけ開ける。
 
@@ -166,7 +166,7 @@ p-switchの画面はtailnetの中からだけ開ける。Composeの定義はホ�
 
 ---
 
-#### `PSW-DEPLOY-018` 文書のサイトは自動で更新される
+#### `PSW-DEPLOY-018` ドキュメントサイトは自動で更新される
 
 `main`に入った文書の変更は手作業なしで、1日以内にサイトに反映される。サイトを更新する処理が失敗したときは、前のバージョンを配信し続け、失敗をユーザーに知らせる。
 
@@ -178,5 +178,5 @@ p-switchの画面はtailnetの中からだけ開ける。Composeの定義はホ�
 ## 未決事項
 
 - ホームサーバへのデプロイの方法（デプロイを誰が起動するか、シークレットをどう届けるか）は、home-infraで決める（[home-infra#154](https://github.com/mkuri/home-infra/issues/154)）
-- 文書のサイトの配信の方法は[文書のサイトの設計](../../designs/docs-site/index.md)に書く
+- ドキュメントサイトの配信の方法は[ドキュメントサイトの設計](../../designs/docs-site/index.md)に書く
 - バックアップの受け渡し場所の形と、スナップショットの間隔は、home-infraで決める（[home-infra#158](https://github.com/mkuri/home-infra/issues/158)）。決まったら、PSW-DEPLOY-010の分析を書く

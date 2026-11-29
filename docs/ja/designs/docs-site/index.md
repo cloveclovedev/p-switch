@@ -1,20 +1,20 @@
-# 文書のサイトの設計
+# ドキュメントサイトの設計
 
 Status: Draft
 
-要件文書、設計文書、要件の進み具合を載せたサイトを、どこでビルドし、どこから配り、誰が開けるかを決める。
+要件文書、設計文書、要件の進捗を載せたサイトを、どこでビルドし、どこから配り、誰が開けるかを決める。
 
 ## 要件
 
 - [ホームサーバでの動作](../../requirements/deploy/index.md)
-  - `PSW-DEPLOY-017` 文書のサイトはtailnetの中からだけ開く
-  - `PSW-DEPLOY-018` 文書のサイトは自動で新しくなる
+  - `PSW-DEPLOY-017` ドキュメントサイトはtailnetの中からだけ開く
+  - `PSW-DEPLOY-018` ドキュメントサイトは自動で更新される
 
 ## 全体像
 
 この設計は、[ソースコード全体構成](../../architecture/overview.md)のGoのパッケージにはあたらない。関わるのは、このリポジトリの`site/`とGitHub Actionsのワークフロー、そしてhome-infraである。
 
-![文書のサイトのビルドと配信](docs-site-flow.svg)
+![ドキュメントサイトのビルドと配信](docs-site-flow.svg)
 
 図の元ファイル: [docs-site-flow.puml](docs-site-flow.puml)
 
@@ -28,7 +28,7 @@ Status: Draft
 - 採らなかった案: Cloudflare Workersの静的アセットとCloudflare Access。GitHub Actionsから直接デプロイでき、ホームサーバの側に置くものがないので、日々の管理はこちらが軽い。tailnetの外からも読める。採らなかったのは、文書がCloudflareに載ることと、アクセス制限の設定という別の管理の対象が増えることのためである。ホームサーバが長く止まるようになったら、この案を見直す。
 - 採らなかった案: GitHub Pages。privateのリポジトリのサイトを非公開にできるのは、Enterpriseのプランだけである。
 
-### 文書のサイトは、アプリとは別のホスト名にする
+### ドキュメントサイトは、アプリとは別のホスト名にする
 
 サイトは、p-switchの画面とは別のホスト名`docs.p-switch.home.mkuri.dev`で配る。画面のホスト名は`p-switch.home.mkuri.dev`を見込む。サイトの`base`は`/`のままにする。
 
