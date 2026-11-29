@@ -18,6 +18,14 @@ import (
 // Open reads the password file and returns a database that is ready to
 // connect. Open does not connect.
 func Open(cfg config.Database) (*sql.DB, error) {
+	conn, err := connConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return stdlib.OpenDB(*conn), nil
+}
+
+func connConfig(cfg config.Database) (*pgx.ConnConfig, error) {
 	password, err := readPassword(cfg.PasswordFile)
 	if err != nil {
 		return nil, err
@@ -31,13 +39,14 @@ func Open(cfg config.Database) (*sql.DB, error) {
 		"user":    {cfg.User},
 		"sslmode": {cfg.SSLMode},
 	}
-	conn, err := pgx.ParseConfig("postgres:///?" + query.Encode())
+	// pgx does not decode "+" as a space.
+	conn, err := pgx.ParseConfig("postgres:///?" + strings.ReplaceAll(query.Encode(), "+", "%20"))
 	if err != nil {
 		return nil, fmt.Errorf("database settings: %w", err)
 	}
 	// This also replaces a password that pgx took from PGPASSWORD or a passfile.
 	conn.Password = password
-	return stdlib.OpenDB(*conn), nil
+	return conn, nil
 }
 
 // readPassword returns the content of the file at path without the trailing

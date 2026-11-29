@@ -56,6 +56,37 @@ func TestOpen_ConnectsWithPasswordOfFile(t *testing.T) {
 	})
 }
 
+func TestConnConfig_KeepsSpecialCharacters(t *testing.T) {
+	const special = ` a b+c%20d'"@:/?#&=\ `
+	for _, tt := range []struct{ name, host string }{
+		{"host with a space and a plus", "a b+c%20d"},
+		{"IPv6 address", "::1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := connConfig(config.Database{
+				Host: tt.host, Port: 5433, Name: "name" + special, User: "user" + special, SSLMode: "disable",
+				PasswordFile: databasetest.WritePasswordFile(t, special),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range []struct{ field, got, want string }{
+				{"host", got.Host, tt.host},
+				{"name", got.Database, "name" + special},
+				{"user", got.User, "user" + special},
+				{"password", got.Password, special},
+			} {
+				if f.got != f.want {
+					t.Errorf("%s = %q, want %q", f.field, f.got, f.want)
+				}
+			}
+			if got.Port != 5433 {
+				t.Errorf("port = %d, want 5433", got.Port)
+			}
+		})
+	}
+}
+
 func TestOpen_DoesNotConnect(t *testing.T) {
 	db, err := Open(config.Database{
 		Host: "127.0.0.1", Port: 1, Name: "p_switch", User: "p_switch", SSLMode: "disable",
