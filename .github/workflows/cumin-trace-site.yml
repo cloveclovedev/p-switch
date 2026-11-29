@@ -1,9 +1,10 @@
 name: cumin-trace site
 
 # Rebuilds the site with the progress of the requirements on every push to
-# main and once a day. The workflow does not publish the site. Add a last
-# step that puts site/dist/ where the site is published. The publish step
-# also needs its own write permissions.
+# main and once a day. The workflow does not publish the site. Its last step
+# stores site/dist/ as the artifact "site"; the home server fetches the
+# artifact of the latest successful run and serves it
+# (docs/ja/designs/docs-site/index.md).
 #
 # GitHub can delay or drop a scheduled run when the load is high, mostly at
 # the start of an hour. The minute 42 avoids the start of the hour.
@@ -59,3 +60,12 @@ jobs:
         run: npm --prefix site ci
       - name: Build the site
         run: npm --prefix site run build
+      # The home server serves the newest artifact. One build a day: a week
+      # of artifacts is enough to fall back on.
+      - name: Store the site as an artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/dist/
+          if-no-files-found: error
+          retention-days: 7
