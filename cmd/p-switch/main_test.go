@@ -110,10 +110,11 @@ func TestRun_WebListensOnAddressOfConfig(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		args []string
+		file string
 		want string
 	}{
-		{"flag", []string{"web", "-config", path}, "127.0.0.1:9000"},
-		{"default file", []string{"web"}, ":8080"},
+		{"flag", []string{"web", "-config", path}, path, "127.0.0.1:9000"},
+		{"default file", []string{"web"}, defaultConfig, ":8080"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(root)
@@ -125,6 +126,9 @@ func TestRun_WebListensOnAddressOfConfig(t *testing.T) {
 			})
 			if !errors.Is(err, errListen) {
 				t.Errorf("run = %v, want %v", err, errListen)
+			}
+			if err == nil || !strings.Contains(err.Error(), "http.address of "+tt.file) {
+				t.Errorf("run = %v, want an error that names http.address of %s", err, tt.file)
 			}
 			if got != tt.want {
 				t.Errorf("address = %q, want %q", got, tt.want)

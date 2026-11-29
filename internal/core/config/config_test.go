@@ -58,6 +58,8 @@ func TestLoad_RejectsWrongContent(t *testing.T) {
 		{"key in both cases", valid + "Address = \":8081\"\n", "unknown key: http.Address"},
 		{"key with a letter that folds to ASCII", "[http]\n\"addre\u017fs\" = \":8080\"\n", "unknown key: http."},
 		{"empty address", "[http]\naddress = \"\"\n", "http.address is empty"},
+		{"address with no port", "[http]\naddress = \"localhost\"\n", "http.address: address localhost: missing port"},
+		{"address with an empty port", "[http]\naddress = \":\"\n", "http.address \":\" has no port"},
 		{"no address", "[http]\n", "http.address is empty"},
 		{"empty file", "", "http.address is empty"},
 	} {

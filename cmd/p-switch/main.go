@@ -87,7 +87,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
-		return err
+		return fmt.Errorf("listen on http.address of %s: %w", *configPath, err)
 	}
 	return web(ctx, ln, webHandler())
 }

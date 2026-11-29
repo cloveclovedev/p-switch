@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -64,6 +65,13 @@ func parse(data string) (Config, error) {
 func (c Config) validate() error {
 	if c.HTTP.Address == "" {
 		return errors.New("http.address is empty")
+	}
+	_, port, err := net.SplitHostPort(c.HTTP.Address)
+	if err != nil {
+		return fmt.Errorf("http.address: %w", err)
+	}
+	if port == "" {
+		return fmt.Errorf("http.address %q has no port", c.HTTP.Address)
 	}
 	return nil
 }
