@@ -6,8 +6,16 @@ p-switch collects the records of assets held in several accounts into one
 place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
 
-It replaces the stopped Python project `mkuri/finance`. There is no code yet:
-the repository holds the requirement documents first.
+It replaces the stopped Python project `mkuri/finance`. The code is at its
+start: `web` answers its health check only.
+
+## Run and test
+
+```sh
+go run ./cmd/p-switch web             # serves on port 8080; Ctrl-C stops it
+curl -fsS localhost:8080/livez        # in another terminal
+go test -race ./...
+```
 
 ## Documents
 
