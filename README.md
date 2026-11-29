@@ -17,6 +17,9 @@ curl -fsS localhost:8080/livez        # in another terminal
 go test -race ./...
 ```
 
+`web` reads its settings from `config/p-switch.toml`. Run it at the top of the
+repository, or name another file with `-config <path>`.
+
 ## Documents
 
 The documents are in Japanese. Start at [docs/ja/requirements/index.md](docs/ja/requirements/index.md).

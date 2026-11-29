@@ -7,6 +7,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -39,9 +41,9 @@ func wait[T any](t *testing.T, ch <-chan T, what string) T {
 }
 
 func TestRun_WrongArgumentsPrintUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"unknown"}, {"web", "extra"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"web", "extra"}, {"web", "-unknown"}, {"web", "-config"}} {
 		var stderr bytes.Buffer
-		err := run(t.Context(), args, &stderr, func() (net.Listener, error) {
+		err := run(t.Context(), args, &stderr, func(string) (net.Listener, error) {
 			return nil, errors.New("listen must not be called")
 		})
 		if !errors.Is(err, errUsage) {
@@ -68,9 +70,10 @@ func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	ln := listenLoopback(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
+	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n")
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"web"}, io.Discard, func() (net.Listener, error) { return ln, nil })
+		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
 	}()
 
 	client := &http.Client{Timeout: timeout}
@@ -86,6 +89,88 @@ func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	stop()
 	if err := wait(t, done, "web did not return"); err != nil {
 		t.Errorf("run = %v, want nil", err)
+	}
+}
+
+func writeConfig(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRun_WebListensOnAddressOfConfig(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n")
+	for _, tt := range []struct {
+		name string
+		args []string
+		file string
+		want string
+	}{
+		{"flag", []string{"web", "-config", path}, path, "127.0.0.1:9000"},
+		{"default file", []string{"web"}, defaultConfig, ":8080"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(root)
+			errListen := errors.New("stop here")
+			var got string
+			err := run(t.Context(), tt.args, io.Discard, func(address string) (net.Listener, error) {
+				got = address
+				return nil, errListen
+			})
+			if !errors.Is(err, errListen) {
+				t.Errorf("run = %v, want %v", err, errListen)
+			}
+			if err == nil || !strings.Contains(err.Error(), "http.address of "+tt.file) {
+				t.Errorf("run = %v, want an error that names http.address of %s", err, tt.file)
+			}
+			if got != tt.want {
+				t.Errorf("address = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestListenWeb_UsesAddress(t *testing.T) {
+	taken := listenLoopback(t)
+	ln, err := listenWeb("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if host, _, _ := net.SplitHostPort(ln.Addr().String()); host != "127.0.0.1" {
+		t.Errorf("host = %q, want 127.0.0.1", host)
+	}
+	if ln, err := listenWeb(taken.Addr().String()); err == nil {
+		ln.Close()
+		t.Error("listenWeb on a taken address = nil error, want an error")
+	}
+}
+
+func TestRun_WrongConfigStopsTheStart(t *testing.T) {
+	const valid = "[http]\naddress = \":8080\"\n"
+	for _, tt := range []struct {
+		name, path string
+	}{
+		{"missing file", filepath.Join(t.TempDir(), "missing.toml")},
+		{"invalid TOML", writeConfig(t, "[http")},
+		{"unknown key", writeConfig(t, valid+"port = 1\n")},
+		{"empty value", writeConfig(t, "[http]\naddress = \"\"\n")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := run(t.Context(), []string{"web", "-config", tt.path}, io.Discard, func(string) (net.Listener, error) {
+				return nil, errors.New("listen must not be called")
+			})
+			if err == nil || !strings.Contains(err.Error(), tt.path) {
+				t.Errorf("run = %v, want an error that names %s", err, tt.path)
+			}
+		})
 	}
 }
 

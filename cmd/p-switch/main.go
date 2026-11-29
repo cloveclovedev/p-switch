@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,18 +15,23 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/health"
 	"github.com/mkuri/p-switch/internal/core/httpserver"
 )
 
-const usage = `Usage: p-switch <subcommand>
+const usage = `Usage: p-switch <subcommand> [flags]
 
 Subcommands:
   web   serve the dashboard
+
+Flags of web:
+  -config <path>   the settings file (default "` + defaultConfig + `")
 `
 
 const (
-	webAddress = ":8080"
+	// defaultConfig is relative to the working directory.
+	defaultConfig = "config/p-switch.toml"
 	// stopLimit is how long web waits for the open requests when it stops.
 	stopLimit = 10 * time.Second
 )
@@ -52,19 +58,36 @@ func exitCode(err error) int {
 	}
 }
 
-func listenWeb() (net.Listener, error) {
-	return net.Listen("tcp", webAddress)
+func listenWeb(address string) (net.Listener, error) {
+	return net.Listen("tcp", address)
 }
 
 // run starts the subcommand that args name, and returns when it ends.
-func run(ctx context.Context, args []string, stderr io.Writer, listen func() (net.Listener, error)) error {
-	if len(args) != 1 || args[0] != "web" {
+func run(ctx context.Context, args []string, stderr io.Writer, listen func(address string) (net.Listener, error)) error {
+	if len(args) == 0 || args[0] != "web" {
 		fmt.Fprint(stderr, usage)
 		return errUsage
 	}
-	ln, err := listen()
+	flags := flag.NewFlagSet("web", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { fmt.Fprint(stderr, usage) }
+	configPath := flags.String("config", defaultConfig, "")
+	// Parse prints the problem and the usage when it fails.
+	if err := flags.Parse(args[1:]); err != nil {
+		return errUsage
+	}
+	if flags.NArg() > 0 {
+		flags.Usage()
+		return errUsage
+	}
+
+	cfg, err := config.Load(*configPath)
 	if err != nil {
 		return err
+	}
+	ln, err := listen(cfg.HTTP.Address)
+	if err != nil {
+		return fmt.Errorf("listen on http.address of %s: %w", *configPath, err)
 	}
 	return web(ctx, ln, webHandler())
 }

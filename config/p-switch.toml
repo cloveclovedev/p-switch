@@ -1,0 +1,5 @@
+# Settings of p-switch that are not secret. Do not write a secret here.
+
+[http]
+# The address that web listens on.
+address = ":8080"
