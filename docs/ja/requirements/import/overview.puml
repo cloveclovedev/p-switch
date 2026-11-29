@@ -5,12 +5,12 @@ skinparam componentStyle rectangle
 left to right direction
 
 actor "User" as user
-database "Data of the\npast product" as old {
+database "Dump file of the\npast product" as old {
   rectangle "Holding history" as oldh
   rectangle "Price history" as oldp
   rectangle "Weekly totals" as oldt
 }
-file "Mapping file\n(old account and code\n-> account and asset)" as map
+file "Rename table\n(only accounts whose\nname differs)" as map
 
 rectangle "p-switch" {
   [Import command] as cmd
@@ -25,7 +25,7 @@ user --> cmd : runs once by hand
 oldh --> cmd
 oldp --> cmd
 oldt --> cmd : for comparison only
-map --> cmd
+map ..> cmd : optional
 cmd --> holdings
 cmd --> prices
 cmd --> report
