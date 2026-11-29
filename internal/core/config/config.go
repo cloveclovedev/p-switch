@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -20,6 +21,9 @@ type HTTP struct {
 	// Address is the address that the server listens on.
 	Address string `toml:"address"`
 }
+
+// knownKeys holds the exact name of each table and key of Config.
+var knownKeys = []string{"http", "http.address"}
 
 // Load reads and validates the settings file at path. Every error names path.
 func Load(path string) (Config, error) {
@@ -40,12 +44,16 @@ func parse(data string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		names := make([]string, len(unknown))
-		for i, key := range unknown {
-			names[i] = key.String()
+	// meta.Undecoded is not enough: Decode also accepts a key that differs from
+	// a known key only in case.
+	var unknown []string
+	for _, key := range meta.Keys() {
+		if name := key.String(); !slices.Contains(knownKeys, name) {
+			unknown = append(unknown, name)
 		}
-		return Config{}, fmt.Errorf("unknown key: %s", strings.Join(names, ", "))
+	}
+	if len(unknown) > 0 {
+		return Config{}, fmt.Errorf("unknown key: %s", strings.Join(unknown, ", "))
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
