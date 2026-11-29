@@ -2,9 +2,11 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 )
@@ -41,10 +43,15 @@ func TestServe_CancelsRequestOverTheLimit(t *testing.T) {
 
 	started := make(chan struct{})
 	cancelled := make(chan time.Time, 1)
+	// The handler stays open after the cancel, so that only the server can
+	// close the connection.
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-r.Context().Done()
 		cancelled <- time.Now()
+		<-release
 	})
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, ln, handler, limit) }()
@@ -68,6 +75,11 @@ func TestServe_CancelsRequestOverTheLimit(t *testing.T) {
 	}
 	if err := wait(t, done, "Serve did not return"); err != nil {
 		t.Errorf("Serve = %v, want nil", err)
+	}
+
+	conn.SetReadDeadline(time.Now().Add(timeout))
+	if _, err := io.ReadAll(conn); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the connection is still open after Serve returned")
 	}
 }
 

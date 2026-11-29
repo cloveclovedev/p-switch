@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -52,6 +53,17 @@ func TestRun_WrongArgumentsPrintUsage(t *testing.T) {
 	}
 }
 
+func TestExitCode(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		want int
+	}{{nil, 0}, {errUsage, 2}, {errors.New("failed"), 1}} {
+		if got := exitCode(tt.err); got != tt.want {
+			t.Errorf("exitCode(%v) = %d, want %d", tt.err, got, tt.want)
+		}
+	}
+}
+
 func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	ln := listenLoopback(t)
 	ctx, stop := context.WithCancel(t.Context())
@@ -84,6 +96,8 @@ func TestWeb_FinishesOpenRequestOnSignal(t *testing.T) {
 			addr := ln.Addr().String()
 			started := make(chan struct{})
 			release := make(chan struct{})
+			releaseOnce := sync.OnceFunc(func() { close(release) })
+			t.Cleanup(releaseOnce)
 			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				close(started)
 				<-release
@@ -121,7 +135,7 @@ func TestWeb_FinishesOpenRequestOnSignal(t *testing.T) {
 			default:
 			}
 
-			close(release)
+			releaseOnce()
 			if r := wait(t, got, "the request did not finish"); r.err != nil || r.body != "finished" {
 				t.Errorf("open request = %q, %v, want %q, nil", r.body, r.err, "finished")
 			}

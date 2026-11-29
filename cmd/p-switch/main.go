@@ -35,12 +35,20 @@ var errUsage = errors.New("wrong arguments")
 
 func main() {
 	err := run(context.Background(), os.Args[1:], os.Stderr, listenWeb)
-	switch {
-	case errors.Is(err, errUsage):
-		os.Exit(2)
-	case err != nil:
+	if err != nil && !errors.Is(err, errUsage) {
 		slog.Error("p-switch failed", "error", err)
-		os.Exit(1)
+	}
+	os.Exit(exitCode(err))
+}
+
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errUsage):
+		return 2
+	default:
+		return 1
 	}
 }
 
