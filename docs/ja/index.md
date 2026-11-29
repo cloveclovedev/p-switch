@@ -17,7 +17,11 @@
 - [資産状況の可視化](requirements/visualization/index.md)
 - [過去のプロダクトのデータのインポート](requirements/import/index.md)
 - [デプロイ](requirements/deploy/index.md)
-- [運用](requirements/operation/index.md)
+- [セキュリティ](requirements/security/index.md)
+- [ドキュメントサイト](requirements/docs/index.md)
+- [workerの共通の動作](requirements/worker/index.md)
+- [監視](requirements/monitor/index.md)
+- [バックアップと復元](requirements/backup/index.md)
 
 ## 設計
 

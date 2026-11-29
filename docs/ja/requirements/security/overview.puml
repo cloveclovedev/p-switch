@@ -1,0 +1,31 @@
+@startuml overview
+title SECURITY: secrets and who can reach what
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+node "Home server" {
+  package "home-infra" {
+    [Reverse proxy] as proxy
+    [Secret delivery\n(systemd-creds, bws)] as secrets
+  }
+  package "p-switch (Docker Compose)" {
+    [web] as web
+    [worker] as worker
+    database "PostgreSQL" as db
+  }
+}
+node "Local machine" {
+  [Local stack\n(testnet or fake, no production keys)] as local
+}
+cloud "Production exchange account" as prod
+user --> proxy : tailnet only
+proxy --> web
+secrets --> web : files
+secrets --> worker : files
+web --> db : only p-switch containers
+worker --> db
+worker --> prod
+local ..> prod : never
+@enduml

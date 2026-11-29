@@ -1,0 +1,20 @@
+@startuml overview
+title BACKUP: daily dump and restore
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+[worker] as worker
+database "PostgreSQL" as db
+node "Home server" {
+  package "home-infra" {
+    folder "Backup drop directory" as drop
+    [Snapshots, retention,\noff-site copy] as keep
+  }
+}
+database "Empty PostgreSQL" as fresh
+worker --> db : daily logical dump
+worker --> drop : complete file only
+drop --> keep
+drop ..> fresh : restore by the written procedure
+@enduml

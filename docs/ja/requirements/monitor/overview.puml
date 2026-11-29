@@ -1,0 +1,18 @@
+@startuml overview
+title MONITOR: knowing that p-switch is running
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+[worker] as worker
+[web\n(/livez, /readyz, job runs page)] as web
+database "PostgreSQL" as db
+cloud "Healthchecks.io" as hc
+cloud "Discord" as discord
+worker --> hc : success, failure of each job
+hc --> discord : failed or missing runs
+discord --> user
+web --> db : /readyz, last run of each job
+user --> web
+@enduml

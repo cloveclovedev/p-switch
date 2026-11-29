@@ -1,19 +1,12 @@
 @startuml overview
-title DEPLOY: placing p-switch on the home server
+title DEPLOY: placing and replacing p-switch
 skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-actor "User" as user
 cloud "CI\n(builds the image)" as ci
 cloud "Registry" as registry
-
 node "Home server" {
-  package "home-infra" {
-    [Reverse proxy] as proxy
-    [Secret delivery\n(systemd-creds, bws)] as secrets
-    [Documentation site] as docs
-  }
   package "p-switch (Docker Compose)" {
     [migrate (one-shot)] as migrate
     [web] as web
@@ -21,16 +14,14 @@ node "Home server" {
     database "PostgreSQL" as db
   }
 }
-
+node "Local machine" {
+  [Same stack,\none command] as local
+}
 ci --> registry : image by digest
-registry --> web
-registry --> worker
-user --> proxy : tailnet only
-proxy --> web
-proxy --> docs
+registry --> migrate
 migrate --> db : before the switch
+migrate ..> web : then replace
+migrate ..> worker : then replace
 web --> db
 worker --> db
-secrets --> web : files
-secrets --> worker : files
 @enduml
