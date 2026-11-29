@@ -67,6 +67,9 @@ func Load(path string) (Config, error) {
 	if err := cfg.override(); err != nil {
 		return Config{}, err
 	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("settings file %s: %w", path, err)
+	}
 	return cfg, nil
 }
 
@@ -107,9 +110,6 @@ func parse(data string) (Config, error) {
 	}
 	if len(unknown) > 0 {
 		return Config{}, fmt.Errorf("unknown key: %s", strings.Join(unknown, ", "))
-	}
-	if err := cfg.validate(); err != nil {
-		return Config{}, err
 	}
 	return cfg, nil
 }

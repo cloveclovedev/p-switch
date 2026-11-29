@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+// TestMain drops the overrides of the developer.
+func TestMain(m *testing.M) {
+	os.Unsetenv(envDatabaseHost)
+	os.Unsetenv(envDatabasePasswordFile)
+	os.Exit(m.Run())
+}
+
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.toml")
@@ -66,11 +73,11 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 
 func TestLoad_EnvironmentOverridesSetting(t *testing.T) {
 	for _, tt := range []struct {
-		name, value string
-		set         func(*Config)
+		name, value, line string
+		set               func(*Config)
 	}{
-		{"P_SWITCH_DATABASE_HOST", "other.example", func(c *Config) { c.Database.Host = "other.example" }},
-		{"P_SWITCH_DATABASE_PASSWORD_FILE", "/other/password", func(c *Config) { c.Database.PasswordFile = "/other/password" }},
+		{"P_SWITCH_DATABASE_HOST", "other.example", "host = \"db.example\"\n", func(c *Config) { c.Database.Host = "other.example" }},
+		{"P_SWITCH_DATABASE_PASSWORD_FILE", "/other/password", "password_file = \"/test/password\"\n", func(c *Config) { c.Database.PasswordFile = "/other/password" }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeFile(t, httpTable+databaseTable)
@@ -83,6 +90,15 @@ func TestLoad_EnvironmentOverridesSetting(t *testing.T) {
 			}
 			if got != want {
 				t.Errorf("Load = %+v, want %+v", got, want)
+			}
+
+			absent := writeFile(t, httpTable+strings.Replace(databaseTable, tt.line, "", 1))
+			got, err = Load(absent)
+			if err != nil {
+				t.Fatalf("Load without the setting in the file = %v, want nil", err)
+			}
+			if got != want {
+				t.Errorf("Load without the setting in the file = %+v, want %+v", got, want)
 			}
 
 			t.Setenv(tt.name, "")
