@@ -65,8 +65,6 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func() (ne
 func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	// A second signal ends the process without waiting for the open requests.
-	context.AfterFunc(ctx, stop)
 
 	slog.Info("web started", "address", ln.Addr().String())
 	if err := httpserver.Serve(ctx, ln, handler, stopLimit); err != nil {
