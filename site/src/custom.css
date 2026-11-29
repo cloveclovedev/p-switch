@@ -3,6 +3,9 @@
  * (requirements.css): smaller body text and dense tables, with the same
  * values as the site of home-infra. Keep this file separate so that an
  * update of the cumin-trace site files does not overwrite it.
+ *
+ * astro.config.mjs lists this file in customCss. That file comes from
+ * cumin-trace too: after it is regenerated, add this file to customCss again.
  */
 
 /* Smaller text than the Starlight defaults. */
@@ -13,6 +16,7 @@
   --sl-text-h2: var(--sl-text-2xl);
   --sl-text-h3: var(--sl-text-xl);
   --sl-text-h4: var(--sl-text-lg);
+  --sl-text-h5: var(--sl-text-base);
 }
 
 /*
@@ -33,13 +37,28 @@
 
 .sl-markdown-content th:not(:where(.not-content *)) {
   background: var(--sl-color-gray-6);
-  white-space: nowrap;
 }
 
-/* Short cells (names, values) break at phrases and keep a readable width. */
+/*
+ * Short cells (names, values) break at phrases where the browser supports
+ * `auto-phrase` (Chromium), and the header row stays on one line.
+ */
 .sl-markdown-content td:first-child:not(:where(.not-content *)) {
-  min-width: 7rem;
   word-break: auto-phrase;
+}
+
+/*
+ * The minimum widths apply on a wide screen only, so that a table with
+ * several columns still fits a phone.
+ */
+@media (min-width: 50rem) {
+  .sl-markdown-content th:not(:where(.not-content *)) {
+    white-space: nowrap;
+  }
+
+  .sl-markdown-content td:first-child:not(:where(.not-content *)) {
+    min-width: 7rem;
+  }
 }
 
 .sl-markdown-content tbody tr:hover:not(:where(.not-content *)) {
