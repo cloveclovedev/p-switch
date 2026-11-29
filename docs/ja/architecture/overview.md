@@ -11,7 +11,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 図の元ファイル: [overview.puml](overview.puml)
 
 - 依存は、図の矢印の向きにだけ持つ。`internal/core/`と`internal/platform/`は、機能のパッケージを知らない
-- バイナリは`cmd/p-switch`の1つで、プロセスをサブコマンドで選ぶ。今あるサブコマンドは`web`だけである。`worker`は後から足す
+- バイナリは`cmd/p-switch`の1つで、プロセスをサブコマンドで選ぶ。サブコマンドは`web`と`worker`である
 - `web`と`worker`は、同じイメージから起動する別のプロセスである。PostgreSQLを通してだけやりとりし、互いを直接呼ばない
 - 機能のパッケージは、外部のサービス（暗号資産取引所、価格の情報源）を、自分の中に定義したインターフェースを通して呼ぶ。`internal/platform/`のパッケージがそれを実装し、`cmd/`でつなぐ
 - 提供元の型は`internal/platform/`の中で止め、`domain.go`には持ち込まない
@@ -26,9 +26,20 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/config` | 設定ファイル（TOML）の読み込みと検証。設定ファイルの中身が正しくなければ、ファイル名と問題をエラーで返す | なし |
 | `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら、新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して止まる | なし |
 | `internal/core/health` | ヘルスチェックのハンドラー。今は`/livez`だけを持つ | なし |
+| `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない | なし |
+| `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
 
-設定ファイルは`config/p-switch.toml`である。シークレットは書かない。`web`は`-config`で指定されたファイルを読み、指定がなければ、作業ディレクトリから見た`config/p-switch.toml`を読む。
+設定ファイルは`config/p-switch.toml`である。シークレットは書かない。`web`と`worker`は`-config`で指定されたファイルを読み、指定がなければ、作業ディレクトリから見た`config/p-switch.toml`を読む。
+
+デプロイ先で変わる次の値だけ、環境変数で上書きする。PostgreSQLのパスワードそのものは、設定にも環境変数にも持たない。
+
+| 環境変数 | 上書きする設定 |
+|---|---|
+| `P_SWITCH_DATABASE_HOST` | `[database]`の`host` |
+| `P_SWITCH_DATABASE_PASSWORD_FILE` | `[database]`の`password_file` |
+
+`worker`は、今はジョブを持たない。起動したら10秒以内にPostgreSQLへ接続できることを確かめ、終了シグナルを待ち、接続を閉じて止まる。接続できなければ、0以外のコードで終わる。
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 

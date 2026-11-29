@@ -7,18 +7,25 @@ place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
 
 It replaces the stopped Python project `mkuri/finance`. The code is at its
-start: `web` answers its health check only.
+start: `web` answers its health check only, and `worker` has no job yet.
 
 ## Run and test
 
 ```sh
 go run ./cmd/p-switch web             # serves on port 8080; Ctrl-C stops it
 curl -fsS localhost:8080/livez        # in another terminal
-go test -race ./...
+go test -race ./...                   # needs Docker, for a throwaway PostgreSQL
 ```
 
-`web` reads its settings from `config/p-switch.toml`. Run it at the top of the
-repository, or name another file with `-config <path>`.
+`web` and `worker` read their settings from `config/p-switch.toml`. Run them at
+the top of the repository, or name another file with `-config <path>`.
+
+`go run ./cmd/p-switch worker` needs a PostgreSQL. `P_SWITCH_DATABASE_HOST` and
+`P_SWITCH_DATABASE_PASSWORD_FILE` override the host and the path of the password
+file. The password itself is never a setting.
+
+When the tests do not find Docker, set `DOCKER_HOST` to the endpoint that
+`docker context ls` shows.
 
 ## Documents
 
