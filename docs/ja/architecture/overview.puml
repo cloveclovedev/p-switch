@@ -3,9 +3,9 @@ title Layers and the direction of dependencies
 skinparam shadowing false
 skinparam componentStyle rectangle
 
-package "cmd/" {
-  [web: main.go] as web
-  [worker: main.go] as worker
+package "cmd/p-switch: one binary, main.go" {
+  [subcommand web] as web
+  [subcommand worker\n(not written yet)] as worker
 }
 
 package "internal/<feature>/" {
@@ -21,7 +21,9 @@ package "internal/platform/" {
 }
 
 package "internal/core/" {
-  [provider-neutral foundations\n(config, logging, HTTP, DB, jobs)] as core
+  [httpserver\nserve and stop cleanly] as httpserver
+  [health\n/livez] as health
+  [other provider-neutral foundations\n(config, logging, DB, jobs; not written yet)] as core
 }
 
 database "PostgreSQL" as db
@@ -29,6 +31,8 @@ cloud "External services" as ext
 
 web --> handler : wires
 worker --> service : wires
+web --> httpserver : starts
+web --> health : wires
 web ..> platform : wires
 worker ..> platform : wires
 
