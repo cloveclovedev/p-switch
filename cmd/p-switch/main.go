@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mkuri/p-switch/internal/core/config"
+	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/health"
 	"github.com/mkuri/p-switch/internal/core/httpserver"
 )
@@ -23,9 +25,10 @@ import (
 const usage = `Usage: p-switch <subcommand> [flags]
 
 Subcommands:
-  web   serve the dashboard
+  web      serve the dashboard
+  worker   connect to PostgreSQL and wait for a signal to stop
 
-Flags of web:
+Flags of each subcommand:
   -config <path>   the settings file (default "` + defaultConfig + `")
 `
 
@@ -34,6 +37,8 @@ const (
 	defaultConfig = "config/p-switch.toml"
 	// stopLimit is how long web waits for the open requests when it stops.
 	stopLimit = 10 * time.Second
+	// pingLimit is how long worker waits for PostgreSQL when it starts.
+	pingLimit = 10 * time.Second
 )
 
 // errUsage means that the arguments are wrong. The usage is already printed.
@@ -64,11 +69,11 @@ func listenWeb(address string) (net.Listener, error) {
 
 // run starts the subcommand that args name, and returns when it ends.
 func run(ctx context.Context, args []string, stderr io.Writer, listen func(address string) (net.Listener, error)) error {
-	if len(args) == 0 || args[0] != "web" {
+	if len(args) == 0 || (args[0] != "web" && args[0] != "worker") {
 		fmt.Fprint(stderr, usage)
 		return errUsage
 	}
-	flags := flag.NewFlagSet("web", flag.ContinueOnError)
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprint(stderr, usage) }
 	configPath := flags.String("config", defaultConfig, "")
@@ -84,6 +89,9 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		return err
+	}
+	if args[0] == "worker" {
+		return worker(ctx, cfg.Database, pingLimit)
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
@@ -109,4 +117,41 @@ func webHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /livez", health.Livez)
 	return mux
+}
+
+// worker connects to PostgreSQL and waits until ctx ends or the process gets
+// SIGTERM or SIGINT. It fails when PostgreSQL does not answer within limit.
+func worker(ctx context.Context, cfg config.Database, limit time.Duration) error {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	db, err := database.Open(cfg)
+	if err != nil {
+		return err
+	}
+	if err := ping(ctx, db, limit); err != nil {
+		db.Close()
+		if ctx.Err() != nil {
+			// The signal cancelled the ping, so this is a clean stop.
+			slog.Info("worker stopped before it reached PostgreSQL")
+			return nil
+		}
+		return err
+	}
+	slog.Info("worker started", "database_host", cfg.Host)
+	<-ctx.Done()
+	if err := db.Close(); err != nil {
+		return fmt.Errorf("close the database: %w", err)
+	}
+	slog.Info("worker stopped")
+	return nil
+}
+
+func ping(ctx context.Context, db *sql.DB, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		return fmt.Errorf("ping PostgreSQL: %w", err)
+	}
+	return nil
 }
