@@ -37,7 +37,7 @@ const (
 	defaultConfig = "config/p-switch.toml"
 	// stopLimit is how long web waits for the open requests when it stops.
 	stopLimit = 10 * time.Second
-	// pingLimit is how long worker waits for PostgreSQL when it starts.
+	// pingLimit limits the one ping of worker when it starts.
 	pingLimit = 10 * time.Second
 )
 
@@ -133,7 +133,7 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration) error
 		db.Close()
 		if ctx.Err() != nil {
 			// The signal cancelled the ping, so this is a clean stop.
-			slog.Info("worker stopped before it reached PostgreSQL")
+			slog.Info("worker stopped before it reached PostgreSQL", "error", err)
 			return nil
 		}
 		return err

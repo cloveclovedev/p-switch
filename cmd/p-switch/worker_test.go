@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
+	// The tests do not use the overrides of the developer.
+	os.Unsetenv("P_SWITCH_DATABASE_HOST")
+	os.Unsetenv("P_SWITCH_DATABASE_PASSWORD_FILE")
 	os.Exit(m.Run())
 }
 
@@ -225,7 +228,10 @@ func silentDatabase(t *testing.T, accepted chan<- struct{}) config.Database {
 				return
 			}
 			defer conn.Close()
-			accepted <- struct{}{}
+			select {
+			case accepted <- struct{}{}:
+			default:
+			}
 		}
 	}()
 	return config.Database{
@@ -240,8 +246,8 @@ func TestWorker_StopsOnSignalDuringPing(t *testing.T) {
 	p := startWorker(t, writeDatabaseConfig(t, silentDatabase(t, accepted)))
 	wait(t, accepted, "worker did not connect")
 	p.signal(t, syscall.SIGTERM)
-	if code, output := p.end(t); code != 0 {
-		t.Errorf("worker ended with code %d, want 0:\n%s", code, output)
+	if code, output := p.end(t); code != 0 || !strings.Contains(output, "before it reached PostgreSQL") || !strings.Contains(output, "ping PostgreSQL") {
+		t.Errorf("worker ended with code %d, want 0 and the cause:\n%s", code, output)
 	}
 }
 
