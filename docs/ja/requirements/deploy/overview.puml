@@ -1,16 +1,18 @@
 @startuml overview
-title DEPLOY: running on the home server
+title DEPLOY: placing p-switch on the home server
 skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
 actor "User" as user
+cloud "CI\n(builds the image)" as ci
+cloud "Registry" as registry
 
 node "Home server" {
   package "home-infra" {
     [Reverse proxy] as proxy
-    folder "Backup drop directory" as drop
     [Secret delivery\n(systemd-creds, bws)] as secrets
+    [Documentation site] as docs
   }
   package "p-switch (Docker Compose)" {
     [migrate (one-shot)] as migrate
@@ -20,17 +22,15 @@ node "Home server" {
   }
 }
 
-cloud "Healthchecks.io" as hc
-cloud "Discord" as discord
-
+ci --> registry : image by digest
+registry --> web
+registry --> worker
 user --> proxy : tailnet only
-proxy --> web : /, /livez, /readyz
+proxy --> web
+proxy --> docs
 migrate --> db : before the switch
 web --> db
-worker --> db : job runs
-worker --> drop : daily dump
-worker --> hc : success, failure
-hc --> discord : failed or missing runs
+worker --> db
 secrets --> web : files
 secrets --> worker : files
 @enduml

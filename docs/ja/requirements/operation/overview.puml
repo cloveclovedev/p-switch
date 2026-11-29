@@ -1,0 +1,33 @@
+@startuml overview
+title OPERATION: keeping p-switch running
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+
+node "Home server" {
+  package "home-infra" {
+    folder "Backup drop directory" as drop
+  }
+  package "p-switch (Docker Compose)" {
+    [web\n(/livez, /readyz, job runs page)] as web
+    [worker\n(scheduled jobs)] as worker
+    database "PostgreSQL" as db {
+      rectangle "Job run records" as runs
+    }
+  }
+}
+
+cloud "Healthchecks.io" as hc
+cloud "Discord" as discord
+
+worker --> runs : start, end, result
+web --> runs : last run of each job
+user --> web
+worker --> drop : daily dump
+drop ..> db : restore
+worker --> hc : success, failure
+hc --> discord : failed or missing runs
+discord --> user
+@enduml

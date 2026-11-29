@@ -22,4 +22,5 @@ IDの接頭辞は `PSW` である。カテゴリごとにディレクトリを�
 | `PRICE` | [価格](price/index.md) | 価格の自動取得と、価格のない日の扱い |
 | `VISUALIZATION` | [資産状況の可視化](visualization/index.md) | 評価額の合計、配分、推移を見せるダッシュボード |
 | `IMPORT` | [過去のプロダクトのデータのインポート](import/index.md) | 過去の保有記録と価格を1回だけ移す |
-| `DEPLOY` | [ホームサーバでの動作](deploy/index.md) | ジョブの実行、バックアップ、監視、シークレットの渡し方 |
+| `DEPLOY` | [デプロイ](deploy/index.md) | イメージ、マイグレーション、シークレットの渡し方、公開の範囲 |
+| `OPERATION` | [運用](operation/index.md) | ジョブの実行、監視、バックアップと復元 |

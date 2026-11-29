@@ -16,7 +16,8 @@
 - [価格](requirements/price/index.md)
 - [資産状況の可視化](requirements/visualization/index.md)
 - [過去のプロダクトのデータのインポート](requirements/import/index.md)
-- [ホームサーバでの動作](requirements/deploy/index.md)
+- [デプロイ](requirements/deploy/index.md)
+- [運用](requirements/operation/index.md)
 
 ## 設計
 
