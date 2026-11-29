@@ -1,0 +1,55 @@
+// Package database opens the connection to PostgreSQL.
+package database
+
+import (
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/mkuri/p-switch/internal/core/config"
+)
+
+// Open reads the password file and returns a database that is ready to
+// connect. Open does not connect.
+func Open(cfg config.Database) (*sql.DB, error) {
+	password, err := readPassword(cfg.PasswordFile)
+	if err != nil {
+		return nil, err
+	}
+	// The password stays out of the connection string, so that no character of
+	// it needs an escape and no parse error can hold it.
+	query := url.Values{
+		"host":    {cfg.Host},
+		"port":    {strconv.Itoa(cfg.Port)},
+		"dbname":  {cfg.Name},
+		"user":    {cfg.User},
+		"sslmode": {cfg.SSLMode},
+	}
+	conn, err := pgx.ParseConfig("postgres:///?" + query.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("database settings: %w", err)
+	}
+	// This also replaces a password that pgx took from PGPASSWORD or a passfile.
+	conn.Password = password
+	return stdlib.OpenDB(*conn), nil
+}
+
+// readPassword returns the content of the file at path without the trailing
+// newlines. Every error names path.
+func readPassword(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read the password file: %w", err)
+	}
+	password := strings.TrimRight(string(data), "\r\n")
+	if password == "" {
+		return "", fmt.Errorf("password file %s is empty", path)
+	}
+	return password, nil
+}
