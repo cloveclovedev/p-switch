@@ -26,6 +26,7 @@ p-switchの画面はtailnetの中からだけ開ける。シークレットは�
 p-switchの画面はtailnetの中からだけ開ける。Composeの定義はホームサーバのホストにポートを公開しない。PostgreSQLにはp-switchのコンテナだけが接続できる。
 
 - 検証: `inspection` ホームサーバ用のComposeの定義に、ホストへのポートの公開がない
+- 検証: `inspection` ホームサーバ用のComposeの定義で、PostgreSQLがp-switchのコンテナだけのネットワークにだけつながっている
 - 検証: `demo` tailnetの外の端末から、画面が開けない
 
 ---
@@ -50,3 +51,4 @@ p-switchが使う暗号資産取引所のAPIキーには、読み取りの権限
 ## 未決事項
 
 - シークレットをどう届けるかは、home-infraで決める（[home-infra#154](https://github.com/mkuri/home-infra/issues/154)）
+- PostgreSQLへの接続を、同じホストの中でも暗号化するか。本番のデプロイの要求Issueを書く前に、セキュリティの設計全体と合わせて見直す
