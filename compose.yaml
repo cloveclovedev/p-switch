@@ -1,0 +1,56 @@
+# The local stack of one worktree. scripts/up.sh starts it and names the
+# project. This file names no project, network, or volume, and Docker chooses
+# the host port, so that the stacks of two worktrees stay apart.
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: p_switch
+      POSTGRES_DB: p_switch
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # The server that initializes the volume listens on the socket only, so
+      # the check uses TCP.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=p_switch", "--dbname=p_switch"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    stop_grace_period: 15s
+
+  web:
+    # The build of web makes the image that worker uses too.
+    build: .
+    image: ${COMPOSE_PROJECT_NAME}-app
+    command: ["web"]
+    secrets:
+      - postgres_password
+    ports:
+      - "127.0.0.1::8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 15s
+
+  worker:
+    # The image is never in a registry.
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME}-app
+    command: ["worker"]
+    secrets:
+      - postgres_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 15s
+
+secrets:
+  postgres_password:
+    file: .local/postgres-password
+
+volumes:
+  postgres:
