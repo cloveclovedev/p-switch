@@ -29,10 +29,12 @@ func TestStatic_ListsNoDirectoryAndHidesGitkeep(t *testing.T) {
 func TestServeFiles(t *testing.T) {
 	const css = ".p-4{padding:1rem}"
 	withCSS := fstest.MapFS{
-		".gitkeep":      {},
-		"app.css":       {Data: []byte(css)},
-		"sub/.hidden":   {Data: []byte("hidden")},
-		"sub/other.css": {Data: []byte(css)},
+		".gitkeep":       {},
+		"app.css":        {Data: []byte(css)},
+		"sub/.hidden":    {Data: []byte("hidden")},
+		".dir/x.css":     {Data: []byte(css)},
+		"sub/.dir/x.css": {Data: []byte(css)},
+		"sub/other.css":  {Data: []byte(css)},
 	}
 	withoutCSS := fstest.MapFS{".gitkeep": {}}
 	tests := []struct {
@@ -48,6 +50,8 @@ func TestServeFiles(t *testing.T) {
 		{"directory with a slash", withCSS, "sub/", http.StatusNotFound},
 		{"gitkeep", withCSS, ".gitkeep", http.StatusNotFound},
 		{"hidden file in a directory", withCSS, "sub/.hidden", http.StatusNotFound},
+		{"file in a hidden directory", withCSS, ".dir/x.css", http.StatusNotFound},
+		{"file below a hidden directory", withCSS, "sub/.dir/x.css", http.StatusNotFound},
 		{"path to the parent", withCSS, "sub/../app.css", http.StatusNotFound},
 		{"no CSS was built", withoutCSS, "app.css", http.StatusNotFound},
 	}
@@ -68,6 +72,41 @@ func TestServeFiles(t *testing.T) {
 				t.Errorf("body = %q, want %q", got, css)
 			}
 		})
+	}
+}
+
+func TestServeFiles_Revalidates(t *testing.T) {
+	handler := func(content string) http.Handler {
+		return serveFiles(fstest.MapFS{"app.css": {Data: []byte(content)}})
+	}
+	request := func(h http.Handler, etag string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.URL.Path = "app.css"
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	first := request(handler("old"), "")
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" {
+		t.Fatalf("status = %d, ETag = %q, want %d and an ETag", first.Code, etag, http.StatusOK)
+	}
+	same := request(handler("old"), etag)
+	if same.Code != http.StatusNotModified || same.Body.Len() != 0 {
+		t.Errorf("same content: status = %d, body = %q, want %d and no body", same.Code, same.Body, http.StatusNotModified)
+	}
+	changed := request(handler("new"), etag)
+	if changed.Code != http.StatusOK || changed.Body.String() != "new" {
+		t.Errorf("new content: status = %d, body = %q, want %d and the new content", changed.Code, changed.Body, http.StatusOK)
+	}
+	for _, rec := range []*httptest.ResponseRecorder{first, same, changed} {
+		if got, want := rec.Header().Get("Cache-Control"), "no-cache"; got != want {
+			t.Errorf("status %d: Cache-Control = %q, want %q", rec.Code, got, want)
+		}
 	}
 }
 
