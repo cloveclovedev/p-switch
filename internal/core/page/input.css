@@ -1,0 +1,10 @@
+/* The Tailwind CSS CLI makes static/app.css from this file. */
+@import "tailwindcss" source(none);
+@source "../../**/*.html";
+
+/* Tailwind removes the default style of the headings. */
+@layer base {
+  h1 {
+    @apply text-2xl font-bold;
+  }
+}

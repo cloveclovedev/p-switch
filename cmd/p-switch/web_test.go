@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -139,6 +140,15 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	checkDashboard(t, url)
 	checkGet(t, url+"/unknown", http.StatusNotFound, "404 page not found\n")
 	stopWeb(t, p)
+}
+
+func TestWebHandler_RoutesStaticFiles(t *testing.T) {
+	mux := webHandler(nil).(*http.ServeMux)
+	// The pattern does not depend on app.css, which a fresh clone lacks.
+	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
+	if want := "GET /static/"; pattern != want {
+		t.Errorf("pattern = %q, want %q", pattern, want)
+	}
 }
 
 func TestWeb_LimitsConnections(t *testing.T) {
