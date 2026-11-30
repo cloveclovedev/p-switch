@@ -20,7 +20,7 @@ const timeout = 30 * time.Second
 
 func ping(t *testing.T, cfg config.Database) error {
 	t.Helper()
-	db, err := Open(cfg)
+	db, err := Open(cfg, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestOpen_DoesNotConnect(t *testing.T) {
 	db, err := Open(config.Database{
 		Host: "127.0.0.1", Port: 1, Name: "p_switch", User: "p_switch", SSLMode: "disable",
 		PasswordFile: databasetest.WritePasswordFile(t, rand.Text()),
-	})
+	}, timeout)
 	if err != nil {
 		t.Fatalf("Open = %v, want nil", err)
 	}
@@ -111,7 +111,7 @@ func TestOpen_RejectsPasswordFile(t *testing.T) {
 		{"directory", t.TempDir()},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			db, err := Open(config.Database{PasswordFile: tt.path})
+			db, err := Open(config.Database{PasswordFile: tt.path}, timeout)
 			if err == nil {
 				db.Close()
 				t.Fatal("Open = nil error, want an error")

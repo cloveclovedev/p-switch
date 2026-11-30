@@ -82,7 +82,7 @@ func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	ln := listenLoopback(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n"+databaseConfig)
+	path := writeDatabaseConfig(t, unreachableDatabase(t))
 	done := make(chan error, 1)
 	go func() {
 		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })

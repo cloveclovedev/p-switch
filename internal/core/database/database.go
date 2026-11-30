@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -16,12 +17,15 @@ import (
 )
 
 // Open reads the password file and returns a database that is ready to
-// connect. Open does not connect.
-func Open(cfg config.Database) (*sql.DB, error) {
+// connect. Open does not connect. connectLimit limits each connect: the pool
+// also connects without the context of a caller, and a server that stays
+// silent would keep that place of the pool.
+func Open(cfg config.Database, connectLimit time.Duration) (*sql.DB, error) {
 	conn, err := connConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
+	conn.ConnectTimeout = connectLimit
 	return stdlib.OpenDB(*conn), nil
 }
 

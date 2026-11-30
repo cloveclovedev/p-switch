@@ -39,6 +39,12 @@ const (
 	stopLimit = 10 * time.Second
 	// pingLimit limits the one ping of worker when it starts.
 	pingLimit = 10 * time.Second
+	// webConnections limits the open connections of web, so that many requests
+	// leave connections of PostgreSQL to worker.
+	webConnections = 4
+	// webConnectLimit limits one connect of web, so that a server that stays
+	// silent keeps no connection of the limit above.
+	webConnectLimit = 2 * time.Second
 )
 
 // errUsage means that the arguments are wrong. The usage is already printed.
@@ -97,7 +103,31 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	if err != nil {
 		return fmt.Errorf("listen on http.address of %s: %w", *configPath, err)
 	}
-	return web(ctx, ln, webHandler())
+	// The database does not connect yet, so web starts without PostgreSQL.
+	db, err := openWebDatabase(cfg.Database, webConnectLimit)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	err = web(ctx, ln, webHandler(db.PingContext))
+	if closeErr := db.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
+	}
+	if err != nil {
+		return err
+	}
+	slog.Info("web stopped")
+	return nil
+}
+
+// openWebDatabase opens the database of web without a connection.
+func openWebDatabase(cfg config.Database, connectLimit time.Duration) (*sql.DB, error) {
+	db, err := database.Open(cfg, connectLimit)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(webConnections)
+	return db, nil
 }
 
 // web serves handler until ctx ends or the process gets SIGTERM or SIGINT.
@@ -106,16 +136,13 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	defer stop()
 
 	slog.Info("web started", "address", ln.Addr().String())
-	if err := httpserver.Serve(ctx, ln, handler, stopLimit); err != nil {
-		return err
-	}
-	slog.Info("web stopped")
-	return nil
+	return httpserver.Serve(ctx, ln, handler, stopLimit)
 }
 
-func webHandler() http.Handler {
+func webHandler(ping func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /livez", health.Livez)
+	mux.HandleFunc("GET /readyz", health.Readyz(ping))
 	return mux
 }
 
@@ -125,7 +152,7 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration) error
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	db, err := database.Open(cfg)
+	db, err := database.Open(cfg, limit)
 	if err != nil {
 		return err
 	}

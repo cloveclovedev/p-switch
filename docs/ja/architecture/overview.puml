@@ -23,7 +23,7 @@ package "internal/platform/" {
 package "internal/core/" {
   [config\nload the settings] as config
   [httpserver\nserve and stop cleanly] as httpserver
-  [health\n/livez] as health
+  [health\n/livez, /readyz] as health
   [database\nopen PostgreSQL] as database
   [other provider-neutral foundations\n(logging, jobs; not written yet)] as core
 }
@@ -38,6 +38,7 @@ worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
 web --> health : wires
+web --> database : opens
 worker --> config : loads
 worker --> database : opens and pings
 web ..> platform : wires
