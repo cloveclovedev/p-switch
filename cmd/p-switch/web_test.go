@@ -72,6 +72,23 @@ func checkGet(t *testing.T, url string, wantStatus int, wantBody string) {
 	}
 }
 
+// checkDashboard checks that url shows the dashboard.
+func checkDashboard(t *testing.T, url string) {
+	t.Helper()
+	resp, err := (&http.Client{Timeout: timeout}).Get(url + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "まだデータがありません。") {
+		t.Errorf("GET %s/ = %d, %q, want %d and the dashboard", url, resp.StatusCode, body, http.StatusOK)
+	}
+}
+
 // stopWeb stops p and returns its output.
 func stopWeb(t *testing.T, p *process) string {
 	t.Helper()
@@ -119,6 +136,8 @@ func TestWeb_ReportsIfPostgreSQLIsReachable(t *testing.T) {
 func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	p, url := startWeb(t, unreachableDatabase(t))
 	checkHealth(t, url, false)
+	checkDashboard(t, url)
+	checkGet(t, url+"/unknown", http.StatusNotFound, "404 page not found\n")
 	stopWeb(t, p)
 }
 

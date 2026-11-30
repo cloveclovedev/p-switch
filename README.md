@@ -7,7 +7,8 @@ place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
 
 It replaces the stopped Python project `mkuri/finance`. The code is at its
-start: `web` answers its health checks only, and `worker` has no job yet.
+start: `web` shows an empty dashboard and answers its health checks, and
+`worker` has no job yet.
 
 ## Run and test
 
