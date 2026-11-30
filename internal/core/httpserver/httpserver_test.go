@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -137,9 +138,8 @@ func TestServe_WaitsForCleanupOfCancelledRequest(t *testing.T) {
 		cleaned.Store(true)
 	})
 	done := make(chan error, 1)
-	// The wait is longer than the test may take, so that only the end of the
-	// handler ends the wait.
-	go func() { done <- serve(ctx, ln, handler, 50*time.Millisecond, 2*timeout) }()
+	// Serve covers the wait that the process uses.
+	go func() { done <- Serve(ctx, ln, handler, 50*time.Millisecond) }()
 
 	conn := openRequest(t, ln)
 	wait(t, started, "the request did not start")
@@ -161,11 +161,45 @@ func TestServe_StopsAtOnceWithoutOpenRequest(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	done := make(chan error, 1)
-	// Both limits are longer than the test may take.
-	go func() { done <- serve(ctx, ln, http.NotFoundHandler(), 2*timeout, 2*timeout) }()
+	go func() { done <- serve(ctx, ln, http.NotFoundHandler(), timeout, timeout) }()
+
+	client := &http.Client{Transport: &http.Transport{}, Timeout: timeout}
+	t.Cleanup(client.CloseIdleConnections)
+	resp, err := client.Get("http://" + ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	stopped := time.Now()
 	stop()
 	if err := wait(t, done, "Serve did not return"); err != nil {
 		t.Errorf("Serve = %v, want nil", err)
+	}
+	if got := time.Since(stopped); got >= time.Second {
+		t.Errorf("the stop took %v, want less than 1 second", got)
+	}
+}
+
+func TestRunningHandlers_RefusesRequestAfterTheWaitBegan(t *testing.T) {
+	called := false
+	running := &runningHandlers{next: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		called = true
+	})}
+	if !running.wait(timeout) {
+		t.Fatal("wait = false without a running handler, want true")
+	}
+
+	rec := httptest.NewRecorder()
+	running.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
+	}
+	if called {
+		t.Error("the handler ran after the wait began")
 	}
 }
 
