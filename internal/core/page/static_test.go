@@ -113,7 +113,26 @@ func TestServeFiles_Revalidates(t *testing.T) {
 	}
 }
 
+// The last line of .dockerignore that matches a file wins. The test reads only
+// the lines for static/, so it does not see a broader pattern, such as
+// **/.gitkeep.
 func TestDockerignore_KeepsCommittedStaticFiles(t *testing.T) {
+	data, err := os.ReadFile("../../../.dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules []string
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(strings.TrimPrefix(line, "!"), "internal/core/page/static/") {
+			rules = append(rules, line)
+		}
+	}
+	const exclusion = "internal/core/page/static/*"
+	if len(rules) == 0 || rules[0] != exclusion {
+		t.Fatalf("lines of .dockerignore for static/ = %q, want %q first", rules, exclusion)
+	}
+
 	cmd := exec.Command("git", "ls-files", "-z", "--", "static")
 	// A git hook sets variables such as GIT_DIR, which point git elsewhere.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
@@ -127,22 +146,14 @@ func TestDockerignore_KeepsCommittedStaticFiles(t *testing.T) {
 	if !slices.Contains(committed, "static/.gitkeep") {
 		t.Fatalf("committed files = %q, want static/.gitkeep in them", committed)
 	}
-	data, err := os.ReadFile("../../../.dockerignore")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(string(data), "\n")
-	// The last line that matches a file wins, so an exception counts only after
-	// the exclusion.
-	const exclusion = "internal/core/page/static/*"
-	i := slices.Index(lines, exclusion)
-	if i < 0 {
-		t.Fatalf(".dockerignore has no line %q, so untracked files reach the image", exclusion)
-	}
+	var want []string
 	for _, name := range committed {
-		if want := "!internal/core/page/" + name; !slices.Contains(lines[i+1:], want) {
-			t.Errorf(".dockerignore has no line %q after %q, so the file does not reach the image", want, exclusion)
-		}
+		want = append(want, "!internal/core/page/"+name)
+	}
+	slices.Sort(want)
+	got := slices.Sorted(slices.Values(rules[1:]))
+	if !slices.Equal(got, want) {
+		t.Errorf("lines of .dockerignore after %q = %q, want one for each committed file: %q", exclusion, got, want)
 	}
 }
 
