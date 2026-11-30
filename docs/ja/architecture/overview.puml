@@ -29,13 +29,16 @@ package "internal/core/" {
   [config\nload the settings] as config
   [httpserver\nserve and stop cleanly] as httpserver
   [health\n/livez, /readyz] as health
-  [page\nlayout.html, render a page] as page
+  [page\nlayout.html, render a page, /static/] as page
+  [page/static/app.css\nnot in git] as css
   [database\nopen PostgreSQL] as database
   [other provider-neutral foundations\n(logging, jobs; not written yet)] as core
 }
 
 file "config/p-switch.toml" as settings
 file "password file" as password
+file "internal/core/page/input.css" as input
+[Tailwind CSS CLI\nin the image build] as tailwind
 database "PostgreSQL" as db
 cloud "External services" as ext
 
@@ -45,6 +48,7 @@ worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
 web --> health : wires
+web --> page : wires /static/
 web --> database : opens
 worker --> config : loads
 worker --> database : opens and pings
@@ -64,6 +68,9 @@ database --> db : connects
 dashboard --> dashboardTemplate : embeds
 dashboard --> page : renders with
 handler --> page
+page --> css : embeds
+tailwind --> input : reads
+tailwind --> css : generates
 store --> core
 handler --> core
 platform --> core

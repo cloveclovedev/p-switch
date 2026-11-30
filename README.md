@@ -31,6 +31,15 @@ starts. `web` starts without one, and `/readyz` then answers 503.
 When the tests do not find Docker, set `DOCKER_HOST` to the endpoint that
 `docker context ls` shows.
 
+## Build the image
+
+```sh
+docker build --tag p-switch .         # one image for web and worker, with the CSS
+```
+
+`go run` outside the image serves the page without CSS, because the image build
+generates the CSS.
+
 ## Documents
 
 The documents are in Japanese. Start at [docs/ja/requirements/index.md](docs/ja/requirements/index.md).
