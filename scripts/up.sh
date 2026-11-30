@@ -16,7 +16,7 @@ for tool in git docker curl; do
 done
 
 # The project name is p-switch-<branch>, in the characters that Compose and
-# Docker allow in every position.
+# Docker allow in every position between "p-switch-" and the "-app" of the image.
 worktree="$(git -C "$root" rev-parse --show-toplevel)"
 if ref="$(git -C "$root" symbolic-ref --quiet HEAD)"; then
   branch="${ref#refs/heads/}"
