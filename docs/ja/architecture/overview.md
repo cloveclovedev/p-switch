@@ -48,7 +48,9 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/page/layout.html` | 画面に共通のレイアウト |
 | `internal/<機能>/templates/` | 機能の画面のテンプレート。レイアウトの中に入る`content`を定義する |
 
-静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、名前が`.`で始まるファイルは返さない。
+静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、パスに`.`で始まる名前を含むファイルは返さない。応答には、中身のハッシュの`ETag`と`Cache-Control: no-cache`を付け、ブラウザに毎回確かめさせる。
+
+gitに入れていないファイルがイメージに入らないように、`.dockerignore`で`static/`を除く。ここにファイルをコミットするときは、`.dockerignore`に例外を1行足す。例外がなければテストが失敗する。
 
 | 場所 | 中身 |
 |---|---|

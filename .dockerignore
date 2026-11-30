@@ -1,3 +1,8 @@
+# An untracked file of static/ stays out of the image. Add an exception for
+# each file that is committed there. A test checks the exceptions.
+internal/core/page/static/*
+!internal/core/page/static/.gitkeep
+
 .git
 **/.env*
 .local/

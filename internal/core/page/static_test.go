@@ -4,6 +4,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -106,6 +109,27 @@ func TestServeFiles_Revalidates(t *testing.T) {
 	for _, rec := range []*httptest.ResponseRecorder{first, same, changed} {
 		if got, want := rec.Header().Get("Cache-Control"), "no-cache"; got != want {
 			t.Errorf("status %d: Cache-Control = %q, want %q", rec.Code, got, want)
+		}
+	}
+}
+
+func TestDockerignore_KeepsCommittedStaticFiles(t *testing.T) {
+	out, err := exec.Command("git", "ls-files", "-z", "--", "static").Output()
+	if err != nil {
+		t.Skipf("git lists no files: %v", err)
+	}
+	committed := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	if !slices.Contains(committed, "static/.gitkeep") {
+		t.Fatalf("committed files = %q, want static/.gitkeep in them", committed)
+	}
+	data, err := os.ReadFile("../../../.dockerignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(data), "\n")
+	for _, name := range committed {
+		if want := "!internal/core/page/" + name; !slices.Contains(lines, want) {
+			t.Errorf(".dockerignore has no line %q, so the file does not reach the image", want)
 		}
 	}
 }
