@@ -142,7 +142,7 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 
 func webHandler(ping func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", dashboard.Show)
+	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
 	mux.HandleFunc("GET /livez", health.Livez)
 	mux.HandleFunc("GET /readyz", health.Readyz(ping))
 	return mux

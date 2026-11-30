@@ -9,7 +9,7 @@ import (
 
 func TestDashboard_ShowsThatThereIsNoData(t *testing.T) {
 	rec := httptest.NewRecorder()
-	Show(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	NewHandler().Show(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
