@@ -37,32 +37,51 @@ func TestRender_PutsContentInLayout(t *testing.T) {
 }
 
 func TestRender_ErrorGivesNoPartialPage(t *testing.T) {
+	var logged bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(old) })
+
+	rec := render(`{{define "content"}}<p>start</p>{{.Missing}}{{end}}`, struct{}{})
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+	}
+	if got, want := rec.Header().Get("Content-Type"), "text/plain; charset=utf-8"; got != want {
+		t.Errorf("Content-Type = %q, want %q", got, want)
+	}
+	if got, want := rec.Body.String(), "internal server error\n"; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+	if !strings.Contains(logged.String(), "Missing") {
+		t.Errorf("log = %q, want the cause", &logged)
+	}
+}
+
+func TestMustParse_PanicsOnWrongTemplate(t *testing.T) {
 	tests := []struct {
-		name, content, cause string
+		name, content string
 	}{
-		{"error in the content", `{{define "content"}}<p>start</p>{{.Missing}}{{end}}`, "Missing"},
-		{"no content", `{{define "other"}}{{end}}`, "content"},
+		{"syntax error", `{{define "content"}}`},
+		{"no content", `{{define "other"}}{{end}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var logged bytes.Buffer
-			old := log.Writer()
-			log.SetOutput(&logged)
-			t.Cleanup(func() { log.SetOutput(old) })
-
-			rec := render(tt.content, struct{}{})
-			if rec.Code != http.StatusInternalServerError {
-				t.Errorf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
-			}
-			if got, want := rec.Header().Get("Content-Type"), "text/plain; charset=utf-8"; got != want {
-				t.Errorf("Content-Type = %q, want %q", got, want)
-			}
-			if got, want := rec.Body.String(), "internal server error\n"; got != want {
-				t.Errorf("body = %q, want %q", got, want)
-			}
-			if !strings.Contains(logged.String(), tt.cause) {
-				t.Errorf("log = %q, want the cause %q", &logged, tt.cause)
-			}
+			defer func() {
+				if recover() == nil {
+					t.Error("MustParse did not panic")
+				}
+			}()
+			MustParse(fstest.MapFS{"test.html": {Data: []byte(tt.content)}}, "test.html")
 		})
+	}
+}
+
+func TestMustParse_PageFileDoesNotReplaceLayout(t *testing.T) {
+	fsys := fstest.MapFS{"templates/layout.html": {Data: []byte(`outside{{define "content"}}inside{{end}}`)}}
+	rec := httptest.NewRecorder()
+	Render(rec, MustParse(fsys, "templates/layout.html"), nil)
+	body := rec.Body.String()
+	if !strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "inside") || strings.Contains(body, "outside") {
+		t.Errorf("body = %q, want the layout with the content", body)
 	}
 }
