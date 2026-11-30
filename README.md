@@ -38,10 +38,10 @@ the worktree: the volume keeps the password of its first start, and the password
 goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
 stops with an error until you reset the stack. Two branches can give the same
 project name, so first check that the data is not that of another worktree.
-Branches whose names differ only in letter case or in characters such as `_`, `.`,
-and `/` give the same project name, and so share the data, also in one worktree.
-`down` does not remove the data: to start such a branch with its own data, run
-`down --volumes` on the other branch first.
+Branches whose names differ only in letter case or in characters such as `_`, `-`,
+`.`, and `/` give the same project name, and so use the same volume, also in one
+worktree. `down` does not remove the data: to start such a branch with empty data,
+run `down --volumes` with that project name first, which deletes the data of both.
 
 ## Run and test
 
