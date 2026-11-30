@@ -97,7 +97,17 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	if err != nil {
 		return fmt.Errorf("listen on http.address of %s: %w", *configPath, err)
 	}
-	return web(ctx, ln, webHandler())
+	// Open does not connect, so web starts without PostgreSQL.
+	db, err := database.Open(cfg.Database)
+	if err != nil {
+		ln.Close()
+		return err
+	}
+	err = web(ctx, ln, webHandler(db.PingContext))
+	if closeErr := db.Close(); closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
+	}
+	return err
 }
 
 // web serves handler until ctx ends or the process gets SIGTERM or SIGINT.
@@ -113,9 +123,10 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	return nil
 }
 
-func webHandler() http.Handler {
+func webHandler(ping func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /livez", health.Livez)
+	mux.HandleFunc("GET /readyz", health.Readyz(ping))
 	return mux
 }
 

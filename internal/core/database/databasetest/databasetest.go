@@ -23,6 +23,14 @@ const (
 // password file of the returned settings holds password and a newline.
 func Start(t *testing.T, password string) config.Database {
 	t.Helper()
+	db, _ := StartWithStop(t, password)
+	return db
+}
+
+// StartWithStop is Start, and also returns a function that stops the
+// PostgreSQL before the test ends.
+func StartWithStop(t *testing.T, password string) (db config.Database, stop func()) {
+	t.Helper()
 	ctr, err := testcontainers.Run(t.Context(), image,
 		testcontainers.WithEnv(map[string]string{
 			"POSTGRES_DB":       name,
@@ -48,7 +56,7 @@ func Start(t *testing.T, password string) config.Database {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return config.Database{
+	db = config.Database{
 		Host:         host,
 		Port:         int(mapped.Num()),
 		Name:         name,
@@ -56,6 +64,13 @@ func Start(t *testing.T, password string) config.Database {
 		SSLMode:      "disable",
 		PasswordFile: WritePasswordFile(t, password+"\n"),
 	}
+	stop = func() {
+		t.Helper()
+		if err := ctr.Stop(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db, stop
 }
 
 // WritePasswordFile writes content to a temporary file and returns its path.

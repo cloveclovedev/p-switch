@@ -37,7 +37,7 @@ func writeDatabaseConfig(t *testing.T, db config.Database) string {
 	t.Helper()
 	return writeConfig(t, fmt.Sprintf(`
 [http]
-address = ":8080"
+address = "127.0.0.1:0"
 
 [database]
 host = %q
@@ -62,8 +62,15 @@ type process struct {
 // to the environment.
 func startWorker(t *testing.T, path string, env ...string) *process {
 	t.Helper()
+	return startProcess(t, "worker", path, env...)
+}
+
+// startProcess starts subcommand with the settings file at path, and with env
+// added to the environment.
+func startProcess(t *testing.T, subcommand, path string, env ...string) *process {
+	t.Helper()
 	p := &process{
-		cmd:   exec.Command(os.Args[0], "worker", "-config", path),
+		cmd:   exec.Command(os.Args[0], subcommand, "-config", path),
 		lines: make(chan string, 100),
 	}
 	p.cmd.Env = append(os.Environ(), envRunMain+"=1")
@@ -89,8 +96,8 @@ func startWorker(t *testing.T, path string, env ...string) *process {
 	return p
 }
 
-// waitLine returns when the output holds text.
-func (p *process) waitLine(t *testing.T, text string) {
+// waitLine returns the first line that holds text.
+func (p *process) waitLine(t *testing.T, text string) string {
 	t.Helper()
 	for {
 		line, ok := p.nextLine(t)
@@ -98,7 +105,7 @@ func (p *process) waitLine(t *testing.T, text string) {
 			t.Fatalf("the output ended without %q:\n%s", text, p.output.String())
 		}
 		if strings.Contains(line, text) {
-			return
+			return line
 		}
 	}
 }
