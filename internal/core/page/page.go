@@ -1,4 +1,5 @@
-// Package page renders the pages of the features inside one layout.
+// Package page renders the pages of the features inside one layout, and serves
+// the static files.
 package page
 
 import (
