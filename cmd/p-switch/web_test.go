@@ -119,6 +119,17 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	stopWeb(t, p)
 }
 
+func TestOpenWebDatabase_LimitsConnections(t *testing.T) {
+	db, err := openWebDatabase(unreachableDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if got, want := db.Stats().MaxOpenConnections, 4; got != want {
+		t.Errorf("limit of open connections = %d, want %d", got, want)
+	}
+}
+
 func TestWeb_RejectsPasswordFile(t *testing.T) {
 	db := unreachableDatabase(t)
 	db.PasswordFile = filepath.Join(t.TempDir(), "missing")
@@ -133,9 +144,10 @@ func TestRun_WebClosesDatabase(t *testing.T) {
 	ln := listenLoopback(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
+	path := writeDatabaseConfig(t, cfg)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"web", "-config", writeDatabaseConfig(t, cfg)}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
+		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
 	}()
 	checkHealth(t, "http://"+ln.Addr().String(), true)
 	stop()

@@ -12,8 +12,8 @@ start: `web` answers its health checks only, and `worker` has no job yet.
 ## Run and test
 
 ```sh
-# The password file can have any path; see below.
-P_SWITCH_DATABASE_PASSWORD_FILE=<path> go run ./cmd/p-switch web   # serves on port 8080; Ctrl-C stops it
+echo example-password > /tmp/postgres_password   # any path and value; see below
+P_SWITCH_DATABASE_PASSWORD_FILE=/tmp/postgres_password go run ./cmd/p-switch web   # serves on port 8080; Ctrl-C stops it
 curl -fsS localhost:8080/livez        # in another terminal
 go test -race ./...                   # needs Docker, for a throwaway PostgreSQL
 ```

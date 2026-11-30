@@ -20,13 +20,16 @@ func Livez(w http.ResponseWriter, _ *http.Request) {
 
 // Readyz returns the handler of GET /readyz. It succeeds only when ping
 // succeeds within readyLimit. The log holds the cause of a failure, and the
-// response does not.
+// response does not. A request that ended early says nothing about the
+// database, so its failure is not logged.
 func Readyz(ping func(context.Context) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readyLimit)
 		defer cancel()
 		if err := ping(ctx); err != nil {
-			slog.Warn("not ready: the ping of the database failed", "error", err)
+			if r.Context().Err() == nil {
+				slog.Warn("not ready: the ping of the database failed", "error", err)
+			}
 			http.Error(w, "not ready", http.StatusServiceUnavailable)
 			return
 		}

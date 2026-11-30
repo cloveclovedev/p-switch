@@ -39,6 +39,9 @@ const (
 	stopLimit = 10 * time.Second
 	// pingLimit limits the one ping of worker when it starts.
 	pingLimit = 10 * time.Second
+	// webConnections limits the open connections of web, so that many requests
+	// leave connections of PostgreSQL to worker.
+	webConnections = 4
 )
 
 // errUsage means that the arguments are wrong. The usage is already printed.
@@ -97,8 +100,8 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	if err != nil {
 		return fmt.Errorf("listen on http.address of %s: %w", *configPath, err)
 	}
-	// Open does not connect, so web starts without PostgreSQL.
-	db, err := database.Open(cfg.Database)
+	// The database does not connect yet, so web starts without PostgreSQL.
+	db, err := openWebDatabase(cfg.Database)
 	if err != nil {
 		ln.Close()
 		return err
@@ -107,7 +110,21 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	if closeErr := db.Close(); closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	slog.Info("web stopped")
+	return nil
+}
+
+// openWebDatabase opens the database of web without a connection.
+func openWebDatabase(cfg config.Database) (*sql.DB, error) {
+	db, err := database.Open(cfg)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(webConnections)
+	return db, nil
 }
 
 // web serves handler until ctx ends or the process gets SIGTERM or SIGINT.
@@ -116,11 +133,7 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	defer stop()
 
 	slog.Info("web started", "address", ln.Addr().String())
-	if err := httpserver.Serve(ctx, ln, handler, stopLimit); err != nil {
-		return err
-	}
-	slog.Info("web stopped")
-	return nil
+	return httpserver.Serve(ctx, ln, handler, stopLimit)
 }
 
 func webHandler(ping func(context.Context) error) http.Handler {
