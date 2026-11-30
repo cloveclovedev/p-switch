@@ -30,11 +30,14 @@ printed name:
 docker compose --project-name <project> stop             # stops the stack and keeps the data
 docker compose --project-name <project> down             # also removes the containers
 docker compose --project-name <project> down --volumes   # resets the stack: removes the data too
+docker image rm <project>-app                            # after down: removes the image
 ```
 
-Stop the stack before you switch the branch or remove the worktree. The volume
-keeps the password of its first start, so reset the stack when
-`.local/postgres-password` is lost.
+Run `stop` before you switch the branch. Run `down --volumes` before you remove
+the worktree: the volume keeps the password of its first start, and the password
+goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
+stops with an error until you reset the stack. Two branches can give the same
+project name, so first check that the data is not that of another worktree.
 
 ## Run and test
 
