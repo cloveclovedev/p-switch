@@ -114,7 +114,12 @@ func TestServeFiles_Revalidates(t *testing.T) {
 }
 
 func TestDockerignore_KeepsCommittedStaticFiles(t *testing.T) {
-	out, err := exec.Command("git", "ls-files", "-z", "--", "static").Output()
+	cmd := exec.Command("git", "ls-files", "-z", "--", "static")
+	// A git hook sets variables such as GIT_DIR, which point git elsewhere.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
+		return strings.HasPrefix(v, "GIT_")
+	})
+	out, err := cmd.Output()
 	if err != nil {
 		t.Skipf("git lists no files: %v", err)
 	}
@@ -127,9 +132,16 @@ func TestDockerignore_KeepsCommittedStaticFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(string(data), "\n")
+	// The last line that matches a file wins, so an exception counts only after
+	// the exclusion.
+	const exclusion = "internal/core/page/static/*"
+	i := slices.Index(lines, exclusion)
+	if i < 0 {
+		t.Fatalf(".dockerignore has no line %q, so untracked files reach the image", exclusion)
+	}
 	for _, name := range committed {
-		if want := "!internal/core/page/" + name; !slices.Contains(lines, want) {
-			t.Errorf(".dockerignore has no line %q, so the file does not reach the image", want)
+		if want := "!internal/core/page/" + name; !slices.Contains(lines[i+1:], want) {
+			t.Errorf(".dockerignore has no line %q after %q, so the file does not reach the image", want, exclusion)
 		}
 	}
 }
