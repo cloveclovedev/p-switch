@@ -82,8 +82,9 @@ func TestMustParse_PanicsOnWrongLayout(t *testing.T) {
 	layoutHTML = "{{if}}"
 
 	defer func() {
-		if recover() == nil {
-			t.Error("MustParse did not panic")
+		got := recover()
+		if err, ok := got.(error); !ok || !strings.Contains(err.Error(), "page/layout") {
+			t.Errorf("panic = %v, want the error of the layout", got)
 		}
 	}()
 	MustParse(fstest.MapFS{"test.html": {Data: []byte(`{{define "content"}}{{end}}`)}}, "test.html")
