@@ -1,12 +1,17 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -35,7 +40,50 @@ func wait[T any](t *testing.T, ch <-chan T, what string) T {
 	}
 }
 
+// stillRuns is a part of the warning about a handler that does not end.
+const stillRuns = "a handler still runs"
+
+// captureLog returns the buffer that gets the log of the test. Read it after
+// Serve returned.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	logger, output, flags := slog.Default(), log.Writer(), log.Flags()
+	t.Cleanup(func() {
+		slog.SetDefault(logger)
+		// SetDefault redirects the log package too.
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
+	var buf bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	return &buf
+}
+
+// openRequest sends a request whose body never arrives, so net/http does not
+// notice the closed connection. Only the context of the server cancels it.
+func openRequest(t *testing.T, ln net.Listener) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
+
+func checkClosed(t *testing.T, conn net.Conn) {
+	t.Helper()
+	conn.SetReadDeadline(time.Now().Add(timeout))
+	if _, err := io.ReadAll(conn); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("the connection is still open after Serve returned")
+	}
+}
+
 func TestServe_CancelsRequestOverTheLimit(t *testing.T) {
+	logged := captureLog(t)
 	ln := listen(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -54,18 +102,9 @@ func TestServe_CancelsRequestOverTheLimit(t *testing.T) {
 		<-release
 	})
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, handler, limit) }()
+	go func() { done <- serve(ctx, ln, handler, limit, 100*time.Millisecond) }()
 
-	conn, err := net.Dial("tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	// The body never arrives, so net/http does not notice the closed
-	// connection. Only the context of the server cancels this request.
-	if _, err := io.WriteString(conn, "POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 1\r\n\r\n"); err != nil {
-		t.Fatal(err)
-	}
+	conn := openRequest(t, ln)
 	wait(t, started, "the request did not start")
 
 	stopped := time.Now()
@@ -77,9 +116,56 @@ func TestServe_CancelsRequestOverTheLimit(t *testing.T) {
 		t.Errorf("Serve = %v, want nil", err)
 	}
 
-	conn.SetReadDeadline(time.Now().Add(timeout))
-	if _, err := io.ReadAll(conn); errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Error("the connection is still open after Serve returned")
+	checkClosed(t, conn)
+	if !strings.Contains(logged.String(), stillRuns) {
+		t.Errorf("the log has no warning about the handler: %q", logged)
+	}
+}
+
+func TestServe_WaitsForCleanupOfCancelledRequest(t *testing.T) {
+	logged := captureLog(t)
+	ln := listen(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	started := make(chan struct{})
+	var cleaned atomic.Bool
+	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		time.Sleep(100 * time.Millisecond)
+		cleaned.Store(true)
+	})
+	done := make(chan error, 1)
+	// The wait is longer than the test may take, so that only the end of the
+	// handler ends the wait.
+	go func() { done <- serve(ctx, ln, handler, 50*time.Millisecond, 2*timeout) }()
+
+	conn := openRequest(t, ln)
+	wait(t, started, "the request did not start")
+	stop()
+	if err := wait(t, done, "Serve did not return"); err != nil {
+		t.Errorf("Serve = %v, want nil", err)
+	}
+	if !cleaned.Load() {
+		t.Error("Serve returned before the cleanup of the handler ended")
+	}
+	checkClosed(t, conn)
+	if strings.Contains(logged.String(), stillRuns) {
+		t.Errorf("the log warns about a handler that ended: %q", logged)
+	}
+}
+
+func TestServe_StopsAtOnceWithoutOpenRequest(t *testing.T) {
+	ln := listen(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	// Both limits are longer than the test may take.
+	go func() { done <- serve(ctx, ln, http.NotFoundHandler(), 2*timeout, 2*timeout) }()
+	stop()
+	if err := wait(t, done, "Serve did not return"); err != nil {
+		t.Errorf("Serve = %v, want nil", err)
 	}
 }
 
