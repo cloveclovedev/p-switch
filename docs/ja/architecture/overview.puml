@@ -16,6 +16,11 @@ package "internal/<feature>/" {
   interface "interface of an\nexternal service" as port
 }
 
+package "internal/dashboard/" {
+  [handler.go\nGET /] as dashboard
+  [templates/dashboard.html] as dashboardTemplate
+}
+
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
 }
@@ -24,6 +29,7 @@ package "internal/core/" {
   [config\nload the settings] as config
   [httpserver\nserve and stop cleanly] as httpserver
   [health\n/livez, /readyz] as health
+  [page\nlayout.html, render a page] as page
   [database\nopen PostgreSQL] as database
   [other provider-neutral foundations\n(logging, jobs; not written yet)] as core
 }
@@ -34,6 +40,7 @@ database "PostgreSQL" as db
 cloud "External services" as ext
 
 web --> handler : wires
+web --> dashboard : wires
 worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
@@ -54,6 +61,9 @@ database --> config : takes the settings
 config --> settings : reads
 database --> password : reads
 database --> db : connects
+dashboard --> dashboardTemplate : embeds
+dashboard --> page : renders with
+handler --> page
 store --> core
 handler --> core
 platform --> core

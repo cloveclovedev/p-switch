@@ -20,6 +20,7 @@ import (
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/health"
 	"github.com/mkuri/p-switch/internal/core/httpserver"
+	"github.com/mkuri/p-switch/internal/dashboard"
 )
 
 const usage = `Usage: p-switch <subcommand> [flags]
@@ -141,6 +142,7 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 
 func webHandler(ping func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
 	mux.HandleFunc("GET /livez", health.Livez)
 	mux.HandleFunc("GET /readyz", health.Readyz(ping))
 	return mux
