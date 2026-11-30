@@ -5,7 +5,7 @@ skinparam componentStyle rectangle
 
 package "cmd/p-switch: one binary, main.go" {
   [subcommand web] as web
-  [subcommand worker\n(not written yet)] as worker
+  [subcommand worker] as worker
 }
 
 package "internal/<feature>/" {
@@ -24,10 +24,12 @@ package "internal/core/" {
   [config\nload the settings] as config
   [httpserver\nserve and stop cleanly] as httpserver
   [health\n/livez] as health
-  [other provider-neutral foundations\n(logging, DB, jobs; not written yet)] as core
+  [database\nopen PostgreSQL] as database
+  [other provider-neutral foundations\n(logging, jobs; not written yet)] as core
 }
 
 file "config/p-switch.toml" as settings
+file "password file" as password
 database "PostgreSQL" as db
 cloud "External services" as ext
 
@@ -36,6 +38,8 @@ worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
 web --> health : wires
+worker --> config : loads
+worker --> database : opens and pings
 web ..> platform : wires
 worker ..> platform : wires
 
@@ -45,7 +49,10 @@ service --> store
 service --> port
 platform ..|> port : implements
 
+database --> config : takes the settings
 config --> settings : reads
+database --> password : reads
+database --> db : connects
 store --> core
 handler --> core
 platform --> core

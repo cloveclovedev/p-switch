@@ -19,6 +19,18 @@ import (
 // timeout only bounds a test that would otherwise hang.
 const timeout = 8 * time.Second
 
+// databaseConfig holds valid database settings for the tests that connect to
+// no database.
+const databaseConfig = `
+[database]
+host = "127.0.0.1"
+port = 5432
+name = "p_switch"
+user = "p_switch"
+ssl_mode = "disable"
+password_file = "postgres_password"
+`
+
 func listenLoopback(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -41,7 +53,7 @@ func wait[T any](t *testing.T, ch <-chan T, what string) T {
 }
 
 func TestRun_WrongArgumentsPrintUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"unknown"}, {"web", "extra"}, {"web", "-unknown"}, {"web", "-config"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"web", "extra"}, {"web", "-unknown"}, {"web", "-config"}, {"worker", "extra"}, {"worker", "-unknown"}} {
 		var stderr bytes.Buffer
 		err := run(t.Context(), args, &stderr, func(string) (net.Listener, error) {
 			return nil, errors.New("listen must not be called")
@@ -70,7 +82,7 @@ func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	ln := listenLoopback(t)
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n")
+	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n"+databaseConfig)
 	done := make(chan error, 1)
 	go func() {
 		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
@@ -106,7 +118,7 @@ func TestRun_WebListensOnAddressOfConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n")
+	path := writeConfig(t, "[http]\naddress = \"127.0.0.1:9000\"\n"+databaseConfig)
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -160,8 +172,8 @@ func TestRun_WrongConfigStopsTheStart(t *testing.T) {
 	}{
 		{"missing file", filepath.Join(t.TempDir(), "missing.toml")},
 		{"invalid TOML", writeConfig(t, "[http")},
-		{"unknown key", writeConfig(t, valid+"port = 1\n")},
-		{"empty value", writeConfig(t, "[http]\naddress = \"\"\n")},
+		{"unknown key", writeConfig(t, valid+"port = 1\n"+databaseConfig)},
+		{"empty value", writeConfig(t, "[http]\naddress = \"\"\n"+databaseConfig)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := run(t.Context(), []string{"web", "-config", tt.path}, io.Discard, func(string) (net.Listener, error) {

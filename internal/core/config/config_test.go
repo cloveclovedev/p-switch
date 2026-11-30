@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+// TestMain drops the overrides of the developer.
+func TestMain(m *testing.M) {
+	os.Unsetenv(envDatabaseHost)
+	os.Unsetenv(envDatabasePasswordFile)
+	os.Exit(m.Run())
+}
+
 func writeFile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.toml")
@@ -16,12 +23,32 @@ func writeFile(t *testing.T, content string) string {
 	return path
 }
 
-func TestLoad_ReadsAddress(t *testing.T) {
-	got, err := Load(writeFile(t, "[http]\naddress = \"127.0.0.1:9000\"\n"))
+const (
+	httpTable     = "[http]\naddress = \"127.0.0.1:9000\"\n"
+	databaseTable = `[database]
+host = "db.example"
+port = 5433
+name = "test_name"
+user = "test_user"
+ssl_mode = "verify-full"
+password_file = "/test/password"
+`
+)
+
+var wantConfig = Config{
+	HTTP: HTTP{Address: "127.0.0.1:9000"},
+	Database: Database{
+		Host: "db.example", Port: 5433, Name: "test_name", User: "test_user",
+		SSLMode: "verify-full", PasswordFile: "/test/password",
+	},
+}
+
+func TestLoad_ReadsSettings(t *testing.T) {
+	got, err := Load(writeFile(t, httpTable+databaseTable))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{HTTP: HTTP{Address: "127.0.0.1:9000"}}
+	want := wantConfig
 	if got != want {
 		t.Errorf("Load = %+v, want %+v", got, want)
 	}
@@ -32,9 +59,92 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := ":8080"; got.HTTP.Address != want {
-		t.Errorf("address = %q, want %q", got.HTTP.Address, want)
+	want := Config{
+		HTTP: HTTP{Address: ":8080"},
+		Database: Database{
+			Host: "postgres", Port: 5432, Name: "p_switch", User: "p_switch",
+			SSLMode: "disable", PasswordFile: "/run/secrets/postgres_password",
+		},
 	}
+	if got != want {
+		t.Errorf("Load = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoad_EnvironmentOverridesSetting(t *testing.T) {
+	for _, tt := range []struct {
+		name, value, line string
+		set               func(*Config)
+	}{
+		{"P_SWITCH_DATABASE_HOST", "other.example", "host = \"db.example\"\n", func(c *Config) { c.Database.Host = "other.example" }},
+		{"P_SWITCH_DATABASE_PASSWORD_FILE", "/other/password", "password_file = \"/test/password\"\n", func(c *Config) { c.Database.PasswordFile = "/other/password" }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeFile(t, httpTable+databaseTable)
+			want := wantConfig
+			tt.set(&want)
+			t.Setenv(tt.name, tt.value)
+			got, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("Load = %+v, want %+v", got, want)
+			}
+
+			absent := writeFile(t, httpTable+strings.Replace(databaseTable, tt.line, "", 1))
+			got, err = Load(absent)
+			if err != nil {
+				t.Fatalf("Load without the setting in the file = %v, want nil", err)
+			}
+			if got != want {
+				t.Errorf("Load without the setting in the file = %+v, want %+v", got, want)
+			}
+
+			t.Setenv(tt.name, "")
+			_, err = Load(path)
+			checkError(t, err, tt.name, "is empty")
+		})
+	}
+}
+
+func TestLoad_IgnoresOtherEnvironment(t *testing.T) {
+	for _, name := range []string{"PORT", "NAME", "USER", "SSL_MODE", "PASSWORD"} {
+		t.Setenv("P_SWITCH_DATABASE_"+name, "other")
+	}
+	got, err := Load(writeFile(t, httpTable+databaseTable))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != wantConfig {
+		t.Errorf("Load = %+v, want %+v", got, wantConfig)
+	}
+}
+
+func TestLoad_RejectsWrongDatabase(t *testing.T) {
+	for _, tt := range []struct {
+		name, old, new, problem string
+	}{
+		{"empty host", `"db.example"`, `""`, "database.host is empty"},
+		{"empty name", `"test_name"`, `""`, "database.name is empty"},
+		{"empty user", `"test_user"`, `""`, "database.user is empty"},
+		{"empty password file", `"/test/password"`, `""`, "database.password_file is empty"},
+		{"port too small", "5433", "0", "database.port is 0"},
+		{"port too large", "5433", "65536", "database.port is 65536"},
+		{"unknown SSL mode", `"verify-full"`, `"on"`, `database.ssl_mode is "on"`},
+		{"password as a setting", "password_file", "password", "unknown key: database.password"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeFile(t, httpTable+strings.Replace(databaseTable, tt.old, tt.new, 1))
+			_, err := Load(path)
+			checkError(t, err, path, tt.problem)
+		})
+	}
+	t.Run("no database table", func(t *testing.T) {
+		path := writeFile(t, httpTable)
+		_, err := Load(path)
+		checkError(t, err, path, "database.host is empty")
+	})
 }
 
 func TestLoad_MissingFile(t *testing.T) {

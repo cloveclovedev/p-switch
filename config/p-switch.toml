@@ -3,3 +3,14 @@
 [http]
 # The address that web listens on.
 address = ":8080"
+
+[database]
+# P_SWITCH_DATABASE_HOST overrides the host.
+host = "postgres"
+port = 5432
+name = "p_switch"
+user = "p_switch"
+ssl_mode = "disable"
+# The file that holds the password. P_SWITCH_DATABASE_PASSWORD_FILE overrides
+# the path.
+password_file = "/run/secrets/postgres_password"
