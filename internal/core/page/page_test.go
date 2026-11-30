@@ -76,6 +76,19 @@ func TestMustParse_PanicsOnWrongTemplate(t *testing.T) {
 	}
 }
 
+func TestMustParse_PanicsOnWrongLayout(t *testing.T) {
+	old := layoutHTML
+	t.Cleanup(func() { layoutHTML = old })
+	layoutHTML = "{{if}}"
+
+	defer func() {
+		if recover() == nil {
+			t.Error("MustParse did not panic")
+		}
+	}()
+	MustParse(fstest.MapFS{"test.html": {Data: []byte(`{{define "content"}}{{end}}`)}}, "test.html")
+}
+
 func TestMustParse_PageFileDoesNotReplaceLayout(t *testing.T) {
 	fsys := fstest.MapFS{"templates/layout.html": {Data: []byte(`outside{{define "content"}}inside{{end}}`)}}
 	rec := httptest.NewRecorder()
