@@ -10,7 +10,38 @@ It replaces the stopped Python project `mkuri/finance`. The code is at its
 start: `web` shows an empty dashboard and answers its health checks, and
 `worker` has no job yet.
 
+## Run the local stack
+
+```sh
+scripts/up.sh      # needs Docker Compose, git, and curl; works from any directory
+```
+
+The command builds the image, starts `web`, `worker`, and PostgreSQL, and prints
+the name of the Compose project and the address of the dashboard. It needs no
+production secret: it creates a random password of PostgreSQL in
+`.local/postgres-password`, which is not in git. Run it again after a change; the
+data stays. The address can change each time.
+
+The project is `p-switch-<branch>`, so each worktree has its own containers,
+volume, and password. Run these commands at the top of the repository, with the
+printed name:
+
+```sh
+docker compose --project-name <project> stop             # stops the stack and keeps the data
+docker compose --project-name <project> down             # also removes the containers
+docker compose --project-name <project> down --volumes   # resets the stack: removes the data too
+docker image rm <project>-app                            # after down: removes the image
+```
+
+Run `stop` before you switch the branch. Run `down --volumes` before you remove
+the worktree: the volume keeps the password of its first start, and the password
+goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
+stops with an error until you reset the stack. Two branches can give the same
+project name, so first check that the data is not that of another worktree.
+
 ## Run and test
+
+This runs one process without the stack.
 
 ```sh
 echo example-password > /tmp/postgres_password   # a dummy, enough without PostgreSQL; see below

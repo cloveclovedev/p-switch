@@ -4,3 +4,6 @@
 
 # The image build generates the CSS.
 /internal/core/page/static/app.css
+
+# The local stack keeps its generated password here.
+/.local/
