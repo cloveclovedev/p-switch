@@ -2,7 +2,7 @@
 
 p-switchのコードの全体構成である。機能ごとの設計文書の全体構成は、このページを指す。
 
-このページには、[技術要素](../requirements/technology.md)の「コードの構成の方針」で決まっている層と依存の向き、今あるパッケージを書く。まだないパッケージは、作るときに追記する。
+このページには[技術要素](../requirements/technology.md)の「コードの構成の方針」で決まっている層と依存の向き、今あるパッケージを書く。まだないパッケージは作るときに追記する。
 
 ## 層と依存の向き
 
@@ -22,67 +22,15 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 |---|---|---|
 | `cmd/p-switch` | サブコマンドで選んだプロセスの起動。`main.go`で依存を組み立て、引数で渡す。終了シグナルを受け取り、`context`で止める | なし |
 | `internal/<機能>/` | 1つの機能。下のファイルに分ける | なし |
-| `internal/dashboard` | ダッシュボードの画面。今は`handler.go`とテンプレートだけを持ち、データを読まずに、データがないことを表示する | なし |
+| `internal/dashboard` | ダッシュボードの画面。今は`handler.go`とテンプレートだけを持ち、データを読まず、データがないことを表示する | なし |
 | `internal/core/` | 機能をまたいで使う、提供元に依らないもの。設定、ログ、HTTPサーバ、データベースの接続、ジョブの実行など | なし |
 | `internal/core/config` | 設定ファイル（TOML）の読み込みと検証。設定ファイルの中身が正しくなければ、ファイル名と問題をエラーで返す | なし |
-| `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら、新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して止まる | なし |
-| `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認は、関数で受け取り、`internal/core/database`を知らない | なし |
+| `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して止まる | なし |
+| `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認を関数で受け取り、`internal/core/database`を知らない | なし |
 | `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | なし |
 | `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る | なし |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
-
-設定ファイルは`config/p-switch.toml`である。シークレットは書かない。`web`と`worker`は`-config`で指定されたファイルを読み、指定がなければ、作業ディレクトリから見た`config/p-switch.toml`を読む。
-
-デプロイ先で変わる次の値だけ、環境変数で上書きする。PostgreSQLのパスワードそのものは、設定にも環境変数にも持たない。pgxはほかの`PG*`の環境変数（`PGSERVICE`、`PGOPTIONS`など）も読むので、p-switchのプロセスには渡さない。
-
-| 環境変数 | 上書きする設定 |
-|---|---|
-| `P_SWITCH_DATABASE_HOST` | `[database]`の`host` |
-| `P_SWITCH_DATABASE_PASSWORD_FILE` | `[database]`の`password_file` |
-
-画面のテンプレートは、次の場所に置き、`embed`でバイナリに入れる。
-
-| 場所 | 中身 |
-|---|---|
-| `internal/core/page/layout.html` | 画面に共通のレイアウト |
-| `internal/<機能>/templates/` | 機能の画面のテンプレート。レイアウトの中に入る`content`を定義する |
-
-静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、パスに`.`で始まる名前を含むファイルは返さない。応答には、中身のハッシュの`ETag`と`Cache-Control: no-cache`を付け、ブラウザに毎回確かめさせる。
-
-gitに入れていないファイルがイメージに入らないように、`.dockerignore`で`static/`を除く。ここにファイルをコミットするときは、`.dockerignore`に例外を1行足す。例外がなければテストが失敗する。
-
-| 場所 | 中身 |
-|---|---|
-| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが、`internal/`のテンプレートが使うクラスを読んで`app.css`を作る |
-| `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
-| `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
-
-イメージは`Dockerfile`で1つだけ作り、`web`と`worker`がサブコマンドを変えて使う。最後の段のイメージはAlpine Linuxで、`root`でないユーザーで動かす。設定ファイルは、`-config`を指定しなくても見つかる場所に入れる。
-
-| `Dockerfile`の段 | 作るもの |
-|---|---|
-| `css` | `app.css`。Tailwind CSSのスタンドアロンCLIを、決めたバージョンで取得し、`amd64`と`arm64`のそれぞれのSHA-256を確かめてから使う。Node.jsは使わない |
-| `build` | `app.css`を入れた静的リンクのバイナリ |
-| 最後の段 | バイナリ、設定ファイル、`ca-certificates`、`tzdata`を持つイメージ |
-
-ローカルの構成は`compose.yaml`に書き、`scripts/up.sh`で起動する。`scripts/up.sh`は、PostgreSQLのパスワードがなければ乱数で作り、イメージを作って起動し、`/readyz`が成功するまで30秒まで待って、ダッシュボードのアドレスを表示する。
-
-| サービス | 中身 |
-|---|---|
-| `postgres` | `postgres:18`。データを名前付きボリュームに置く。ポートを公開しない |
-| `web` | イメージを作り、`web`を動かす。`127.0.0.1`のポートだけを公開し、番号はDockerが選ぶ |
-| `worker` | `web`と同じイメージで`worker`を動かす |
-
-複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`には、プロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9_-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。同じプロジェクト名のコンテナが別のディレクトリのものなら、`scripts/up.sh`は何も変えずにエラーで止まる。パスワードのファイルがないのにそのプロジェクトのボリュームがあるときと、ブランチ名から作ったイメージの名前をDockerが許さないときも、同じように止まる。
-
-パスワードは`.local/postgres-password`に置き、gitにもイメージにも入れない。Composeのシークレットとして3つのサービスに渡す。Linuxではコンテナのユーザーがマウントされたファイルをホストのモードのまま読むので、ファイルを`0644`にし、ディレクトリを`0700`にしてホストのほかのユーザーから守る。
-
-`web`は、`/`でダッシュボードを返す。ダッシュボードはPostgreSQLに接続できなくても表示する。
-
-`web`は、起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまでで、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
-
-`worker`は、今はジョブを持たない。起動したら10秒以内にPostgreSQLへ接続できることを確かめ、終了シグナルを待ち、接続を閉じて止まる。接続できなければ、0以外のコードで終わる。
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 
@@ -93,6 +41,74 @@ gitに入れていないファイルがイメージに入らないように、`.
 | `store.go` | PostgreSQLの読み書き。SQLはここだけに書く |
 | `handler.go` | HTTPの受け口。入力を読み、`service.go`を呼び、画面を返す。`worker`だけが使う機能には置かない |
 | `templates/` | 画面のテンプレート。`handler.go`のコンストラクタが読み込む。画面を持たない機能には置かない |
+
+## 設定
+
+設定ファイルは`config/p-switch.toml`である。シークレットは書かない。`web`と`worker`は`-config`で指定されたファイルを読み、指定がなければ、作業ディレクトリから見た`config/p-switch.toml`を読む。
+
+デプロイ先で変わる次の値だけを環境変数で上書きする。PostgreSQLのパスワードそのものは、設定にも環境変数にも持たない。pgxはほかの`PG*`の環境変数（`PGSERVICE`、`PGOPTIONS`など）も読むので、p-switchのプロセスには渡さない。
+
+| 環境変数 | 上書きする設定 |
+|---|---|
+| `P_SWITCH_DATABASE_HOST` | `[database]`の`host` |
+| `P_SWITCH_DATABASE_PASSWORD_FILE` | `[database]`の`password_file` |
+
+## プロセスの動き
+
+`web`は`/`でダッシュボードを返す。ダッシュボードはPostgreSQLに接続できなくても表示する。
+
+`web`は起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまで開き、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
+
+`worker`は今はジョブを持たない。起動したら10秒以内にPostgreSQLへ接続できることを確かめ、終了シグナルを待ち、接続を閉じて止まる。接続できなければ、0以外のコードで終わる。
+
+## 画面と静的ファイル
+
+画面のテンプレートは次の場所に置き、`embed`でバイナリに入れる。
+
+| 場所 | 中身 |
+|---|---|
+| `internal/core/page/layout.html` | 画面に共通のレイアウト |
+| `internal/<機能>/templates/` | 機能の画面のテンプレート。レイアウトの中に入る`content`を定義する |
+
+静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、パスに`.`で始まる名前を含むファイルは返さない。応答には中身のハッシュの`ETag`と`Cache-Control: no-cache`を付け、ファイルが変わったかをブラウザに毎回確かめさせる。
+
+gitに入れていないファイルがイメージに入らないように、`.dockerignore`で`static/`を除く。ここにファイルをコミットするときは、`.dockerignore`に例外を1行足す。例外がなければテストが失敗する。
+
+| 場所 | 中身 |
+|---|---|
+| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る |
+| `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
+| `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
+
+## イメージ
+
+イメージは`Dockerfile`で1つだけ作り、`web`と`worker`がサブコマンドを変えて使う。最後の段のイメージはAlpine Linuxで、`root`でないユーザーで動かす。設定ファイルは`-config`を指定しなくても見つかる場所に入れる。
+
+| `Dockerfile`の段 | 作るもの |
+|---|---|
+| `css` | `app.css`。決めたバージョンのTailwind CSSのスタンドアロンCLIを取得し、`amd64`と`arm64`のそれぞれのSHA-256を確かめてから使う。Node.jsは使わない |
+| `build` | `app.css`を入れた静的リンクのバイナリ |
+| 最後の段 | バイナリ、設定ファイル、`ca-certificates`、`tzdata`を持つイメージ |
+
+## ローカルの構成
+
+ローカルの構成は`compose.yaml`に書き、`scripts/up.sh`で起動する。`scripts/up.sh`は、PostgreSQLのパスワードがなければ乱数で作り、イメージを作って起動し、`/readyz`が成功するまで30秒まで待って、ダッシュボードのアドレスを表示する。
+
+| サービス | 中身 |
+|---|---|
+| `postgres` | `postgres:18`。データを名前付きボリュームに置く。ポートを公開しない |
+| `web` | イメージを作り、`web`を動かす。`127.0.0.1`のポートだけを公開し、番号はDockerが選ぶ |
+| `worker` | `web`と同じイメージで`worker`を動かす |
+
+複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`にはプロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9_-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。
+
+`scripts/up.sh`は次のときに、何も変えずにエラーで止まる。
+
+- 同じプロジェクト名のコンテナが別のディレクトリのものである
+- パスワードのファイルがないのに、そのプロジェクトのボリュームがある
+- ブランチ名から作ったイメージの名前をDockerが許さない
+
+パスワードは`.local/postgres-password`に置き、gitにもイメージにも入れない。Composeのシークレットとして3つのサービスに渡す。Linuxでは、マウントしたファイルの権限がホストとコンテナで同じになる。そのため、コンテナのユーザーが読めるようにファイルを`0644`にし、ホストのほかのユーザーから守るためにディレクトリを`0700`にする。
 
 ## 決まってから追記すること
 
