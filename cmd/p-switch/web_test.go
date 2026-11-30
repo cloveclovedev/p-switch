@@ -7,7 +7,10 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -119,14 +122,107 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	stopWeb(t, p)
 }
 
-func TestOpenWebDatabase_LimitsConnections(t *testing.T) {
-	db, err := openWebDatabase(unreachableDatabase(t))
+func TestWeb_LimitsConnections(t *testing.T) {
+	accepted := make(chan struct{}, 10)
+	_, url := startWeb(t, silentDatabase(t, accepted))
+	for range 6 {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url+"/readyz", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}()
+	}
+	for range 4 {
+		wait(t, accepted, "web did not connect")
+	}
+	select {
+	case <-accepted:
+		t.Error("web opened more than 4 connections")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// recoveringDatabase is a server that accepts connections and stays silent.
+// After answer, it forwards each new connection to target. Each accepted
+// connection sends to accepted.
+func recoveringDatabase(t *testing.T, target config.Database) (db config.Database, accepted <-chan struct{}, answer func()) {
+	t.Helper()
+	ln := listenLoopback(t)
+	connections := make(chan struct{}, 100)
+	var answers atomic.Bool
+	address := net.JoinHostPort(target.Host, strconv.Itoa(target.Port))
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			if answers.Load() {
+				server, err := net.Dial("tcp", address)
+				if err != nil {
+					conn.Close()
+					continue
+				}
+				defer server.Close()
+				go io.Copy(server, conn)
+				go io.Copy(conn, server)
+			}
+			connections <- struct{}{}
+		}
+	}()
+	db = target
+	db.Host, db.Port = "127.0.0.1", ln.Addr().(*net.TCPAddr).Port
+	return db, connections, func() { answers.Store(true) }
+}
+
+func TestOpenWebDatabase_RecoversFromSilentServer(t *testing.T) {
+	cfg, accepted, answer := recoveringDatabase(t, databasetest.Start(t, rand.Text()))
+	db, err := openWebDatabase(cfg, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if got, want := db.Stats().MaxOpenConnections, 4; got != want {
-		t.Errorf("limit of open connections = %d, want %d", got, want)
+
+	// The pings take every connection, and one more ping waits for a place.
+	connecting, endConnecting := context.WithCancel(t.Context())
+	defer endConnecting()
+	var pings sync.WaitGroup
+	for range webConnections {
+		pings.Go(func() { db.PingContext(connecting) })
+	}
+	for range webConnections {
+		wait(t, accepted, "a ping did not connect")
+	}
+	waiting, endWaiting := context.WithCancel(t.Context())
+	defer endWaiting()
+	pings.Go(func() { db.PingContext(waiting) })
+	for deadline := time.Now().Add(timeout); db.Stats().WaitCount == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no ping waits for a place")
+		}
+	}
+	// The pool connects for the waiting ping, without the context of a ping.
+	endConnecting()
+	wait(t, accepted, "the pool did not connect")
+	endWaiting()
+	pings.Wait()
+
+	answer()
+	for deadline := time.Now().Add(timeout); ; {
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		err := db.PingContext(ctx)
+		cancel()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ping = %v after the server answers again, want nil", err)
+		}
 	}
 }
 
@@ -155,7 +251,7 @@ func TestRun_WebClosesDatabase(t *testing.T) {
 		t.Fatalf("run = %v, want nil", err)
 	}
 
-	db, err := database.Open(cfg)
+	db, err := database.Open(cfg, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}

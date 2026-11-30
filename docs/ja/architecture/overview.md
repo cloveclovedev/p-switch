@@ -26,7 +26,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/config` | 設定ファイル（TOML）の読み込みと検証。設定ファイルの中身が正しくなければ、ファイル名と問題をエラーで返す | なし |
 | `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら、新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して止まる | なし |
 | `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認は、関数で受け取り、`internal/core/database`を知らない | なし |
-| `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない | なし |
+| `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る | なし |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
 
@@ -39,7 +39,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `P_SWITCH_DATABASE_HOST` | `[database]`の`host` |
 | `P_SWITCH_DATABASE_PASSWORD_FILE` | `[database]`の`password_file` |
 
-`web`は、起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまでである。HTTPサーバが止まったあとに、データベースを閉じる。
+`web`は、起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまでで、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
 
 `worker`は、今はジョブを持たない。起動したら10秒以内にPostgreSQLへ接続できることを確かめ、終了シグナルを待ち、接続を閉じて止まる。接続できなければ、0以外のコードで終わる。
 

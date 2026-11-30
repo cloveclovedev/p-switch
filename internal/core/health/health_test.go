@@ -78,6 +78,7 @@ func TestReadyz_DoesNotLogWhenRequestEnds(t *testing.T) {
 }
 
 func TestReadyz_StopsPingAtLimit(t *testing.T) {
+	logged := captureLog(t)
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 		rec := getReadyz(t, func(ctx context.Context) error {
@@ -93,6 +94,9 @@ func TestReadyz_StopsPingAtLimit(t *testing.T) {
 		}
 		if got, want := time.Since(start), 2*time.Second; got != want {
 			t.Errorf("the check took %v, want %v", got, want)
+		}
+		if !strings.Contains(logged.String(), context.DeadlineExceeded.Error()) {
+			t.Errorf("log = %q, want the cause", logged)
 		}
 	})
 }

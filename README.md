@@ -12,7 +12,7 @@ start: `web` answers its health checks only, and `worker` has no job yet.
 ## Run and test
 
 ```sh
-echo example-password > /tmp/postgres_password   # any path and value; see below
+echo example-password > /tmp/postgres_password   # a dummy, enough without PostgreSQL; see below
 P_SWITCH_DATABASE_PASSWORD_FILE=/tmp/postgres_password go run ./cmd/p-switch web   # serves on port 8080; Ctrl-C stops it
 curl -fsS localhost:8080/livez        # in another terminal
 go test -race ./...                   # needs Docker, for a throwaway PostgreSQL
@@ -23,7 +23,8 @@ the top of the repository, or name another file with `-config <path>`.
 
 Both need the password file of PostgreSQL. `P_SWITCH_DATABASE_HOST` and
 `P_SWITCH_DATABASE_PASSWORD_FILE` override the host and the path of the password
-file. The password itself is never a setting. `worker` needs a PostgreSQL when it
+file. The password itself is never a setting. With a PostgreSQL, the file must
+hold its password. `worker` needs a PostgreSQL when it
 starts. `web` starts without one, and `/readyz` then answers 503.
 
 When the tests do not find Docker, set `DOCKER_HOST` to the endpoint that
