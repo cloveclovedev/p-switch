@@ -27,7 +27,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/config` | 設定ファイル（TOML）の読み込みと検証。設定ファイルの中身が正しくなければ、ファイル名と問題をエラーで返す | なし |
 | `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら、新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して止まる | なし |
 | `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認は、関数で受け取り、`internal/core/database`を知らない | なし |
-| `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。機能のパッケージを知らない | なし |
+| `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | なし |
 | `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る | なし |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
@@ -47,6 +47,24 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 |---|---|
 | `internal/core/page/layout.html` | 画面に共通のレイアウト |
 | `internal/<機能>/templates/` | 機能の画面のテンプレート。レイアウトの中に入る`content`を定義する |
+
+静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、パスに`.`で始まる名前を含むファイルは返さない。応答には、中身のハッシュの`ETag`と`Cache-Control: no-cache`を付け、ブラウザに毎回確かめさせる。
+
+gitに入れていないファイルがイメージに入らないように、`.dockerignore`で`static/`を除く。ここにファイルをコミットするときは、`.dockerignore`に例外を1行足す。例外がなければテストが失敗する。
+
+| 場所 | 中身 |
+|---|---|
+| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが、`internal/`のテンプレートが使うクラスを読んで`app.css`を作る |
+| `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
+| `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
+
+イメージは`Dockerfile`で1つだけ作り、`web`と`worker`がサブコマンドを変えて使う。最後の段のイメージはAlpine Linuxで、`root`でないユーザーで動かす。設定ファイルは、`-config`を指定しなくても見つかる場所に入れる。
+
+| `Dockerfile`の段 | 作るもの |
+|---|---|
+| `css` | `app.css`。Tailwind CSSのスタンドアロンCLIを、決めたバージョンで取得し、`amd64`と`arm64`のそれぞれのSHA-256を確かめてから使う。Node.jsは使わない |
+| `build` | `app.css`を入れた静的リンクのバイナリ |
+| 最後の段 | バイナリ、設定ファイル、`ca-certificates`、`tzdata`を持つイメージ |
 
 `web`は、`/`でダッシュボードを返す。ダッシュボードはPostgreSQLに接続できなくても表示する。
 
@@ -73,4 +91,4 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | 機能のパッケージの名前と数 | 要件のカテゴリを決め、最初の設計文書を書くとき |
 | `internal/core/`と`internal/platform/`の下の、まだないパッケージ | そのパッケージを最初に使う機能を書くとき |
 | 各パッケージの設計文書へのリンク | 設計文書を書いたとき |
-| スキーマとマイグレーション、静的ファイルを置くディレクトリ | そのファイルを最初に置くとき |
+| スキーマとマイグレーションを置くディレクトリ | そのファイルを最初に置くとき |
