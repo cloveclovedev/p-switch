@@ -15,7 +15,8 @@ for tool in git docker curl; do
   command -v "$tool" >/dev/null || { echo "error: $tool is not installed" >&2; exit 1; }
 done
 
-# The project name is p-switch-<branch>, in the characters that Compose allows.
+# The project name is p-switch-<branch>, in the characters that Compose and
+# Docker allow in every position between "p-switch-" and the "-app" of the image.
 worktree="$(git -C "$root" rev-parse --show-toplevel)"
 if ref="$(git -C "$root" symbolic-ref --quiet HEAD)"; then
   branch="${ref#refs/heads/}"
@@ -24,17 +25,7 @@ else
   # one form of the path on a file system that ignores letter case.
   branch="detached-$(printf '%s' "$worktree" | git hash-object --stdin | cut -c1-8)"
 fi
-project="p-switch-$(printf '%s' "$branch" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9_-' '-')"
-
-# Docker allows "_" in fewer positions of an image name than Compose does in a
-# project name.
-case "$project-app" in
-  *___* | *-_* | *_-*)
-    echo "error: the branch $branch gives the image name $project-app, which Docker does not allow" >&2
-    echo "Use a branch name that has no \"___\", no \"_\" at its start or end, and no \"_\" next to another special character." >&2
-    exit 1
-    ;;
-esac
+project="p-switch-$(printf '%s' "$branch" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')"
 
 # Two branches can give one project name. Never take over the containers of
 # another directory.
