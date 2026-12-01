@@ -57,6 +57,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, limit, ha
 
 	select {
 	case err := <-served:
+		slog.Warn("cancel the open requests: the server failed", "error", err)
 		// The error of the server is the cause, so it is the one to return.
 		_ = abort()
 		return fmt.Errorf("serve HTTP: %w", err)

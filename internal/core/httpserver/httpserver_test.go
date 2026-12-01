@@ -267,8 +267,12 @@ func TestServe_StopsWaitingForHandlerWhenTheListenerFails(t *testing.T) {
 		t.Errorf("Serve returned after %v, before the wait of %v", got, limit)
 	}
 	checkClosed(t, conn)
-	if !strings.Contains(logged.String(), stillRuns) {
+	cause, warning, found := strings.Cut(logged.String(), stillRuns)
+	if !found {
 		t.Errorf("the log has no warning about the handler: %q", logged)
+	}
+	if !strings.Contains(cause, net.ErrClosed.Error()) {
+		t.Errorf("the log does not hold the cause before the warning: %q, then %q", cause, warning)
 	}
 }
 
