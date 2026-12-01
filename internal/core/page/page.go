@@ -14,17 +14,18 @@ import (
 //go:embed layout.html
 var layoutHTML string
 
-// The template of a page file has the base name of the file, which holds no
-// slash, so no page file replaces the layout.
-var layout = template.Must(template.New("page/layout").Parse(layoutHTML))
-
 // MustParse returns the template of one page: the layout with the template in
-// the file name of fsys, which defines "content". It panics when the template
-// does not parse or "content" is missing, so call it when the process starts.
-// It does not find an error that appears only when the page is rendered, such
-// as a missing field or an error of the HTML escaping.
+// the file name of fsys, which defines "content". It panics when the layout or
+// the template does not parse or "content" is missing, so call it when the
+// process that shows the page starts. It does not find an error that appears
+// only when the page is rendered, such as a missing field or an error of the
+// HTML escaping.
 func MustParse(fsys fs.FS, name string) *template.Template {
-	t := template.Must(template.Must(layout.Clone()).ParseFS(fsys, name))
+	// The template of a page file has the base name of the file, which holds
+	// no slash, so the name of a page file never replaces the layout. A page
+	// file that defines "page/layout" still can.
+	layout := template.Must(template.New("page/layout").Parse(layoutHTML))
+	t := template.Must(layout.ParseFS(fsys, name))
 	if t.Lookup("content") == nil {
 		panic("page: " + name + " does not define \"content\"")
 	}
