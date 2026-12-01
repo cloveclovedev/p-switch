@@ -8,3 +8,32 @@
     @apply text-2xl font-bold;
   }
 }
+
+/* Japanese text mixed with codes and numbers. :where() has no specificity. */
+@layer base {
+  :where(:root) {
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+    line-break: strict;
+    overflow-wrap: anywhere;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    text-wrap: balance;
+    word-break: auto-phrase;
+  }
+
+  /* The inputs of the button types show labels, not entered text. */
+  :where(
+    code,
+    time,
+    textarea,
+    input:not([type="button"], [type="reset"], [type="submit"])
+  ) {
+    text-autospace: no-autospace;
+  }
+
+  :where(code) {
+    text-spacing-trim: space-all;
+  }
+}
