@@ -37,7 +37,9 @@ Flags of each subcommand:
 const (
 	// defaultConfig is relative to the working directory.
 	defaultConfig = "config/p-switch.toml"
-	// stopLimit is how long web waits for the open requests when it stops.
+	// stopLimit is how long web waits for the open requests when it stops. Then
+	// httpserver.Serve waits up to 2 seconds more for the cancelled ones. The
+	// sum must stay below stop_grace_period of compose.yaml.
 	stopLimit = 10 * time.Second
 	// pingLimit limits the one ping of worker when it starts.
 	pingLimit = 10 * time.Second
