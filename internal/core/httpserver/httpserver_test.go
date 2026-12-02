@@ -203,6 +203,79 @@ func TestRunningHandlers_RefusesRequestAfterTheWaitBegan(t *testing.T) {
 	}
 }
 
+func TestServe_WaitsForHandlerWhenTheListenerFails(t *testing.T) {
+	logged := captureLog(t)
+	ln := listen(t)
+
+	started := make(chan struct{})
+	cancelled := make(chan error, 1)
+	var ended atomic.Bool
+	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		cancelled <- r.Context().Err()
+		time.Sleep(100 * time.Millisecond)
+		ended.Store(true)
+	})
+	done := make(chan error, 1)
+	// The limit is for a normal stop, so it does not delay this return.
+	go func() { done <- Serve(t.Context(), ln, handler, time.Hour) }()
+
+	conn := openRequest(t, ln)
+	wait(t, started, "the request did not start")
+	ln.Close()
+	if err := wait(t, cancelled, "the request was not cancelled"); !errors.Is(err, context.Canceled) {
+		t.Errorf("the context of the request ended with %v, want %v", err, context.Canceled)
+	}
+	if err := wait(t, done, "Serve did not return"); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("Serve = %v, want %v", err, net.ErrClosed)
+	}
+	if !ended.Load() {
+		t.Error("Serve returned before the handler ended")
+	}
+	checkClosed(t, conn)
+	if strings.Contains(logged.String(), stillRuns) {
+		t.Errorf("the log warns about a handler that ended: %q", logged)
+	}
+}
+
+func TestServe_StopsWaitingForHandlerWhenTheListenerFails(t *testing.T) {
+	logged := captureLog(t)
+	ln := listen(t)
+	const limit = 100 * time.Millisecond
+
+	started := make(chan struct{})
+	// The handler stays open after the cancel, so that only the server can
+	// close the connection.
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(started)
+		<-release
+	})
+	done := make(chan error, 1)
+	go func() { done <- serve(t.Context(), ln, handler, time.Hour, limit) }()
+
+	conn := openRequest(t, ln)
+	wait(t, started, "the request did not start")
+	failed := time.Now()
+	ln.Close()
+	if err := wait(t, done, "Serve did not return"); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("Serve = %v, want %v", err, net.ErrClosed)
+	}
+	if got := time.Since(failed); got < limit {
+		t.Errorf("Serve returned after %v, before the wait of %v", got, limit)
+	}
+	checkClosed(t, conn)
+	cause, warning, found := strings.Cut(logged.String(), stillRuns)
+	if !found {
+		t.Errorf("the log has no warning about the handler: %q", logged)
+	}
+	if !strings.Contains(cause, net.ErrClosed.Error()) {
+		t.Errorf("the log does not hold the cause before the warning: %q, then %q", cause, warning)
+	}
+}
+
 func TestServe_ReportsFailedListener(t *testing.T) {
 	ln := listen(t)
 	ln.Close()

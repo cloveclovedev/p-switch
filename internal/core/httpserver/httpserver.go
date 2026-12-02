@@ -23,7 +23,9 @@ const handlerWait = 2 * time.Second
 // and lets the open requests finish. When limit passes first, it cancels the
 // open requests, closes their connections, and waits at most 2 seconds for
 // their handlers to end. It logs a warning when a handler still runs after that
-// wait. All of these are a clean stop: Serve returns nil. Serve closes ln.
+// wait. All of these are a clean stop: Serve returns nil. When the server fails
+// before ctx ends, Serve cancels the open requests at once, waits for their
+// handlers in the same way, and returns the error. Serve closes ln.
 func Serve(ctx context.Context, ln net.Listener, handler http.Handler, limit time.Duration) error {
 	return serve(ctx, ln, handler, limit, handlerWait)
 }
@@ -40,11 +42,24 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, limit, ha
 		ReadHeaderTimeout: readHeaderTimeout,
 		BaseContext:       func(net.Listener) context.Context { return requests },
 	}
+	// abort cancels the open requests and waits for their handlers.
+	abort := func() error {
+		cancelRequests()
+		// The close also ends a handler that is blocked on its connection.
+		err := srv.Close()
+		if !running.wait(handlerWait) {
+			slog.Warn("stop while a handler still runs: the wait for the handlers reached its limit", "limit", handlerWait)
+		}
+		return err
+	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
 	select {
 	case err := <-served:
+		slog.Warn("cancel the open requests: the server failed", "error", err)
+		// The error of the server is the cause, so it is the one to return.
+		_ = abort()
 		return fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
 	}
@@ -54,12 +69,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, limit, ha
 	err := srv.Shutdown(deadline)
 	if errors.Is(err, context.DeadlineExceeded) {
 		slog.Warn("cancel the open requests: the stop reached its limit", "limit", limit)
-		cancelRequests()
-		// The close also ends a handler that is blocked on its connection.
-		err = srv.Close()
-		if !running.wait(handlerWait) {
-			slog.Warn("stop while a handler still runs: the wait for the handlers reached its limit", "limit", handlerWait)
-		}
+		err = abort()
 	}
 	<-served
 	if err != nil {
