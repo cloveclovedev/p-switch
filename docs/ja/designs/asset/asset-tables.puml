@@ -1,0 +1,23 @@
+@startuml asset-tables
+title Tables of accounts and asset definitions
+skinparam shadowing false
+hide circle
+hide methods
+
+entity "accounts" as accounts #FFE0E0 {
+  * id : bigint, identity, primary key
+  --
+  * name : text, unique,\n  not empty, equal to btrim(name)
+  * update_method : text,\n  'automatic' or 'manual'
+  * in_use : boolean, default true
+}
+
+entity "asset_definitions\n(not written yet)" as assets #EEEEEE {
+}
+
+entity "holding records\n(not written yet)" as holdings #EEEEEE {
+}
+
+holdings }o..|| accounts
+holdings }o..|| assets
+@enduml
