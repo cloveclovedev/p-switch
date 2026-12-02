@@ -2,14 +2,19 @@
 package databasetest
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/mkuri/p-switch/internal/core/config"
+	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
 const (
@@ -27,9 +32,30 @@ func Start(t *testing.T, password string) config.Database {
 	return db
 }
 
+// StartMigrated is Start, and also runs the committed migration files.
+func StartMigrated(t *testing.T, password string) config.Database {
+	t.Helper()
+	db := Start(t, password)
+	Migrate(t, db)
+	return db
+}
+
 // StartWithStop is Start, and also returns a function that stops the
 // PostgreSQL before the test ends.
 func StartWithStop(t *testing.T, password string) (db config.Database, stop func()) {
+	t.Helper()
+	ctr, db := StartContainer(t, password)
+	stop = func() {
+		t.Helper()
+		if err := ctr.Stop(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db, stop
+}
+
+// StartContainer is Start, and also returns the container of the PostgreSQL.
+func StartContainer(t *testing.T, password string) (testcontainers.Container, config.Database) {
 	t.Helper()
 	ctr, err := testcontainers.Run(t.Context(), image,
 		testcontainers.WithEnv(map[string]string{
@@ -56,7 +82,7 @@ func StartWithStop(t *testing.T, password string) (db config.Database, stop func
 	if err != nil {
 		t.Fatal(err)
 	}
-	db = config.Database{
+	return ctr, config.Database{
 		Host:         host,
 		Port:         int(mapped.Num()),
 		Name:         name,
@@ -64,13 +90,64 @@ func StartWithStop(t *testing.T, password string) (db config.Database, stop func
 		SSLMode:      "disable",
 		PasswordFile: WritePasswordFile(t, password+"\n"),
 	}
-	stop = func() {
-		t.Helper()
-		if err := ctr.Stop(t.Context(), nil); err != nil {
+}
+
+// Migrate runs the committed migration files on db, in the order of their
+// names, as Atlas does.
+func Migrate(t *testing.T, db config.Database) {
+	t.Helper()
+	files, err := fs.Glob(schema.Migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Fatal("no migration file")
+	}
+	for _, file := range files { // fs.Glob sorts the names.
+		sql, err := fs.ReadFile(schema.Migrations, file)
+		if err != nil {
 			t.Fatal(err)
 		}
+		if err := exec(t, db, string(sql)); err != nil {
+			t.Fatalf("migration %s: %v", path.Base(file), err)
+		}
 	}
-	return db, stop
+}
+
+// Exec runs sql on db. sql may hold several statements, which run in one
+// transaction.
+func Exec(t *testing.T, db config.Database, sql string) {
+	t.Helper()
+	if err := exec(t, db, sql); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func exec(t *testing.T, db config.Database, sql string) error {
+	t.Helper()
+	password, err := os.ReadFile(db.PasswordFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgconn.ParseConfig("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Host = db.Host
+	cfg.Port = uint16(db.Port)
+	cfg.Database = db.Name
+	cfg.User = db.User
+	cfg.Password = strings.TrimRight(string(password), "\r\n")
+	cfg.TLSConfig = nil
+	cfg.Fallbacks = nil
+	conn, err := pgconn.ConnectConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(t.Context())
+	// The simple protocol runs several statements as one transaction.
+	_, err = conn.Exec(t.Context(), sql).ReadAll()
+	return err
 }
 
 // WritePasswordFile writes content to a temporary file and returns its path.
