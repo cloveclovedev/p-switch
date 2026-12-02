@@ -93,7 +93,8 @@ func StartContainer(t *testing.T, password string) (testcontainers.Container, co
 }
 
 // Migrate runs the committed migration files on db, in the order of their
-// names, as Atlas does.
+// names, as Atlas does. Each file always runs in one transaction, so a file
+// with the Atlas directive "atlas:txmode none" needs a change of Migrate.
 func Migrate(t *testing.T, db config.Database) {
 	t.Helper()
 	files, err := fs.Glob(schema.Migrations, "migrations/*.sql")

@@ -59,7 +59,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 | `update_method` | `text` | `automatic`か`manual`（`accounts_update_method_check`） |
 | `in_use` | `boolean` | 既定値は`true` |
 
-- 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。前後の空白を除くのはGoの役割であり、制約は除いていない名前を断る。
+- 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。前後の空白を除くのはGoの役割である。制約の`btrim(name)`は半角スペース（U+0020）だけを見るので、制約が断るのは前後に半角スペースのある名前だけである。タブ、改行、全角スペースはGoで除く。
 - 採らなかった案: `update_method`をPostgreSQLの`ENUM`にする。値を減らすときに型を作り直す必要がある。`CHECK`なら制約を入れ替えるだけで済む。
 
 ### テストのPostgreSQLにはマイグレーションを適用する

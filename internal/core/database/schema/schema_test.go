@@ -20,6 +20,7 @@ import (
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
 	"github.com/mkuri/p-switch/internal/core/database/schema"
@@ -55,6 +56,9 @@ func TestMigrations_PassLint(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
 		content, err := fs.ReadFile(schema.Migrations, path.Join("migrations", e.Name()))
 		if err != nil {
 			t.Fatal(err)
@@ -110,7 +114,7 @@ func TestMigrations_GiveTheSchemaOfSchemaSQL(t *testing.T) {
 	declared, declaredDB := databasetest.StartContainer(t, rand.Text())
 	databasetest.Exec(t, declaredDB, schema.SQL)
 
-	got, want := dumpSchema(t, migrated), dumpSchema(t, declared)
+	got, want := dumpSchema(t, migrated, migratedDB), dumpSchema(t, declared, declaredDB)
 	if got != want {
 		t.Errorf("schema of the migrations differs from schema.sql\n--- migrations\n%s\n--- schema.sql\n%s", got, want)
 	}
@@ -119,10 +123,10 @@ func TestMigrations_GiveTheSchemaOfSchemaSQL(t *testing.T) {
 // dumpSchema returns the output of pg_dump --schema-only. pg_dump writes a
 // random key in its lines \restrict and \unrestrict, so the key is fixed here
 // to compare two dumps.
-func dumpSchema(t *testing.T, ctr testcontainers.Container) string {
+func dumpSchema(t *testing.T, ctr testcontainers.Container, db config.Database) string {
 	t.Helper()
 	code, out, err := ctr.Exec(t.Context(),
-		[]string{"pg_dump", "--schema-only", "--restrict-key=sameschema", "--username=p_switch", "p_switch"},
+		[]string{"pg_dump", "--schema-only", "--restrict-key=sameschema", "--username=" + db.User, db.Name},
 		tcexec.Multiplexed())
 	if err != nil {
 		t.Fatal(err)
