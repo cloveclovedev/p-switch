@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"regexp"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -213,5 +214,33 @@ func TestAssetDefinitions_KeepIDAndCoefficient(t *testing.T) {
 	}
 	if got != coefficient {
 		t.Errorf("coefficient = %s, want %s", got, coefficient)
+	}
+}
+
+// TestAssetDefinitions_TrimTheWhiteSpaceOfAccounts keeps the lists of white
+// space of the name and the code equal to the list of accounts_name_trimmed,
+// which TestAccounts_RefusesWhiteSpaceThatGoTrims keeps equal to Go.
+func TestAssetDefinitions_TrimTheWhiteSpaceOfAccounts(t *testing.T) {
+	db, ctx := openMigrated(t)
+
+	btrimList := regexp.MustCompile(`btrim\(\w+, '([^']*)'::text\)`)
+	list := func(constraint string) string {
+		t.Helper()
+		var expr string
+		if err := db.QueryRowContext(ctx, `SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
+			WHERE conname = $1`, constraint).Scan(&expr); err != nil {
+			t.Fatalf("expression of %s: %v", constraint, err)
+		}
+		m := btrimList.FindAllStringSubmatch(expr, -1)
+		if len(m) != 1 {
+			t.Fatalf("expression of %s = %q, want one btrim with a list", constraint, expr)
+		}
+		return m[0][1]
+	}
+	want := list("accounts_name_trimmed")
+	for _, constraint := range []string{"asset_definitions_name_trimmed", "asset_definitions_code_normalized"} {
+		if got := list(constraint); got != want {
+			t.Errorf("list of %s = %+q, want the list of accounts_name_trimmed %+q", constraint, got, want)
+		}
 	}
 }
