@@ -2,10 +2,12 @@
 # service migrate of compose.yaml runs: migrate apply --env local
 #
 # Atlas reads the password from the Compose secret, so the password is never an
-# argument or an environment variable. scripts/up.sh writes it in hexadecimal,
-# with no newline; urlescape keeps any other password valid in the URL.
+# argument or an environment variable. chomp removes the trailing newlines, as
+# web, worker, and postgres do. scripts/up.sh writes the password in
+# hexadecimal. urlescape escapes most other characters, but it turns a space
+# into "+", so a password with a space fails.
 locals {
-  postgres_password = urlescape(file("/run/secrets/postgres_password"))
+  postgres_password = urlescape(chomp(file("/run/secrets/postgres_password")))
 }
 
 env "local" {
