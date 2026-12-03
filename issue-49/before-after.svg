@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
+  <rect width="760" height="330" fill="#fff"/>
+  <text x="180" y="24" text-anchor="middle" font-size="15" font-weight="bold">Before</text>
+  <text x="560" y="24" text-anchor="middle" font-size="15" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="320" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="70" y="40" width="220" height="40" rx="6" fill="#fff" stroke="#333"/>
+  <text x="180" y="58" text-anchor="middle">Asset definition form</text>
+  <text x="180" y="73" text-anchor="middle" font-size="11">methods: exchange, source, manual</text>
+  <line x1="180" y1="80" x2="180" y2="110" stroke="#333" marker-end="url(#a)"/>
+  <rect x="70" y="112" width="220" height="40" rx="6" fill="#fff" stroke="#333"/>
+  <text x="180" y="137" text-anchor="middle">Definition() checks the fields</text>
+  <line x1="180" y1="152" x2="180" y2="182" stroke="#333" marker-end="url(#a)"/>
+  <rect x="70" y="184" width="220" height="40" rx="6" fill="#fff" stroke="#333"/>
+  <text x="180" y="202" text-anchor="middle">kind cash: always an error</text>
+  <text x="180" y="217" text-anchor="middle" font-size="11">(error on the kind field)</text>
+  <line x1="180" y1="224" x2="180" y2="254" stroke="#333" marker-end="url(#a)"/>
+  <rect x="70" y="256" width="220" height="40" rx="6" fill="#eee" stroke="#333"/>
+  <text x="180" y="281" text-anchor="middle">Save, or 422 with the fields</text>
+  <!-- after -->
+  <rect x="430" y="40" width="260" height="40" rx="6" fill="#fde2e2" stroke="#c00" stroke-width="2"/>
+  <text x="560" y="58" text-anchor="middle">Asset definition form</text>
+  <text x="560" y="73" text-anchor="middle" font-size="11">methods: exchange, source, fixed, manual</text>
+  <line x1="560" y1="80" x2="560" y2="110" stroke="#333" marker-end="url(#a)"/>
+  <rect x="430" y="112" width="260" height="40" rx="6" fill="#fff" stroke="#333"/>
+  <text x="560" y="130" text-anchor="middle">Definition() checks the fields</text>
+  <text x="560" y="145" text-anchor="middle" font-size="11">fixed needs the price currency</text>
+  <line x1="560" y1="152" x2="560" y2="168" stroke="#333" marker-end="url(#a)"/>
+  <rect x="400" y="170" width="320" height="76" rx="6" fill="#fde2e2" stroke="#c00" stroke-width="2"/>
+  <text x="560" y="188" text-anchor="middle">Rules of cash</text>
+  <text x="410" y="205" font-size="11">1. fixed only with cash → method field</text>
+  <text x="410" y="220" font-size="11">2. cash only with fixed → method field</text>
+  <text x="410" y="235" font-size="11">3. code of cash = price currency → code field</text>
+  <line x1="560" y1="246" x2="560" y2="254" stroke="#333" marker-end="url(#a)"/>
+  <rect x="430" y="256" width="260" height="40" rx="6" fill="#eee" stroke="#333"/>
+  <text x="560" y="281" text-anchor="middle">Save, or 422 with the fields</text>
+</svg>
