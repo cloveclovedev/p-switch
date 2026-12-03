@@ -55,11 +55,11 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 | 列 | 型 | 制約 |
 |---|---|---|
 | `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY`、主キー |
-| `name` | `text` | 空でない（`accounts_name_not_empty`）、`btrim(name)`と同じ（`accounts_name_trimmed`）、一意（`accounts_name_key`） |
+| `name` | `text` | 空でない（`accounts_name_not_empty`）、前後に`unicode.White_Space`の文字がない（`accounts_name_trimmed`）、一意（`accounts_name_key`） |
 | `update_method` | `text` | `automatic`か`manual`（`accounts_update_method_check`） |
 | `in_use` | `boolean` | 既定値は`true` |
 
-- 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。前後の空白を除くのはGoの役割である。制約の`btrim(name)`は半角スペース（U+0020）だけを見るので、制約が断るのは前後に半角スペースのある名前だけである。タブ、改行、全角スペースはGoで除く。
+- 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。前後の空白を除くのはGoの役割である。制約は、Goの`strings.TrimSpace`が除く文字（`unicode.White_Space`）と同じ文字を`btrim`に一覧で渡し、それが前後にある名前を断る。一覧を書くので、結果はPostgreSQLのロケールに左右されない。制約とGoは同じ文字を断り、テストが一覧をGoと同じに保つ。
 - 採らなかった案: `update_method`をPostgreSQLの`ENUM`にする。値を減らすときに型を作り直す必要がある。`CHECK`なら制約を入れ替えるだけで済む。
 
 ### テストのPostgreSQLにはマイグレーションを適用する

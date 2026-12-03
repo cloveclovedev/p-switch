@@ -7,7 +7,7 @@ hide methods
 entity "accounts" as accounts #FFE0E0 {
   * id : bigint, identity, primary key
   --
-  * name : text, unique,\n  not empty, equal to btrim(name)
+  * name : text, unique,\n  not empty, no white space\n  at the start or the end
   * update_method : text,\n  'automatic' or 'manual'
   * in_use : boolean, default true
 }

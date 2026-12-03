@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/testcontainers/testcontainers-go"
@@ -181,5 +182,52 @@ func TestAccounts_RefusesWrongRows(t *testing.T) {
 				t.Errorf("insert = %v, want the error %s of %s", err, tt.code, tt.constraint)
 			}
 		})
+	}
+}
+
+// TestAccounts_RefusesWhiteSpaceThatGoTrims keeps the characters of the
+// constraint equal to unicode.White_Space, which strings.TrimSpace removes.
+func TestAccounts_RefusesWhiteSpaceThatGoTrims(t *testing.T) {
+	cfg := databasetest.StartMigrated(t, rand.Text())
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
+
+	const insert = `INSERT INTO accounts (name, update_method) VALUES ($1, 'manual')`
+	refused := func(name string) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, insert, name)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != "accounts_name_trimmed" {
+			t.Errorf("insert %+q = %v, want the error 23514 of accounts_name_trimmed", name, err)
+		}
+	}
+	spaces := 0
+	for _, r16 := range unicode.White_Space.R16 {
+		for r := rune(r16.Lo); r <= rune(r16.Hi); r += rune(r16.Stride) {
+			refused(string(r) + "Example Bank")
+			refused("Example Bank" + string(r))
+			spaces++
+		}
+	}
+	for _, r32 := range unicode.White_Space.R32 {
+		for r := rune(r32.Lo); r <= rune(r32.Hi); r += rune(r32.Stride) {
+			refused(string(r) + "Example Bank")
+			refused("Example Bank" + string(r))
+			spaces++
+		}
+	}
+	if spaces == 0 {
+		t.Fatal("unicode.White_Space has no character")
+	}
+	refused("\u3000")
+
+	// U+200B is not white space for Go, so the constraint keeps it.
+	if _, err := db.ExecContext(ctx, insert, "Example Bank\u200b"); err != nil {
+		t.Errorf("insert with U+200B at the end = %v, want nil", err)
 	}
 }
