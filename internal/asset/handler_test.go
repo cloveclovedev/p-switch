@@ -95,9 +95,11 @@ func checkRefused(t *testing.T, rec *httptest.ResponseRecorder, message, entered
 func editPath(id int64) string { return "/accounts/" + strconv.FormatInt(id, 10) }
 
 const (
-	emptyName   = "表示用の名前を入力してください。"
-	takenName   = "この表示用の名前は、ほかの口座が使っています。"
-	wrongMethod = "更新方法は自動取得か手動入力から選んでください。"
+	emptyName      = "表示用の名前を入力してください。"
+	takenName      = "この表示用の名前は、ほかの口座が使っています。"
+	wrongMethod    = "更新方法は自動取得か手動入力から選んでください。"
+	longName       = "表示用の名前は200文字以内にしてください。"
+	wrongCharacter = "表示用の名前に使えない文字があります。"
 )
 
 func TestAccountPages(t *testing.T) {
@@ -161,6 +163,33 @@ func TestAccountPages(t *testing.T) {
 		}
 		if got := p.rows(t); !slices.Equal(got, before) {
 			t.Errorf("rows = %v, want %v", got, before)
+		}
+	})
+
+	t.Run("names that PostgreSQL refuses", func(t *testing.T) {
+		id := p.register(t, "Kept Name", UpdateManual)
+		before := p.rows(t)
+		tests := []struct {
+			name, entered, message string
+		}{
+			{"too long", strings.Repeat("口", MaxNameLength+1), longName},
+			{"NUL byte", "A\x00B", wrongCharacter},
+			{"invalid UTF-8", "A\xffB", wrongCharacter},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				for _, path := range []string{"/accounts", editPath(id)} {
+					rec := p.post(t, path, tt.entered, string(UpdateManual))
+					if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), tt.message) {
+						t.Errorf("POST %s = %d, %q, want %d and %q", path, rec.Code, rec.Body, http.StatusUnprocessableEntity, tt.message)
+					}
+				}
+			})
+		}
+		// The longest name fits the unique index.
+		p.register(t, strings.Repeat("口", MaxNameLength), UpdateManual)
+		if got := p.rows(t); len(got) != len(before)+1 || !slices.Equal(got[:len(before)], before) {
+			t.Errorf("rows = %v, want %v and the longest name", got, before)
 		}
 	})
 

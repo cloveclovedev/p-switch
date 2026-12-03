@@ -22,3 +22,14 @@ func TestAccountInput_TrimsEveryWhiteSpace(t *testing.T) {
 		t.Errorf("account = %+v, want the trimmed name", a)
 	}
 }
+
+func TestAccountInput_LimitsNameLength(t *testing.T) {
+	// The limit counts characters, not bytes, and the trim comes first.
+	name := " " + strings.Repeat("口", MaxNameLength) + " "
+	if _, errs := (AccountInput{Name: name, UpdateMethod: "manual"}).Account(1); errs != nil {
+		t.Errorf("errors = %v for %d characters, want none", errs, MaxNameLength)
+	}
+	if _, errs := (AccountInput{Name: name + "口", UpdateMethod: "manual"}).Account(1); errs[FieldName] == "" {
+		t.Errorf("errors = %v for %d characters, want an error of the name", errs, MaxNameLength+1)
+	}
+}
