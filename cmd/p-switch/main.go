@@ -144,9 +144,15 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	return httpserver.Serve(ctx, ln, handler, stopLimit)
 }
 
-// webHandler answers the requests of web. The pages read and write db, and
-// /readyz pings it.
+// webHandler answers the requests of web. It refuses a write request that a
+// page of another site sends from the browser, before any route sees it.
 func webHandler(db *sql.DB) http.Handler {
+	return http.NewCrossOriginProtection().Handler(webRoutes(db))
+}
+
+// webRoutes holds the routes of web. The pages read and write db, and /readyz
+// pings it.
+func webRoutes(db *sql.DB) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
 	asset.NewHandler(db).Routes(mux)
