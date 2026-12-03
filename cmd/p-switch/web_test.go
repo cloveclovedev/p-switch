@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -142,8 +143,8 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	stopWeb(t, p)
 }
 
-func TestWebHandler_RoutesStaticFiles(t *testing.T) {
-	mux := webHandler(nil).(*http.ServeMux)
+func TestWebRoutes_StaticFiles(t *testing.T) {
+	mux := webRoutes(nil)
 	// The pattern does not depend on app.css, which a fresh clone lacks.
 	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
 	if want := "GET /static/"; pattern != want {
@@ -151,8 +152,8 @@ func TestWebHandler_RoutesStaticFiles(t *testing.T) {
 	}
 }
 
-func TestWebHandler_RoutesAccountPages(t *testing.T) {
-	mux := webHandler(nil).(*http.ServeMux)
+func TestWebRoutes_AccountPages(t *testing.T) {
+	mux := webRoutes(nil)
 	for _, route := range []struct{ method, path, want string }{
 		{http.MethodGet, "/accounts", "GET /accounts"},
 		{http.MethodGet, "/accounts/new", "GET /accounts/new"},
@@ -168,6 +169,88 @@ func TestWebHandler_RoutesAccountPages(t *testing.T) {
 			t.Errorf("%s %s: pattern = %q, want %q", route.method, route.path, pattern, route.want)
 		}
 	}
+}
+
+func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := webHandler(db)
+
+	serve := func(t *testing.T, method string, header map[string]string, name string) *httptest.ResponseRecorder {
+		t.Helper()
+		form := url.Values{"name": {name}, "update_method": {"manual"}}
+		req := httptest.NewRequest(method, "/accounts", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for key, value := range header {
+			req.Header.Set(key, value)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	saved := func(t *testing.T, name string) bool {
+		t.Helper()
+		var n int
+		err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM accounts WHERE name = $1", name).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+
+	for _, tt := range []struct {
+		name   string
+		header map[string]string
+	}{
+		{"cross-site fetch", map[string]string{"Sec-Fetch-Site": "cross-site"}},
+		{"origin of another host", map[string]string{"Origin": "https://other.example"}},
+		{"same site", map[string]string{"Sec-Fetch-Site": "same-site"}},
+		{"origin of another port", map[string]string{"Origin": "http://example.com:8080"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			account := "Other Site " + tt.name
+			if rec := serve(t, http.MethodPost, tt.header, account); rec.Code != http.StatusForbidden {
+				t.Errorf("POST /accounts = %d, want %d", rec.Code, http.StatusForbidden)
+			}
+			if saved(t, account) {
+				t.Error("the account exists after the refused request")
+			}
+		})
+	}
+
+	for _, tt := range []struct {
+		name   string
+		header map[string]string
+	}{
+		{"same origin", map[string]string{"Sec-Fetch-Site": "same-origin"}},
+		// httptest.NewRequest sets the host example.com.
+		{"origin of the same host", map[string]string{"Origin": "http://example.com"}},
+		{"no browser header", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			account := "Same Site " + tt.name
+			rec := serve(t, http.MethodPost, tt.header, account)
+			if rec.Code != http.StatusSeeOther {
+				t.Errorf("POST /accounts = %d, want %d:\n%s", rec.Code, http.StatusSeeOther, rec.Body)
+			}
+			if !saved(t, account) {
+				t.Error("the account does not exist")
+			}
+		})
+	}
+
+	t.Run("cross-site read", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/accounts", nil)
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET /accounts = %d, want %d", rec.Code, http.StatusOK)
+		}
+	})
 }
 
 func TestWeb_LimitsConnections(t *testing.T) {
