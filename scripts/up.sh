@@ -78,12 +78,12 @@ fail() {
   exit 1
 }
 
-if ! compose up --build --detach --wait; then
-  # migrate stops the start before web and worker. Running ones keep running.
-  status="$(compose ps --all --format '{{.ExitCode}}' migrate)"
-  [ "${status:-0}" = 0 ] || fail "migrate did not apply the migrations (exit code $status)"
-  fail "the stack did not start"
-fi
+# migrate runs as its own step, before Compose recreates web and worker for a
+# new image. A failed migration so leaves a running web and worker as they are.
+compose build || fail "the images did not build"
+compose up --detach --wait postgres || fail "postgres did not start"
+compose up --no-deps --exit-code-from migrate migrate || fail "migrate did not apply the migrations"
+compose up --detach --wait || fail "the stack did not start"
 
 address="http://$(compose port web 8080)"
 deadline=$(($(date +%s) + 30))

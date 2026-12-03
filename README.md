@@ -51,13 +51,15 @@ run `down --volumes` with that project name first, which deletes the data of bot
 
 The service `migrate` runs Atlas from `Dockerfile.migrate`. It applies the files
 of `internal/core/database/schema/migrations/` that the volume does not hold yet,
-then exits. `web` and `worker` start only after it exits with 0. When `migrate`
-fails, `scripts/up.sh` ends with an error. A `web` and `worker` that already run
-keep running. Read the error with
-`docker compose --project-name <project> logs migrate`.
+then exits. `web` and `worker` start only after it exits with 0.
+`scripts/up.sh` runs `migrate` as its own step, before Compose replaces `web` and
+`worker`. When `migrate` fails, `scripts/up.sh` ends with an error. A `web` and
+`worker` that already run keep running, also after a change of the image. Read
+the error with `docker compose --project-name <project> logs migrate`.
 
 `atlas.hcl` reads the password from the Compose secret, so the password is never
-an argument or an environment variable.
+an argument or an environment variable. Like `web` and `worker`, Atlas removes the
+trailing newlines of the file.
 
 To add a migration:
 
