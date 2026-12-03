@@ -28,11 +28,26 @@ func TestRender_PutsContentInLayout(t *testing.T) {
 			t.Errorf("Content-Type = %q, want %q", got, want)
 		}
 		body := rec.Body.String()
-		for _, want := range []string{"<!doctype html>", "<p>" + text + " &lt;b&gt;</p>", "</html>"} {
+		for _, want := range []string{"<!doctype html>", `href="/accounts"`, "<p>" + text + " &lt;b&gt;</p>", "</html>"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body = %q, want %q in it", body, want)
 			}
 		}
+	}
+}
+
+func TestRenderStatus_AnswersWithStatus(t *testing.T) {
+	fsys := fstest.MapFS{"templates/test.html": {Data: []byte(`{{define "content"}}<p>{{.}}</p>{{end}}`)}}
+	rec := httptest.NewRecorder()
+	RenderStatus(rec, MustParse(fsys, "templates/test.html"), http.StatusUnprocessableEntity, "wrong")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusUnprocessableEntity)
+	}
+	if got, want := rec.Header().Get("Content-Type"), "text/html; charset=utf-8"; got != want {
+		t.Errorf("Content-Type = %q, want %q", got, want)
+	}
+	if !strings.Contains(rec.Body.String(), "<p>wrong</p>") {
+		t.Errorf("body = %q, want the page", rec.Body.String())
 	}
 }
 
