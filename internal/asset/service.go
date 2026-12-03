@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Service registers and edits the accounts.
+// Service registers, edits, marks, and deletes the accounts.
 type Service struct {
 	store *Store
 }
@@ -49,6 +49,18 @@ func (s *Service) Edit(ctx context.Context, id int64, in AccountInput) (FieldErr
 		return errs, nil
 	}
 	return nameTaken(s.store.Update(ctx, a))
+}
+
+// SetInUse marks the account with id as in use or as not in use. It returns
+// ErrNotFound when no account has the id.
+func (s *Service) SetInUse(ctx context.Context, id int64, inUse bool) error {
+	return s.store.SetInUse(ctx, id, inUse)
+}
+
+// Delete removes the account with id. It returns ErrNotFound when no account
+// has the id.
+func (s *Service) Delete(ctx context.Context, id int64) error {
+	return s.store.Delete(ctx, id)
 }
 
 // nameTaken turns errNameTaken into the error of the field of the name.

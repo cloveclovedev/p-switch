@@ -40,6 +40,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /accounts", h.Create)
 	mux.HandleFunc("GET /accounts/{id}/edit", h.Edit)
 	mux.HandleFunc("POST /accounts/{id}", h.Update)
+	mux.HandleFunc("POST /accounts/{id}/not-in-use", h.NotInUse)
+	mux.HandleFunc("POST /accounts/{id}/in-use", h.InUse)
+	mux.HandleFunc("POST /accounts/{id}/delete", h.Delete)
 }
 
 // formData is the data of the template of the account form.
@@ -123,6 +126,43 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if errs != nil {
 		h.renderErrors(w, formData{Title: "口座を編集する", Action: editAction(id)}, in, errs)
+		return
+	}
+	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
+}
+
+// NotInUse answers POST /accounts/{id}/not-in-use. It marks the account as
+// not in use and redirects to the list.
+func (h *Handler) NotInUse(w http.ResponseWriter, r *http.Request) {
+	h.act(w, r, func(id int64) error { return h.service.SetInUse(r.Context(), id, false) })
+}
+
+// InUse answers POST /accounts/{id}/in-use. It marks the account as in use
+// and redirects to the list.
+func (h *Handler) InUse(w http.ResponseWriter, r *http.Request) {
+	h.act(w, r, func(id int64) error { return h.service.SetInUse(r.Context(), id, true) })
+}
+
+// Delete answers POST /accounts/{id}/delete. It removes the account and
+// redirects to the list.
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	h.act(w, r, func(id int64) error { return h.service.Delete(r.Context(), id) })
+}
+
+// act runs action on the id of the path and redirects to the list. It answers
+// 404 when no account has the id.
+func (h *Handler) act(w http.ResponseWriter, r *http.Request, action func(id int64) error) {
+	id, ok := accountID(w, r)
+	if !ok {
+		return
+	}
+	err := action(id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	http.Redirect(w, r, "/accounts", http.StatusSeeOther)

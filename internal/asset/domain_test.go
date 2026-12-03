@@ -18,7 +18,7 @@ func TestAccountInput_TrimsEveryWhiteSpace(t *testing.T) {
 	if errs != nil {
 		t.Fatalf("errors = %v, want none", errs)
 	}
-	if a != (Account{ID: 7, Name: "Name", UpdateMethod: UpdateManual}) {
+	if a != (Account{ID: 7, Name: "Name", UpdateMethod: UpdateManual, InUse: true}) {
 		t.Errorf("account = %+v, want the trimmed name", a)
 	}
 }

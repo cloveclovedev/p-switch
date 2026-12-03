@@ -21,7 +21,7 @@ func NewStore(db *sql.DB) *Store {
 
 // List returns every account in the order of registration.
 func (s *Store) List(ctx context.Context) ([]Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, update_method FROM accounts ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, update_method, in_use FROM accounts ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
@@ -29,7 +29,7 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 	var accounts []Account
 	for rows.Next() {
 		var a Account
-		if err := rows.Scan(&a.ID, &a.Name, &a.UpdateMethod); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.UpdateMethod, &a.InUse); err != nil {
 			return nil, fmt.Errorf("list the accounts: %w", err)
 		}
 		accounts = append(accounts, a)
@@ -43,8 +43,8 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 // Get returns the account with id, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, id int64) (Account, error) {
 	a := Account{ID: id}
-	err := s.db.QueryRowContext(ctx, `SELECT name, update_method FROM accounts WHERE id = $1`, id).
-		Scan(&a.Name, &a.UpdateMethod)
+	err := s.db.QueryRowContext(ctx, `SELECT name, update_method, in_use FROM accounts WHERE id = $1`, id).
+		Scan(&a.Name, &a.UpdateMethod, &a.InUse)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
@@ -80,6 +80,35 @@ func (s *Store) Update(ctx context.Context, a Account) error {
 	n, err := res.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("update the account %d: %w", a.ID, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetInUse marks the account with id as in use or as not in use. It returns
+// ErrNotFound when no account has the id.
+func (s *Store) SetInUse(ctx context.Context, id int64, inUse bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE accounts SET in_use = $2 WHERE id = $1`, id, inUse)
+	return oneRow(fmt.Sprintf("mark the account %d", id), res, err)
+}
+
+// Delete removes the account with id. It returns ErrNotFound when no account
+// has the id.
+func (s *Store) Delete(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, id)
+	return oneRow(fmt.Sprintf("delete the account %d", id), res, err)
+}
+
+// oneRow returns ErrNotFound when the statement changed no row.
+func oneRow(action string, res sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
 	}
 	if n == 0 {
 		return ErrNotFound

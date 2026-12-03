@@ -92,6 +92,32 @@ func checkRefused(t *testing.T, rec *httptest.ResponseRecorder, message, entered
 	}
 }
 
+// listRow returns the row of the list that shows name, or "" when the list
+// shows no such row.
+func (p *accountPages) listRow(t *testing.T, name string) string {
+	t.Helper()
+	rec := p.get(t, "/accounts")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /accounts = %d, want %d", rec.Code, http.StatusOK)
+	}
+	for _, row := range strings.Split(rec.Body.String(), "<tr")[1:] {
+		if strings.Contains(row, ">"+name+"<") {
+			return row
+		}
+	}
+	return ""
+}
+
+// act posts an empty form to path.
+func (p *accountPages) act(t *testing.T, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	p.mux.ServeHTTP(rec, req)
+	return rec
+}
+
 func editPath(id int64) string { return "/accounts/" + strconv.FormatInt(id, 10) }
 
 const (
@@ -100,6 +126,8 @@ const (
 	wrongMethod    = "更新方法は自動取得か手動入力から選んでください。"
 	longName       = "表示用の名前は200文字以内にしてください。"
 	wrongCharacter = "表示用の名前に使えない文字があります。"
+	stateInUse     = ">使っている</td>"
+	stateNotInUse  = ">使っていない</td>"
 )
 
 func TestAccountPages(t *testing.T) {
@@ -120,7 +148,7 @@ func TestAccountPages(t *testing.T) {
 		if body := list.Body.String(); list.Code != http.StatusOK || !strings.Contains(body, "Sample Bank") || strings.Contains(body, "Example Securities") {
 			t.Errorf("list = %d, %q, want only the new name", list.Code, body)
 		}
-		if got, want := p.rows(t), []Account{{ID: id, Name: "Sample Bank", UpdateMethod: UpdateAutomatic}}; !slices.Equal(got, want) {
+		if got, want := p.rows(t), []Account{{ID: id, Name: "Sample Bank", UpdateMethod: UpdateAutomatic, InUse: true}}; !slices.Equal(got, want) {
 			t.Errorf("rows = %v, want %v", got, want)
 		}
 	})
@@ -204,6 +232,61 @@ func TestAccountPages(t *testing.T) {
 		}
 	})
 
+	t.Run("not in use and in use again", func(t *testing.T) {
+		id := p.register(t, "Retired Account", UpdateManual)
+		if row := p.listRow(t, "Retired Account"); !strings.Contains(row, stateInUse) || !strings.Contains(row, `action="`+editPath(id)+`/not-in-use"`) {
+			t.Errorf("row = %q, want the state in use and the form to mark it as not in use", row)
+		}
+
+		checkSaved(t, p.act(t, editPath(id)+"/not-in-use"))
+		row := p.listRow(t, "Retired Account")
+		if !strings.Contains(row, stateNotInUse) || !strings.Contains(row, `action="`+editPath(id)+`/in-use"`) {
+			t.Errorf("row = %q, want the state not in use and the form to mark it as in use", row)
+		}
+		got, err := NewStore(p.db).Get(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (Account{ID: id, Name: "Retired Account", UpdateMethod: UpdateManual}); got != want {
+			t.Errorf("account = %v, want %v", got, want)
+		}
+
+		checkSaved(t, p.act(t, editPath(id)+"/in-use"))
+		if row := p.listRow(t, "Retired Account"); !strings.Contains(row, stateInUse) {
+			t.Errorf("row = %q, want the state in use", row)
+		}
+	})
+
+	t.Run("edit keeps the state", func(t *testing.T) {
+		id := p.register(t, "Paused Account", UpdateManual)
+		checkSaved(t, p.act(t, editPath(id)+"/not-in-use"))
+		checkSaved(t, p.post(t, editPath(id), "Paused Account 2", string(UpdateManual)))
+		if row := p.listRow(t, "Paused Account 2"); !strings.Contains(row, stateNotInUse) {
+			t.Errorf("row = %q, want the state not in use", row)
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		kept := p.register(t, "Kept Account", UpdateManual)
+		id := p.register(t, "Deleted Account", UpdateAutomatic)
+		if row := p.listRow(t, "Deleted Account"); !strings.Contains(row, `action="`+editPath(id)+`/delete"`) {
+			t.Errorf("row = %q, want the form to delete it", row)
+		}
+		before := p.rows(t)
+
+		checkSaved(t, p.act(t, editPath(id)+"/delete"))
+		if row := p.listRow(t, "Deleted Account"); row != "" {
+			t.Errorf("row = %q, want no row", row)
+		}
+		if _, err := NewStore(p.db).Get(t.Context(), id); err != ErrNotFound {
+			t.Errorf("get the deleted account: error = %v, want %v", err, ErrNotFound)
+		}
+		want := slices.DeleteFunc(slices.Clone(before), func(a Account) bool { return a.ID == id })
+		if got := p.rows(t); !slices.Equal(got, want) || !slices.ContainsFunc(got, func(a Account) bool { return a.ID == kept }) {
+			t.Errorf("rows = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("unknown id", func(t *testing.T) {
 		for _, path := range []string{"/accounts/999999/edit", "/accounts/abc/edit", "/accounts/0/edit"} {
 			if rec := p.get(t, path); rec.Code != http.StatusNotFound {
@@ -214,6 +297,14 @@ func TestAccountPages(t *testing.T) {
 		for _, method := range []string{string(UpdateManual), "import"} {
 			if rec := p.post(t, "/accounts/999999", "Unknown", method); rec.Code != http.StatusNotFound {
 				t.Errorf("POST with %q = %d, want %d", method, rec.Code, http.StatusNotFound)
+			}
+		}
+		for _, id := range []string{"999999", "abc", "0"} {
+			for _, action := range []string{"not-in-use", "in-use", "delete"} {
+				path := "/accounts/" + id + "/" + action
+				if rec := p.act(t, path); rec.Code != http.StatusNotFound {
+					t.Errorf("POST %s = %d, want %d", path, rec.Code, http.StatusNotFound)
+				}
 			}
 		}
 		if got := p.rows(t); !slices.Equal(got, before) {

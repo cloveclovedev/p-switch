@@ -1,4 +1,4 @@
-// Package asset registers and edits the accounts.
+// Package asset registers, edits, marks, and deletes the accounts.
 package asset
 
 import (
@@ -36,6 +36,8 @@ type Account struct {
 	ID           int64
 	Name         string
 	UpdateMethod UpdateMethod
+	// InUse is false when the user marked the account as not in use.
+	InUse bool
 }
 
 // The names of the fields of an account form.
@@ -64,10 +66,11 @@ type AccountInput struct {
 }
 
 // Account returns the account that in describes, with id. The display name
-// loses its surrounding spaces. Every wrong field has an entry in the errors.
+// loses its surrounding spaces. InUse is true, as for a new account; an edit
+// keeps the saved state. Every wrong field has an entry in the errors.
 func (in AccountInput) Account(id int64) (Account, FieldErrors) {
 	errs := FieldErrors{}
-	a := Account{ID: id, Name: strings.TrimSpace(in.Name), UpdateMethod: UpdateMethod(in.UpdateMethod)}
+	a := Account{ID: id, Name: strings.TrimSpace(in.Name), UpdateMethod: UpdateMethod(in.UpdateMethod), InUse: true}
 	switch {
 	case a.Name == "":
 		errs[FieldName] = "表示用の名前を入力してください。"
