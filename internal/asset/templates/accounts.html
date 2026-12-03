@@ -7,7 +7,7 @@
 <a class="underline" href="/accounts/{{.ID}}/edit">編集</a>
 {{if .InUse}}<form method="post" action="/accounts/{{.ID}}/not-in-use"><button class="border px-2 py-1" type="submit">使っていないにする</button></form>
 {{else}}<form method="post" action="/accounts/{{.ID}}/in-use"><button class="border px-2 py-1" type="submit">使っているにする</button></form>
-{{end}}<form method="post" action="/accounts/{{.ID}}/delete"><button class="border px-2 py-1" type="submit">削除</button></form>
+{{end}}<form class="ml-4" method="post" action="/accounts/{{.ID}}/delete"><button class="border border-red-700 px-2 py-1 text-red-700" type="submit">削除</button></form>
 </div></td></tr>
 {{end}}</tbody>
 </table>

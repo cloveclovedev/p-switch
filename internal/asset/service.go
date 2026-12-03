@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Service registers and edits the accounts.
+// Service registers, edits, marks, and deletes the accounts.
 type Service struct {
 	store *Store
 }
