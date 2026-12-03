@@ -5,8 +5,8 @@ import (
 	"errors"
 )
 
-// Service registers, edits, marks, and deletes the accounts, and registers
-// the asset definitions.
+// Service registers, edits, marks, and deletes the accounts, and registers,
+// edits, and deletes the asset definitions.
 type Service struct {
 	store *Store
 }
@@ -78,6 +78,11 @@ func (s *Service) AssetDefinitions(ctx context.Context) ([]AssetDefinition, erro
 	return s.store.ListAssets(ctx)
 }
 
+// AssetDefinition returns the asset definition with id, or ErrNotFound.
+func (s *Service) AssetDefinition(ctx context.Context, id int64) (AssetDefinition, error) {
+	return s.store.GetAsset(ctx, id)
+}
+
 // RegisterAsset saves a new asset definition from in, with only the items of
 // its price method. When a field is wrong, it saves nothing and returns the
 // wrong fields.
@@ -87,6 +92,35 @@ func (s *Service) RegisterAsset(ctx context.Context, in AssetInput) (FieldErrors
 		return errs, nil
 	}
 	_, err := s.store.CreateAsset(ctx, d)
+	return codeError(err)
+}
+
+// EditAsset saves in over the asset definition with id, with only the items
+// of its price method. The id stays, also when the code changes. When a field
+// is wrong, it saves nothing and returns the wrong fields. It returns
+// ErrNotFound when no asset definition has the id.
+func (s *Service) EditAsset(ctx context.Context, id int64, in AssetInput) (FieldErrors, error) {
+	d, errs := in.Definition()
+	if errs != nil {
+		// A form for an unknown id answers ErrNotFound, also with wrong fields.
+		if _, err := s.store.GetAsset(ctx, id); err != nil {
+			return nil, err
+		}
+		return errs, nil
+	}
+	d.ID = id
+	return codeError(s.store.UpdateAsset(ctx, d))
+}
+
+// DeleteAsset removes the asset definition with id. It returns ErrNotFound
+// when no asset definition has the id.
+func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
+	return s.store.DeleteAsset(ctx, id)
+}
+
+// codeError turns errCodeTaken and errCodeNotNormal into the error of the
+// field of the code.
+func codeError(err error) (FieldErrors, error) {
 	switch {
 	case errors.Is(err, errCodeTaken):
 		return FieldErrors{FieldCode: "このコードは、ほかの資産の定義が使っています。"}, nil

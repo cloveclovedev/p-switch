@@ -1,6 +1,6 @@
-{{define "content"}}<h1>資産の定義を登録する</h1>
+{{define "content"}}<h1>{{.Title}}</h1>
 {{if .Errors}}<p class="my-4 text-red-700" role="alert">入力に誤りがあります。保存していません。</p>
-{{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="/assets">
+{{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
 <div class="flex flex-col gap-1">
 <label for="name">表示用の名前</label>
 <input class="w-full border p-2" id="name" name="name" type="text" value="{{.Input.Name}}" required{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>

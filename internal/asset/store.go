@@ -148,6 +148,21 @@ func (s *Store) ListAssets(ctx context.Context) ([]AssetDefinition, error) {
 	return defs, nil
 }
 
+// GetAsset returns the asset definition with id, or ErrNotFound.
+func (s *Store) GetAsset(ctx context.Context, id int64) (AssetDefinition, error) {
+	d := AssetDefinition{ID: id}
+	err := s.db.QueryRowContext(ctx, `SELECT name, code, kind, price_method,
+		coalesce(price_currency, ''), coalesce(price_source, '') FROM asset_definitions WHERE id = $1`, id).
+		Scan(&d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AssetDefinition{}, ErrNotFound
+	}
+	if err != nil {
+		return AssetDefinition{}, fmt.Errorf("get the asset definition %d: %w", id, err)
+	}
+	return d, nil
+}
+
 // CreateAsset saves a new asset definition and returns its id. An empty
 // currency or source is NULL. It returns errCodeTaken when another asset
 // definition has the code, and errCodeNotNormal when PostgreSQL refuses the
@@ -159,14 +174,43 @@ func (s *Store) CreateAsset(ctx context.Context, d AssetDefinition) (int64, erro
 		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), false) RETURNING id`,
 		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source).Scan(&id)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		switch {
-		case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "asset_definitions_code_key":
-			return 0, errCodeTaken
-		case errors.As(err, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "asset_definitions_code_normalized":
-			return 0, errCodeNotNormal
-		}
-		return 0, fmt.Errorf("create an asset definition: %w", err)
+		return 0, assetWriteError("create an asset definition", err)
 	}
 	return id, nil
+}
+
+// UpdateAsset saves d over the asset definition with the same id, so the id
+// stays. An empty currency or source is NULL. It returns ErrNotFound when no
+// asset definition has the id, errCodeTaken when another asset definition has
+// the code, and errCodeNotNormal when PostgreSQL refuses the code as not
+// normalized.
+func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE asset_definitions SET name = $2, code = $3, kind = $4, price_method = $5,
+		price_currency = nullif($6, ''), price_source = nullif($7, '') WHERE id = $1`,
+		d.ID, d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source)
+	if err != nil {
+		return assetWriteError(fmt.Sprintf("update the asset definition %d", d.ID), err)
+	}
+	return oneRow(fmt.Sprintf("update the asset definition %d", d.ID), res, nil)
+}
+
+// DeleteAsset removes the asset definition with id. It returns ErrNotFound
+// when no asset definition has the id.
+func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
+	return oneRow(fmt.Sprintf("delete the asset definition %d", id), res, err)
+}
+
+// assetWriteError turns the unique violation of the code into errCodeTaken,
+// and the violation of the normalized code into errCodeNotNormal.
+func assetWriteError(action string, err error) error {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "asset_definitions_code_key":
+		return errCodeTaken
+	case errors.As(err, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "asset_definitions_code_normalized":
+		return errCodeNotNormal
+	}
+	return fmt.Errorf("%s: %w", action, err)
 }

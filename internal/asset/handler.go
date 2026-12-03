@@ -52,6 +52,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets", h.ListAssets)
 	mux.HandleFunc("GET /assets/new", h.NewAsset)
 	mux.HandleFunc("POST /assets", h.CreateAsset)
+	mux.HandleFunc("GET /assets/{id}/edit", h.EditAsset)
+	mux.HandleFunc("POST /assets/{id}", h.UpdateAsset)
+	mux.HandleFunc("POST /assets/{id}/delete", h.DeleteAsset)
 }
 
 // formData is the data of the template of the account form.
@@ -97,7 +100,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 // Edit answers GET /accounts/{id}/edit with the form of the account.
 func (h *Handler) Edit(w http.ResponseWriter, r *http.Request) {
-	id, ok := accountID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -119,7 +122,7 @@ func (h *Handler) Edit(w http.ResponseWriter, r *http.Request) {
 // Update answers POST /accounts/{id}. It saves the account and redirects to
 // the list, or answers 422 with the form and the wrong fields.
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id, ok := accountID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -161,7 +164,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 // act runs action on the id of the path and redirects to the list. It answers
 // 404 when no account has the id.
 func (h *Handler) act(w http.ResponseWriter, r *http.Request, action func(id int64) error) {
-	id, ok := accountID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -191,9 +194,9 @@ func editAction(id int64) string {
 	return "/accounts/" + strconv.FormatInt(id, 10)
 }
 
-// accountID reads the id of the path. It answers 404 when the id is not a
+// pathID reads the id of the path. It answers 404 when the id is not a
 // positive number.
-func accountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		http.NotFound(w, r)
@@ -204,6 +207,8 @@ func accountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 
 // assetFormData is the data of the template of the asset definition form.
 type assetFormData struct {
+	Title        string
+	Action       string
 	Input        AssetInput
 	Kinds        []Kind
 	PriceMethods []PriceMethod
@@ -212,12 +217,17 @@ type assetFormData struct {
 	Errors       FieldErrors
 }
 
-func newAssetFormData(in AssetInput, errs FieldErrors) assetFormData {
+func newAssetFormData(title, action string, in AssetInput, errs FieldErrors) assetFormData {
 	return assetFormData{
-		Input: in, Kinds: Kinds, PriceMethods: PriceMethods,
+		Title: title, Action: action, Input: in, Kinds: Kinds, PriceMethods: PriceMethods,
 		Currencies: Currencies, Sources: Sources, Errors: errs,
 	}
 }
+
+const (
+	newAssetTitle  = "資産の定義を登録する"
+	editAssetTitle = "資産の定義を編集する"
+)
 
 // ListAssets answers GET /assets with the list of the asset definitions.
 func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
@@ -231,14 +241,96 @@ func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
 
 // NewAsset answers GET /assets/new with an empty form.
 func (h *Handler) NewAsset(w http.ResponseWriter, _ *http.Request) {
-	page.Render(w, h.assetForm, newAssetFormData(AssetInput{}, nil))
+	page.Render(w, h.assetForm, newAssetFormData(newAssetTitle, "/assets", AssetInput{}, nil))
 }
 
 // CreateAsset answers POST /assets. It saves the asset definition and
 // redirects to the list, or answers 422 with the form, the entered values, and
 // the wrong fields.
 func (h *Handler) CreateAsset(w http.ResponseWriter, r *http.Request) {
+	in := assetInput(r)
+	errs, err := h.service.RegisterAsset(r.Context(), in)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if errs != nil {
+		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(newAssetTitle, "/assets", in, errs))
+		return
+	}
+	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+// EditAsset answers GET /assets/{id}/edit with the form of the asset
+// definition.
+func (h *Handler) EditAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	d, err := h.service.AssetDefinition(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	in := AssetInput{
+		Name: d.Name, Code: d.Code, Kind: string(d.Kind), PriceMethod: string(d.PriceMethod),
+		Currency: string(d.Currency), Source: string(d.Source),
+	}
+	page.Render(w, h.assetForm, newAssetFormData(editAssetTitle, assetAction(id), in, nil))
+}
+
+// UpdateAsset answers POST /assets/{id}. It saves the asset definition and
+// redirects to the list, or answers 422 with the form, the entered values, and
+// the wrong fields.
+func (h *Handler) UpdateAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	in := assetInput(r)
+	errs, err := h.service.EditAsset(r.Context(), id, in)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if errs != nil {
+		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(editAssetTitle, assetAction(id), in, errs))
+		return
+	}
+	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+// DeleteAsset answers POST /assets/{id}/delete. It removes the asset
+// definition and redirects to the list. It answers 404 when no asset
+// definition has the id.
+func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := h.service.DeleteAsset(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+func assetInput(r *http.Request) AssetInput {
+	return AssetInput{
 		Name:        r.PostFormValue(FieldName),
 		Code:        r.PostFormValue(FieldCode),
 		Kind:        r.PostFormValue(FieldKind),
@@ -246,16 +338,10 @@ func (h *Handler) CreateAsset(w http.ResponseWriter, r *http.Request) {
 		Currency:    r.PostFormValue(FieldCurrency),
 		Source:      r.PostFormValue(FieldSource),
 	}
-	errs, err := h.service.RegisterAsset(r.Context(), in)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	if errs != nil {
-		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(in, errs))
-		return
-	}
-	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+func assetAction(id int64) string {
+	return "/assets/" + strconv.FormatInt(id, 10)
 }
 
 func serverError(w http.ResponseWriter, err error) {
