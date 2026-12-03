@@ -1,9 +1,14 @@
 {{define "content"}}<h1>口座</h1>
 <p class="my-4"><a class="underline" href="/accounts/new">口座を登録する</a></p>
 {{if .}}<table class="w-full text-left">
-<thead><tr class="border-b"><th class="py-2 pr-4">表示用の名前</th><th class="py-2 pr-4">更新方法</th><th class="py-2"><span class="sr-only">操作</span></th></tr></thead>
+<thead><tr class="border-b"><th class="py-2 pr-4">表示用の名前</th><th class="py-2 pr-4">更新方法</th><th class="py-2 pr-4">状態</th><th class="py-2"><span class="sr-only">操作</span></th></tr></thead>
 <tbody>
-{{range .}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}</td><td class="py-2 pr-4 whitespace-nowrap">{{.UpdateMethod.Label}}</td><td class="py-2 whitespace-nowrap"><a class="underline" href="/accounts/{{.ID}}/edit">編集</a></td></tr>
+{{range .}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}</td><td class="py-2 pr-4 whitespace-nowrap">{{.UpdateMethod.Label}}</td><td class="py-2 pr-4 whitespace-nowrap">{{if .InUse}}使っている{{else}}使っていない{{end}}</td><td class="py-2"><div class="flex flex-wrap items-center gap-2">
+<a class="underline" href="/accounts/{{.ID}}/edit">編集</a>
+{{if .InUse}}<form method="post" action="/accounts/{{.ID}}/not-in-use"><button class="border px-2 py-1" type="submit">使っていないにする</button></form>
+{{else}}<form method="post" action="/accounts/{{.ID}}/in-use"><button class="border px-2 py-1" type="submit">使っているにする</button></form>
+{{end}}<form method="post" action="/accounts/{{.ID}}/delete"><button class="border px-2 py-1" type="submit">削除</button></form>
+</div></td></tr>
 {{end}}</tbody>
 </table>
 {{else}}<p>まだ口座がありません。</p>

@@ -36,6 +36,8 @@ type Account struct {
 	ID           int64
 	Name         string
 	UpdateMethod UpdateMethod
+	// InUse is false when the user marked the account as not in use.
+	InUse bool
 }
 
 // The names of the fields of an account form.
