@@ -76,7 +76,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 | 場所 | 中身 |
 |---|---|
-| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る |
+| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る。すべての画面に効く日本語の文章の基本のルールを`@layer base`に持つ |
 | `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
 | `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
 
