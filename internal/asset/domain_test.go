@@ -106,6 +106,14 @@ func TestAssetInput_RulesOfCash(t *testing.T) {
 	}
 }
 
+func TestAssetInput_CashCodeWithAnotherMethod(t *testing.T) {
+	// Rule 3 does not wait for the method fixed, so the page names both fields.
+	_, errs := AssetInput{Name: "Cash", Code: "USD", Kind: "cash", PriceMethod: "manual", Currency: "JPY"}.Definition()
+	if len(errs) != 2 || errs[FieldPriceMethod] == "" || errs[FieldCode] == "" {
+		t.Errorf("errors = %v, want errors of the method and the code", errs)
+	}
+}
+
 func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 	// A wrong kind names only the kind, not the method fixed.
 	_, errs := AssetInput{Name: "Unknown", Code: "JPY", Kind: "commodity", PriceMethod: "fixed", Currency: "JPY"}.Definition()

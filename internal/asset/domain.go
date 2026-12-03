@@ -284,7 +284,7 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 			errs[FieldCurrency] = "価格の通貨は日本円（JPY）か米ドル（USD）から選んでください。"
 		}
 	}
-	if d.Kind == KindCash && d.PriceMethod == PriceFixed && errs[FieldCode] == "" && errs[FieldCurrency] == "" &&
+	if d.Kind == KindCash && d.PriceMethod.needsCurrency() && errs[FieldCode] == "" && errs[FieldCurrency] == "" &&
 		d.Code != string(d.Currency) {
 		errs[FieldCode] = "現金のコードは価格の通貨（" + string(d.Currency) + "）と同じにしてください。"
 	}

@@ -175,7 +175,7 @@ func TestAssetPages(t *testing.T) {
 		checkAssetRefused(t, p.postAsset(t, assetForm(FieldKind, string(KindCash), FieldCode, "JPY")),
 			`id="price_method-error"`, `value="manual" checked`, `value="cash" checked`)
 		checkAssetRefused(t, p.postAsset(t, assetForm(FieldKind, string(KindCash), FieldCode, "USD", FieldPriceMethod, string(PriceFixed))),
-			`id="code-error"`, `value="USD"`, `value="JPY" checked`)
+			`id="code-error"`, `name="code" type="text" value="USD"`, `value="JPY" checked`)
 		if got := p.assetRows(t); !slices.Equal(got, before) {
 			t.Errorf("rows = %v, want %v", got, before)
 		}
