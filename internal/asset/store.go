@@ -9,7 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Store reads and writes the accounts in PostgreSQL.
+// Store reads and writes the accounts and the asset definitions in
+// PostgreSQL.
 type Store struct {
 	db *sql.DB
 }
@@ -123,4 +124,49 @@ func writeError(action string, err error) error {
 		return errNameTaken
 	}
 	return fmt.Errorf("%s: %w", action, err)
+}
+
+// ListAssets returns every asset definition in the order of registration.
+func (s *Store) ListAssets(ctx context.Context) ([]AssetDefinition, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, code, kind, price_method,
+		coalesce(price_currency, ''), coalesce(price_source, '') FROM asset_definitions ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list the asset definitions: %w", err)
+	}
+	defer rows.Close()
+	var defs []AssetDefinition
+	for rows.Next() {
+		var d AssetDefinition
+		if err := rows.Scan(&d.ID, &d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source); err != nil {
+			return nil, fmt.Errorf("list the asset definitions: %w", err)
+		}
+		defs = append(defs, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the asset definitions: %w", err)
+	}
+	return defs, nil
+}
+
+// CreateAsset saves a new asset definition and returns its id. An empty
+// currency or source is NULL. It returns errCodeTaken when another asset
+// definition has the code, and errCodeNotNormal when PostgreSQL refuses the
+// code as not normalized.
+func (s *Store) CreateAsset(ctx context.Context, d AssetDefinition) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx,
+		`INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, price_source, is_estimate)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), false) RETURNING id`,
+		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source).Scan(&id)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		switch {
+		case errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "asset_definitions_code_key":
+			return 0, errCodeTaken
+		case errors.As(err, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "asset_definitions_code_normalized":
+			return 0, errCodeNotNormal
+		}
+		return 0, fmt.Errorf("create an asset definition: %w", err)
+	}
+	return id, nil
 }

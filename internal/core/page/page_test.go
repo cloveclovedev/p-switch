@@ -28,7 +28,7 @@ func TestRender_PutsContentInLayout(t *testing.T) {
 			t.Errorf("Content-Type = %q, want %q", got, want)
 		}
 		body := rec.Body.String()
-		for _, want := range []string{"<!doctype html>", `href="/accounts"`, "<p>" + text + " &lt;b&gt;</p>", "</html>"} {
+		for _, want := range []string{"<!doctype html>", `href="/accounts"`, `href="/assets"`, "<p>" + text + " &lt;b&gt;</p>", "</html>"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body = %q, want %q in it", body, want)
 			}

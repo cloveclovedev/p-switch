@@ -160,6 +160,9 @@ func TestWebRoutes_AccountPages(t *testing.T) {
 		{http.MethodPost, "/accounts", "POST /accounts"},
 		{http.MethodGet, "/accounts/1/edit", "GET /accounts/{id}/edit"},
 		{http.MethodPost, "/accounts/1", "POST /accounts/{id}"},
+		{http.MethodGet, "/assets", "GET /assets"},
+		{http.MethodGet, "/assets/new", "GET /assets/new"},
+		{http.MethodPost, "/assets", "POST /assets"},
 	} {
 		_, pattern := mux.Handler(httptest.NewRequest(route.method, route.path, nil))
 		if pattern != route.want {
