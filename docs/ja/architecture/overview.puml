@@ -21,6 +21,14 @@ package "internal/dashboard/" {
   [templates/dashboard.html] as dashboardTemplate
 }
 
+package "internal/asset/" {
+  [handler.go\n/accounts pages, adds its routes] as assetHandler
+  [service.go\nregister and edit] as assetService
+  [domain.go\naccount, trim the name] as assetDomain
+  [store.go\nSQL of accounts] as assetStore
+  [templates/accounts.html\ntemplates/account_form.html] as assetTemplates
+}
+
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
 }
@@ -44,6 +52,7 @@ cloud "External services" as ext
 
 web --> handler : wires
 web --> dashboard : wires
+web --> assetHandler : wires with the database
 worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
@@ -67,6 +76,12 @@ database --> password : reads
 database --> db : connects
 dashboard --> dashboardTemplate : embeds
 dashboard --> page : renders with
+assetHandler --> assetService
+assetHandler --> assetTemplates : embeds
+assetHandler --> page : renders with
+assetService --> assetDomain
+assetService --> assetStore
+assetStore --> db
 handler --> page
 page --> css : embeds
 tailwind --> input : reads
