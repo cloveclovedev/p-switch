@@ -214,14 +214,34 @@ type assetFormData struct {
 	PriceMethods []PriceMethod
 	Currencies   []Currency
 	Sources      []Source
-	Errors       FieldErrors
+	// Bases are the asset definitions that the estimate can use.
+	Bases  []AssetDefinition
+	Errors FieldErrors
 }
 
-func newAssetFormData(title, action string, in AssetInput, errs FieldErrors) assetFormData {
-	return assetFormData{
-		Title: title, Action: action, Input: in, Kinds: Kinds, PriceMethods: PriceMethods,
-		Currencies: Currencies, Sources: Sources, Errors: errs,
+// renderAssetForm answers status with the form of the asset definition with
+// id, which is 0 for a new one.
+func (h *Handler) renderAssetForm(w http.ResponseWriter, r *http.Request, status int, id int64, in AssetInput, errs FieldErrors) {
+	title, action := newAssetTitle, "/assets"
+	if id != 0 {
+		title, action = editAssetTitle, assetAction(id)
 	}
+	bases, err := h.service.BaseCandidates(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.RenderStatus(w, h.assetForm, status, assetFormData{
+		Title: title, Action: action, Input: in, Kinds: Kinds, PriceMethods: PriceMethods,
+		Currencies: Currencies, Sources: Sources, Bases: bases, Errors: errs,
+	})
+}
+
+// assetsData is the data of the template of the asset definition list.
+type assetsData struct {
+	Assets []AssetDefinition
+	// Error is a message for the user, such as the reason of a refused delete.
+	Error string
 }
 
 const (
@@ -231,17 +251,23 @@ const (
 
 // ListAssets answers GET /assets with the list of the asset definitions.
 func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
+	h.renderAssets(w, r, http.StatusOK, "")
+}
+
+// renderAssets answers status with the list of the asset definitions and
+// message.
+func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status int, message string) {
 	defs, err := h.service.AssetDefinitions(r.Context())
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	page.Render(w, h.assets, defs)
+	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, Error: message})
 }
 
 // NewAsset answers GET /assets/new with an empty form.
-func (h *Handler) NewAsset(w http.ResponseWriter, _ *http.Request) {
-	page.Render(w, h.assetForm, newAssetFormData(newAssetTitle, "/assets", AssetInput{}, nil))
+func (h *Handler) NewAsset(w http.ResponseWriter, r *http.Request) {
+	h.renderAssetForm(w, r, http.StatusOK, 0, AssetInput{}, nil)
 }
 
 // CreateAsset answers POST /assets. It saves the asset definition and
@@ -255,7 +281,7 @@ func (h *Handler) CreateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errs != nil {
-		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(newAssetTitle, "/assets", in, errs))
+		h.renderAssetForm(w, r, http.StatusUnprocessableEntity, 0, in, errs)
 		return
 	}
 	http.Redirect(w, r, "/assets", http.StatusSeeOther)
@@ -281,7 +307,10 @@ func (h *Handler) EditAsset(w http.ResponseWriter, r *http.Request) {
 		Name: d.Name, Code: d.Code, Kind: string(d.Kind), PriceMethod: string(d.PriceMethod),
 		Currency: string(d.Currency), Source: string(d.Source),
 	}
-	page.Render(w, h.assetForm, newAssetFormData(editAssetTitle, assetAction(id), in, nil))
+	if d.PriceMethod == PriceEstimate {
+		in.Base, in.Coefficient = strconv.FormatInt(d.BaseID, 10), d.Coefficient.String()
+	}
+	h.renderAssetForm(w, r, http.StatusOK, id, in, nil)
 }
 
 // UpdateAsset answers POST /assets/{id}. It saves the asset definition and
@@ -303,7 +332,7 @@ func (h *Handler) UpdateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errs != nil {
-		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(editAssetTitle, assetAction(id), in, errs))
+		h.renderAssetForm(w, r, http.StatusUnprocessableEntity, id, in, errs)
 		return
 	}
 	http.Redirect(w, r, "/assets", http.StatusSeeOther)
@@ -311,13 +340,19 @@ func (h *Handler) UpdateAsset(w http.ResponseWriter, r *http.Request) {
 
 // DeleteAsset answers POST /assets/{id}/delete. It removes the asset
 // definition and redirects to the list. It answers 404 when no asset
-// definition has the id.
+// definition has the id, and 409 with the list and the reason when an
+// estimate uses the asset definition.
 func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	err := h.service.DeleteAsset(r.Context(), id)
+	if errors.Is(err, ErrIsBase) {
+		h.renderAssets(w, r, http.StatusConflict,
+			"この資産の定義は、ほかの資産の推定に使われているので削除できません。先に、その資産の価格の取得方法を変えてください。")
+		return
+	}
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -337,6 +372,8 @@ func assetInput(r *http.Request) AssetInput {
 		PriceMethod: r.PostFormValue(FieldPriceMethod),
 		Currency:    r.PostFormValue(FieldCurrency),
 		Source:      r.PostFormValue(FieldSource),
+		Base:        r.PostFormValue(FieldBase),
+		Coefficient: r.PostFormValue(FieldCoefficient),
 	}
 }
 

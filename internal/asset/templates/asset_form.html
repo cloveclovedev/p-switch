@@ -1,5 +1,5 @@
 {{define "content"}}<h1>{{.Title}}</h1>
-{{if .Errors}}<p class="my-4 text-red-700" role="alert">入力に誤りがあります。保存していません。</p>
+{{if .Errors}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
 {{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
 <div class="flex flex-col gap-1">
 <label for="name">表示用の名前</label>
@@ -19,7 +19,7 @@
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_method}} aria-describedby="price_method-error"{{end}}>
 <legend>価格の取得方法</legend>
-<p class="text-sm">固定は現金にだけ使います。</p>
+<p class="text-sm">推定は、別の資産の価格に係数を掛けて価格を出します。固定は現金にだけ使います。</p>
 {{range .PriceMethods}}<label class="flex items-center gap-2"><input type="radio" name="price_method" value="{{.}}"{{if eq (print .) $.Input.PriceMethod}} checked{{end}} required>{{.Label}}</label>
 {{end}}{{with .Errors.price_method}}<p class="text-red-700" id="price_method-error">{{.}}</p>
 {{end}}</fieldset>
@@ -35,6 +35,23 @@
 {{range .Sources}}<label class="flex items-center gap-2"><input type="radio" name="price_source" value="{{.}}"{{if eq (print .) $.Input.Source}} checked{{end}}>{{.Label}}</label>
 {{end}}{{with .Errors.price_source}}<p class="text-red-700" id="price_source-error">{{.}}</p>
 {{end}}</fieldset>
+<fieldset class="flex flex-col gap-2">
+<legend>推定</legend>
+<p class="text-sm">推定で入力します。</p>
+<div class="flex flex-col gap-1">
+<label for="estimate_base">推定に使う資産</label>
+<select class="w-full border p-2" id="estimate_base" name="estimate_base"{{with .Errors.estimate_base}} aria-invalid="true" aria-describedby="estimate_base-error"{{end}}>
+<option value="">選んでください</option>
+{{range .Bases}}<option value="{{.ID}}"{{if eq (print .ID) $.Input.Base}} selected{{end}}>{{.Name}}（{{.Code}}）</option>
+{{end}}</select>
+{{with .Errors.estimate_base}}<p class="text-red-700" id="estimate_base-error">{{.}}</p>
+{{end}}</div>
+<div class="flex flex-col gap-1">
+<label for="estimate_coefficient">係数</label>
+<input class="w-full border p-2" id="estimate_coefficient" name="estimate_coefficient" type="text" inputmode="decimal" value="{{.Input.Coefficient}}"{{with .Errors.estimate_coefficient}} aria-invalid="true" aria-describedby="estimate_coefficient-error"{{end}}>
+{{with .Errors.estimate_coefficient}}<p class="text-red-700" id="estimate_coefficient-error">{{.}}</p>
+{{end}}</div>
+</fieldset>
 <div class="flex flex-wrap items-center gap-4">
 <button class="border px-4 py-2" type="submit">保存する</button>
 <a class="underline" href="/assets">資産の定義の一覧に戻る</a>

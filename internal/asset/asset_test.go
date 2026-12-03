@@ -115,7 +115,7 @@ const (
 	fixedNotCash    = "固定は資産の種類が現金の資産にだけ使えます。ほかの価格の取得方法を選んでください。"
 	cashNotFixed    = "現金の価格の取得方法は固定にしてください。"
 	cashCode        = "現金のコードは価格の通貨（JPY）と同じにしてください。"
-	wrongPriceMeth  = "価格の取得方法は暗号資産取引所、価格の情報源、固定、手動入力から選んでください。"
+	wrongPriceMeth  = "価格の取得方法は暗号資産取引所、価格の情報源、推定、固定、手動入力から選んでください。"
 	wrongCurrency   = "価格の通貨は日本円（JPY）か米ドル（USD）から選んでください。"
 	wrongSource     = "価格の情報源はYahoo Financeか投信情報APIから選んでください。"
 	wrongCodeLetter = "コードに使えない文字があります。"
@@ -188,7 +188,8 @@ func TestAssetPages(t *testing.T) {
 			{"another kind", assetForm(FieldKind, "commodity"), wrongKind},
 			{"no method", assetForm(FieldPriceMethod, ""), wrongPriceMeth},
 			{"fixed with mixed", assetForm(FieldPriceMethod, string(PriceFixed)), fixedNotCash},
-			{"estimate", assetForm(FieldPriceMethod, "estimate"), wrongPriceMeth},
+			{"another method", assetForm(FieldPriceMethod, "quote"), wrongPriceMeth},
+			{"estimate without base", assetForm(FieldPriceMethod, string(PriceEstimate), FieldCoefficient, "1"), wrongBase},
 			{"manual without currency", assetForm(FieldCurrency, ""), wrongCurrency},
 			{"manual with EUR", assetForm(FieldCurrency, "EUR"), wrongCurrency},
 			{"source without currency", assetForm(FieldPriceMethod, string(PriceSource), FieldSource, string(SourceMUFGFundAPI), FieldCurrency, ""), wrongCurrency},
@@ -324,7 +325,8 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 			{"empty name", assetForm(FieldName, "", FieldCode, "UN01"), emptyAssetName},
 			{"empty code", assetForm(FieldCode, " "), emptyCode},
 			{"another kind", assetForm(FieldCode, "UN01", FieldKind, "commodity"), wrongKind},
-			{"estimate", assetForm(FieldCode, "UN01", FieldPriceMethod, "estimate"), wrongPriceMeth},
+			{"another method", assetForm(FieldCode, "UN01", FieldPriceMethod, "quote"), wrongPriceMeth},
+			{"estimate without coefficient", assetForm(FieldCode, "UN01", FieldPriceMethod, string(PriceEstimate)), emptyCoefficient},
 			{"fixed with mixed", assetForm(FieldCode, "UN01", FieldPriceMethod, string(PriceFixed)), fixedNotCash},
 			{"cash with manual", assetForm(FieldCode, "JPY", FieldKind, string(KindCash)), cashNotFixed},
 			{"cash with USD and JPY", assetForm(FieldKind, string(KindCash), FieldCode, "USD", FieldPriceMethod, string(PriceFixed)), cashCode},
@@ -398,10 +400,8 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 }
 
 func TestAssetPages_NewFormIsEmpty(t *testing.T) {
-	rec := httptest.NewRecorder()
-	mux := http.NewServeMux()
-	NewHandler(nil).Routes(mux)
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/new", nil))
+	p := newAccountPages(t)
+	rec := p.get(t, "/assets/new")
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -409,13 +409,14 @@ func TestAssetPages_NewFormIsEmpty(t *testing.T) {
 	for _, want := range []string{
 		"資産の定義を登録する", `action="/assets"`, "表示用の名前", "コード",
 		"株式", "債券", "複合", "暗号資産", "現金", "そのほか",
-		"暗号資産取引所", "価格の情報源", `value="fixed"`, "固定", "手動入力", "日本円（JPY）", "米ドル（USD）", "Yahoo Finance", "投信情報API",
+		"暗号資産取引所", "価格の情報源", `value="estimate"`, "推定", `value="fixed"`, "固定", "手動入力", "日本円（JPY）", "米ドル（USD）", "Yahoo Finance", "投信情報API",
+		`name="estimate_base"`, "推定に使う資産", `name="estimate_coefficient"`, "係数",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body = %q, want %q in it", body, want)
 		}
 	}
-	if strings.Contains(body, "checked") || strings.Contains(body, `value="estimate"`) {
-		t.Errorf("body = %q, want no chosen value and only the four methods", body)
+	if strings.Contains(body, "checked") || strings.Contains(body, "selected") {
+		t.Errorf("body = %q, want no chosen value", body)
 	}
 }
