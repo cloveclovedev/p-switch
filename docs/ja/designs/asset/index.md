@@ -2,13 +2,18 @@
 
 Status: Draft
 
-口座と資産の定義を保存するテーブルと、PostgreSQLのスキーマをマイグレーションで変える方法を決める。今は口座のテーブル`accounts`だけを書く。資産の定義、画面、`store.go`は、作るときに追記する。
+口座と資産の定義を保存するテーブルと、PostgreSQLのスキーマをマイグレーションで変える方法を決める。今は口座のテーブル`accounts`と資産の定義のテーブル`asset_definitions`を書く。画面と`store.go`は、作るときに追記する。
 
 ## 要件
 
 - [口座、資産の定義、保有記録](../../requirements/asset/index.md)
   - `PSW-ASSET-001` 口座の登録
   - `PSW-ASSET-002` 使わなくなった口座
+  - `PSW-ASSET-003` 資産の定義の登録
+  - `PSW-ASSET-004` 資産の定義を編集しても記録は残る
+- [価格](../../requirements/price/index.md)
+  - `PSW-PRICE-001` 価格の取得方法（`PSW-PRICE-001.1`から`PSW-PRICE-001.4`）
+  - `PSW-PRICE-012` 推定の係数の更新
 - [デプロイ](../../requirements/deploy/index.md)
   - `PSW-DEPLOY-002` マイグレーションを先に適用する
 
@@ -20,7 +25,7 @@ Status: Draft
 
 図の元ファイル: [asset-tables.puml](asset-tables.puml)
 
-赤い箱が、今あるテーブル`accounts`である。灰色の箱は、まだないテーブルである。
+赤い箱が、この変更で加えたテーブル`asset_definitions`である。白い箱は今あるテーブル、灰色の箱はまだないテーブルである。
 
 ## 決めたこと
 
@@ -61,6 +66,53 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 
 - 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。前後の空白を除くのはGoの役割である。制約は、Goの`strings.TrimSpace`が除く文字（`unicode.White_Space`）と同じ文字を`btrim`に一覧で渡し、それが前後にある名前を断る。一覧を書くので、結果はPostgreSQLのロケールに左右されない。制約とGoは同じ文字を断り、テストが一覧をGoと同じに保つ。
 - 採らなかった案: `update_method`をPostgreSQLの`ENUM`にする。値を減らすときに型を作り直す必要がある。`CHECK`なら制約を入れ替えるだけで済む。
+
+### 資産の定義の規則も、PostgreSQLの制約で守る
+
+| 列 | 型 | 制約 |
+|---|---|---|
+| `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY`、主キー。コードを変えても変わらない |
+| `name` | `text` | 空でない（`asset_definitions_name_not_empty`）、前後に`unicode.White_Space`の文字がない（`asset_definitions_name_trimmed`） |
+| `code` | `text` | 空でない（`asset_definitions_code_not_empty`）、`upper(btrim(code, <一覧>))`と等しい（`asset_definitions_code_normalized`）、一意（`asset_definitions_code_key`） |
+| `kind` | `text` | `stock`、`bond`、`mixed`、`crypto`、`cash`、`other`のどれか（`asset_definitions_kind_check`） |
+| `price_method` | `text` | `exchange`、`source`、`estimate`、`fixed`、`manual`のどれか（`asset_definitions_price_method_check`） |
+| `price_currency` | `text` | `JPY`か`USD`（`asset_definitions_price_currency_check`） |
+| `price_source` | `text` | `yahoo_finance`か`mufg_fund_api`（`asset_definitions_price_source_check`） |
+| `estimate_base_id` | `bigint` | 自分自身でない（`asset_definitions_estimate_base_other`）、推定でない資産（`asset_definitions_estimate_base_fkey`） |
+| `estimate_coefficient` | `numeric` | 0より大きい（`asset_definitions_estimate_coefficient_positive`） |
+| `estimate_coefficient_changed_on` | `date` | 係数を最後に更新した日 |
+| `is_estimate` | `boolean` | `price_method = 'estimate'`と等しい（`asset_definitions_is_estimate_check`）。外部キーのためだけの列 |
+| `estimate_base_is_estimate` | `boolean` | 既定値は`false`、常に`false`（`asset_definitions_estimate_base_is_estimate_check`）。外部キーのためだけの列 |
+
+`<一覧>`は、`accounts_name_trimmed`と同じ`unicode.White_Space`の文字の一覧である。価格の取得方法ごとの項目は、次の3つの制約で守る。○は値が要る項目、空欄は`NULL`にする項目である。
+
+| 価格の取得方法 | `price_currency` | `price_source` | `estimate_base_id`、`estimate_coefficient`、`estimate_coefficient_changed_on` |
+|---|---|---|---|
+| `exchange` | | | |
+| `source` | ○ | ○ | |
+| `estimate` | | | ○ |
+| `fixed`、`manual` | ○ | | |
+| 制約 | `asset_definitions_price_currency_items` | `asset_definitions_price_source_items` | `asset_definitions_estimate_items` |
+
+現金の規則は、2つの制約で守る。`asset_definitions_cash_fixed`は、資産の種類が`cash`のときだけ、価格の取得方法を`fixed`にする。`asset_definitions_cash_code`は、現金のコードを`price_currency`と同じにする。
+
+- 理由: [技術要素](../../requirements/technology.md)が、整合性をPostgreSQLの制約で守ると決めている。どの制約も`CHECK`か外部キーで書け、トリガーは要らない。
+- 理由: 係数は[技術要素](../../requirements/technology.md)のとおり`NUMERIC`にし、桁数を決めない。小数点以下20桁の係数も、そのまま読み戻せる。
+- 採らなかった案: 価格の取得方法ごとに別のテーブルを作る。資産の定義の一覧と編集で、いつも結合が要る。
+
+### 推定に使う資産は、複合の外部キーで守る
+
+`(estimate_base_id, estimate_base_is_estimate)`から`(id, is_estimate)`への外部キーを置く。`is_estimate`は`price_method = 'estimate'`と等しく、`estimate_base_is_estimate`は常に`false`である。参照先は、`id`が推定に使う資産で、`is_estimate`が`false`の行に限られる。
+
+| 守ること | 断る操作 |
+|---|---|
+| 推定に使う資産は推定の資産でない | 推定の資産を推定に使う行の追加と更新 |
+| 推定に使われている資産は推定に変えられない（`PSW-PRICE-001.4`） | その資産の`is_estimate`を`true`にする更新。参照されている`(id, false)`が消えるので、外部キーが断る |
+| 推定に使われている資産は削除できない（`PSW-ASSET-004`） | その資産の削除。外部キーの`ON DELETE NO ACTION`が断る |
+
+- 理由: `CHECK`はほかの行を読めない。参照先の`is_estimate`まで外部キーに入れると、ほかの行の価格の取得方法についての規則を、トリガーなしで守れる。
+- 理由: 外部キーは既定の`MATCH SIMPLE`なので、`estimate_base_id`が`NULL`の行は参照を確かめない。推定でない行は`estimate_base_id`を`NULL`にする。
+- 採らなかった案: トリガーで推定に使う資産を確かめる。同時に動く2つのトランザクションが、互いの変更を見ずに規則を破ることがある。外部キーはそれを断る。
 
 ### テストのPostgreSQLにはマイグレーションを適用する
 
