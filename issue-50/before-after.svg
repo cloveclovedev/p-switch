@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="sans-serif" font-size="13">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker></defs>
+  <text x="170" y="24" text-anchor="middle" font-size="15" font-weight="bold">Before</text>
+  <text x="540" y="24" text-anchor="middle" font-size="15" font-weight="bold">After</text>
+  <line x1="360" y1="10" x2="360" y2="290" stroke="#999" stroke-dasharray="4"/>
+  <!-- before -->
+  <rect x="100" y="50" width="140" height="40" fill="#fff" stroke="#333"/><text x="170" y="75" text-anchor="middle">GET /assets (list)</text>
+  <rect x="20" y="150" width="140" height="40" fill="#fff" stroke="#333"/><text x="90" y="175" text-anchor="middle">GET /assets/new</text>
+  <rect x="180" y="150" width="140" height="40" fill="#fff" stroke="#333"/><text x="250" y="175" text-anchor="middle">POST /assets</text>
+  <line x1="140" y1="90" x2="100" y2="148" stroke="#333" marker-end="url(#a)"/>
+  <line x1="160" y1="170" x2="178" y2="170" stroke="#333" marker-end="url(#a)"/>
+  <line x1="250" y1="148" x2="200" y2="92" stroke="#333" marker-end="url(#a)"/>
+  <text x="170" y="240" text-anchor="middle" fill="#555">Register only. No edit, no delete.</text>
+  <!-- after -->
+  <rect x="470" y="50" width="140" height="40" fill="#fff" stroke="#333"/><text x="540" y="75" text-anchor="middle">GET /assets (list)</text>
+  <rect x="375" y="140" width="105" height="40" fill="#fff" stroke="#333"/><text x="427" y="165" text-anchor="middle">new, POST</text>
+  <rect x="490" y="140" width="110" height="40" fill="#ffebee" stroke="#c62828"/><text x="545" y="158" text-anchor="middle" fill="#c62828">GET /assets</text><text x="545" y="173" text-anchor="middle" fill="#c62828">/{id}/edit</text>
+  <rect x="490" y="220" width="110" height="40" fill="#ffebee" stroke="#c62828"/><text x="545" y="245" text-anchor="middle" fill="#c62828">POST /assets/{id}</text>
+  <rect x="610" y="140" width="105" height="40" fill="#ffebee" stroke="#c62828"/><text x="662" y="158" text-anchor="middle" fill="#c62828">POST /assets</text><text x="662" y="173" text-anchor="middle" fill="#c62828">/{id}/delete</text>
+  <line x1="500" y1="90" x2="440" y2="138" stroke="#333" marker-end="url(#a)"/>
+  <line x1="540" y1="90" x2="545" y2="138" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="580" y1="90" x2="650" y2="138" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="545" y1="180" x2="545" y2="218" stroke="#c62828" marker-end="url(#r)"/>
+  <text x="620" y="236" fill="#c62828">same row, id stays</text>
+  <text x="620" y="252" fill="#c62828">422 on wrong input</text>
+  <text x="540" y="290" text-anchor="middle" fill="#555">Saved or deleted: 303 to the list. Unknown id: 404.</text>
+</svg>
