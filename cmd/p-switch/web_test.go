@@ -151,6 +151,22 @@ func TestWebHandler_RoutesStaticFiles(t *testing.T) {
 	}
 }
 
+func TestWebHandler_RoutesAccountPages(t *testing.T) {
+	mux := webHandler(nil).(*http.ServeMux)
+	for _, route := range []struct{ method, path, want string }{
+		{http.MethodGet, "/accounts", "GET /accounts"},
+		{http.MethodGet, "/accounts/new", "GET /accounts/new"},
+		{http.MethodPost, "/accounts", "POST /accounts"},
+		{http.MethodGet, "/accounts/1/edit", "GET /accounts/{id}/edit"},
+		{http.MethodPost, "/accounts/1", "POST /accounts/{id}"},
+	} {
+		_, pattern := mux.Handler(httptest.NewRequest(route.method, route.path, nil))
+		if pattern != route.want {
+			t.Errorf("%s %s: pattern = %q, want %q", route.method, route.path, pattern, route.want)
+		}
+	}
+}
+
 func TestWeb_LimitsConnections(t *testing.T) {
 	accepted := make(chan struct{}, 10)
 	_, url := startWeb(t, silentDatabase(t, accepted))

@@ -36,6 +36,12 @@ func MustParse(fsys fs.FS, name string) *template.Template {
 // before the page is complete, so that an error gives a clean 500. The log
 // holds the cause of the error, and the response does not.
 func Render(w http.ResponseWriter, t *template.Template, data any) {
+	RenderStatus(w, t, http.StatusOK, data)
+}
+
+// RenderStatus is Render with the status code status, such as 422 for a form
+// with wrong fields. An error still gives 500.
+func RenderStatus(w http.ResponseWriter, t *template.Template, status int, data any) {
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, data); err != nil {
 		slog.Error("render the page", "error", err)
@@ -43,5 +49,6 @@ func Render(w http.ResponseWriter, t *template.Template, data any) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	buf.WriteTo(w)
 }
