@@ -15,3 +15,44 @@ CREATE TABLE accounts (
   CONSTRAINT accounts_name_trimmed CHECK (name = btrim(name, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000')),
   CONSTRAINT accounts_update_method_check CHECK (update_method IN ('automatic', 'manual'))
 );
+
+CREATE TABLE asset_definitions (
+  id bigint GENERATED ALWAYS AS IDENTITY,
+  name text NOT NULL,
+  code text NOT NULL,
+  kind text NOT NULL,
+  price_method text NOT NULL,
+  price_currency text,
+  price_source text,
+  estimate_base_id bigint,
+  estimate_coefficient numeric,
+  estimate_coefficient_changed_on date,
+  -- The two columns below exist only for the foreign key of the base. The
+  -- key refers to (id, is_estimate) with is_estimate false, so the base is
+  -- never an estimated asset, and a base cannot become one.
+  is_estimate boolean NOT NULL,
+  estimate_base_is_estimate boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (id),
+  CONSTRAINT asset_definitions_code_key UNIQUE (code),
+  CONSTRAINT asset_definitions_id_is_estimate_key UNIQUE (id, is_estimate),
+  CONSTRAINT asset_definitions_estimate_base_fkey FOREIGN KEY (estimate_base_id, estimate_base_is_estimate) REFERENCES asset_definitions (id, is_estimate),
+  CONSTRAINT asset_definitions_name_not_empty CHECK (name <> ''),
+  -- The same list as accounts_name_trimmed.
+  CONSTRAINT asset_definitions_name_trimmed CHECK (name = btrim(name, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000')),
+  CONSTRAINT asset_definitions_code_not_empty CHECK (code <> ''),
+  CONSTRAINT asset_definitions_code_normalized CHECK (code = upper(btrim(code, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000'))),
+  CONSTRAINT asset_definitions_kind_check CHECK (kind IN ('stock', 'bond', 'mixed', 'crypto', 'cash', 'other')),
+  CONSTRAINT asset_definitions_price_method_check CHECK (price_method IN ('exchange', 'source', 'estimate', 'fixed', 'manual')),
+  CONSTRAINT asset_definitions_price_currency_check CHECK (price_currency IN ('JPY', 'USD')),
+  CONSTRAINT asset_definitions_price_source_check CHECK (price_source IN ('yahoo_finance', 'mufg_fund_api')),
+  -- Each price method has exactly its items, and no item of another method.
+  CONSTRAINT asset_definitions_price_currency_items CHECK ((price_currency IS NOT NULL) = (price_method IN ('source', 'fixed', 'manual'))),
+  CONSTRAINT asset_definitions_price_source_items CHECK ((price_source IS NOT NULL) = (price_method = 'source')),
+  CONSTRAINT asset_definitions_estimate_items CHECK (CASE WHEN price_method = 'estimate' THEN num_nulls(estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on) = 0 ELSE num_nonnulls(estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on) = 0 END),
+  CONSTRAINT asset_definitions_cash_fixed CHECK ((kind = 'cash') = (price_method = 'fixed')),
+  CONSTRAINT asset_definitions_cash_code CHECK (kind <> 'cash' OR code = price_currency),
+  CONSTRAINT asset_definitions_estimate_coefficient_positive CHECK (estimate_coefficient > 0),
+  CONSTRAINT asset_definitions_estimate_base_other CHECK (estimate_base_id <> id),
+  CONSTRAINT asset_definitions_is_estimate_check CHECK (is_estimate = (price_method = 'estimate')),
+  CONSTRAINT asset_definitions_estimate_base_is_estimate_check CHECK (NOT estimate_base_is_estimate)
+);
