@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mkuri/p-switch/internal/asset"
 	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/health"
@@ -113,7 +114,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		ln.Close()
 		return err
 	}
-	err = web(ctx, ln, webHandler(db.PingContext))
+	err = web(ctx, ln, webHandler(db))
 	if closeErr := db.Close(); closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
 	}
@@ -143,12 +144,15 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	return httpserver.Serve(ctx, ln, handler, stopLimit)
 }
 
-func webHandler(ping func(context.Context) error) http.Handler {
+// webHandler answers the requests of web. The pages read and write db, and
+// /readyz pings it.
+func webHandler(db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
+	asset.NewHandler(db).Routes(mux)
 	mux.Handle("GET /static/", page.Static())
 	mux.HandleFunc("GET /livez", health.Livez)
-	mux.HandleFunc("GET /readyz", health.Readyz(ping))
+	mux.HandleFunc("GET /readyz", health.Readyz(db.PingContext))
 	return mux
 }
 
