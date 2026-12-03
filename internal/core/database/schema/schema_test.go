@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -186,7 +187,8 @@ func TestAccounts_RefusesWrongRows(t *testing.T) {
 }
 
 // TestAccounts_RefusesWhiteSpaceThatGoTrims keeps the characters of the
-// constraint equal to unicode.White_Space, which strings.TrimSpace removes.
+// constraint equal to unicode.White_Space, which strings.TrimSpace removes:
+// the constraint refuses each of them, and no other code point.
 func TestAccounts_RefusesWhiteSpaceThatGoTrims(t *testing.T) {
 	cfg := databasetest.StartMigrated(t, rand.Text())
 	db, err := database.Open(cfg, timeout)
@@ -226,8 +228,39 @@ func TestAccounts_RefusesWhiteSpaceThatGoTrims(t *testing.T) {
 	}
 	refused("\u3000")
 
-	// U+200B is not white space for Go, so the constraint keeps it.
-	if _, err := db.ExecContext(ctx, insert, "Example Bank\u200b"); err != nil {
-		t.Errorf("insert with U+200B at the end = %v, want nil", err)
+	// The other direction: PostgreSQL evaluates the expression of the
+	// constraint on a name of each code point, and refuses only white space.
+	var expr string
+	if err := db.QueryRowContext(ctx, `SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
+		WHERE conname = 'accounts_name_trimmed'`).Scan(&expr); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT c FROM (
+		SELECT c, chr(c) AS name FROM generate_series(1, 1114111) AS c
+		WHERE c NOT BETWEEN 55296 AND 57343
+	) AS accounts WHERE NOT (`+expr+`) ORDER BY c`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []rune
+	for rows.Next() {
+		var c rune
+		if err := rows.Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var want []rune
+	for r := rune(1); r <= unicode.MaxRune; r++ {
+		if unicode.Is(unicode.White_Space, r) {
+			want = append(want, r)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("code points that the constraint refuses = %U, want %U", got, want)
 	}
 }
