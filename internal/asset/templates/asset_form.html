@@ -13,18 +13,19 @@
 {{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.kind}} aria-describedby="kind-error"{{end}}>
 <legend>資産の種類</legend>
-<p class="text-sm">現金は価格の取得方法が固定なので、この画面ではまだ登録できません。</p>
+<p class="text-sm">現金は、価格の取得方法を固定にし、コードを価格の通貨（JPYかUSD）と同じにします。</p>
 {{range .Kinds}}<label class="flex items-center gap-2"><input type="radio" name="kind" value="{{.}}"{{if eq (print .) $.Input.Kind}} checked{{end}} required>{{.Label}}</label>
 {{end}}{{with .Errors.kind}}<p class="text-red-700" id="kind-error">{{.}}</p>
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_method}} aria-describedby="price_method-error"{{end}}>
 <legend>価格の取得方法</legend>
+<p class="text-sm">固定は現金にだけ使います。</p>
 {{range .PriceMethods}}<label class="flex items-center gap-2"><input type="radio" name="price_method" value="{{.}}"{{if eq (print .) $.Input.PriceMethod}} checked{{end}} required>{{.Label}}</label>
 {{end}}{{with .Errors.price_method}}<p class="text-red-700" id="price_method-error">{{.}}</p>
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_currency}} aria-describedby="price_currency-error"{{end}}>
 <legend>価格の通貨</legend>
-<p class="text-sm">価格の情報源と手動入力で選びます。</p>
+<p class="text-sm">価格の情報源、固定、手動入力で選びます。</p>
 {{range .Currencies}}<label class="flex items-center gap-2"><input type="radio" name="price_currency" value="{{.}}"{{if eq (print .) $.Input.Currency}} checked{{end}}>{{.Label}}</label>
 {{end}}{{with .Errors.price_currency}}<p class="text-red-700" id="price_currency-error">{{.}}</p>
 {{end}}</fieldset>

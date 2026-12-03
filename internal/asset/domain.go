@@ -129,11 +129,12 @@ type PriceMethod string
 const (
 	PriceExchange PriceMethod = "exchange"
 	PriceSource   PriceMethod = "source"
+	PriceFixed    PriceMethod = "fixed"
 	PriceManual   PriceMethod = "manual"
 )
 
 // PriceMethods lists the price methods of the pages in their order.
-var PriceMethods = []PriceMethod{PriceExchange, PriceSource, PriceManual}
+var PriceMethods = []PriceMethod{PriceExchange, PriceSource, PriceFixed, PriceManual}
 
 // Label is the word of the glossary for m.
 func (m PriceMethod) Label() string {
@@ -142,6 +143,8 @@ func (m PriceMethod) Label() string {
 		return "暗号資産取引所"
 	case PriceSource:
 		return "価格の情報源"
+	case PriceFixed:
+		return "固定"
 	case PriceManual:
 		return "手動入力"
 	default:
@@ -151,7 +154,7 @@ func (m PriceMethod) Label() string {
 
 // needsCurrency reports whether the method has a price currency.
 func (m PriceMethod) needsCurrency() bool {
-	return m == PriceSource || m == PriceManual
+	return m == PriceSource || m == PriceFixed || m == PriceManual
 }
 
 // Currency is the currency of a price.
@@ -245,8 +248,9 @@ type AssetInput struct {
 
 // Definition returns the asset definition that in describes. The display name
 // and the code lose their surrounding spaces, and the code turns to upper
-// case. The definition keeps only the items of its price method. Every wrong
-// field has an entry in the errors.
+// case. The definition keeps only the items of its price method. Only cash
+// uses the fixed price, cash always uses it, and the code of cash is its price
+// currency. Every wrong field has an entry in the errors.
 func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 	errs := FieldErrors{}
 	d := AssetDefinition{
@@ -261,21 +265,28 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 	if msg := checkText("コード", d.Code, MaxCodeLength); msg != "" {
 		errs[FieldCode] = msg
 	}
-	switch {
-	case !slices.Contains(Kinds, d.Kind):
+	if !slices.Contains(Kinds, d.Kind) {
 		errs[FieldKind] = "資産の種類は一覧から選んでください。"
-	case d.Kind == KindCash:
-		// Cash always uses the fixed price, which these pages do not offer.
-		errs[FieldKind] = "現金の価格の取得方法は固定だけです。ほかの資産の種類を選んでください。"
 	}
-	if !slices.Contains(PriceMethods, d.PriceMethod) {
-		errs[FieldPriceMethod] = "価格の取得方法は暗号資産取引所、価格の情報源、手動入力から選んでください。"
+	switch {
+	case !slices.Contains(PriceMethods, d.PriceMethod):
+		errs[FieldPriceMethod] = "価格の取得方法は暗号資産取引所、価格の情報源、固定、手動入力から選んでください。"
+	case errs[FieldKind] != "":
+		// The rules of cash need a right kind.
+	case d.PriceMethod == PriceFixed && d.Kind != KindCash:
+		errs[FieldPriceMethod] = "固定は資産の種類が現金の資産にだけ使えます。ほかの価格の取得方法を選んでください。"
+	case d.Kind == KindCash && d.PriceMethod != PriceFixed:
+		errs[FieldPriceMethod] = "現金の価格の取得方法は固定にしてください。"
 	}
 	if d.PriceMethod.needsCurrency() {
 		d.Currency = Currency(in.Currency)
 		if !slices.Contains(Currencies, d.Currency) {
 			errs[FieldCurrency] = "価格の通貨は日本円（JPY）か米ドル（USD）から選んでください。"
 		}
+	}
+	if d.Kind == KindCash && d.PriceMethod == PriceFixed && errs[FieldCode] == "" && errs[FieldCurrency] == "" &&
+		d.Code != string(d.Currency) {
+		errs[FieldCode] = "現金のコードは価格の通貨（" + string(d.Currency) + "）と同じにしてください。"
 	}
 	if d.PriceMethod == PriceSource {
 		d.Source = Source(in.Source)
