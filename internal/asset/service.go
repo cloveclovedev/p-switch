@@ -3,6 +3,7 @@ package asset
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 )
 
@@ -160,21 +161,17 @@ func (s *Service) saveAsset(ctx context.Context, id int64, in AssetInput) (Field
 				d.CoefficientChangedOn = today()
 			}
 		}
-		var err error
 		if id == 0 {
-			_, err = st.CreateAsset(ctx, d)
-		} else {
-			err = st.UpdateAsset(ctx, d)
+			_, err := st.CreateAsset(ctx, d)
+			return err
 		}
-		if fieldErrs, err = assetError(err); fieldErrs != nil {
-			return errRefused
-		}
-		return err
+		return st.UpdateAsset(ctx, d)
 	})
 	if errors.Is(err, errRefused) {
 		return fieldErrs, nil
 	}
-	return nil, err
+	// The error of the write rolled the transaction back.
+	return assetError(err)
 }
 
 // checkEstimate checks the rules of an estimate d that need other asset
@@ -214,8 +211,9 @@ func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
 	return s.store.DeleteAsset(ctx, id)
 }
 
-// assetError turns errCodeTaken, errCodeNotNormal, and errConstraint into the
-// errors of the form.
+// assetError turns errCodeTaken, errCodeNotNormal, errConstraint, and
+// errConflict into the errors of the form. It logs the error of PostgreSQL
+// behind errConstraint and errConflict, which the form message hides.
 func assetError(err error) (FieldErrors, error) {
 	switch {
 	case errors.Is(err, errCodeTaken):
@@ -223,8 +221,9 @@ func assetError(err error) (FieldErrors, error) {
 	case errors.Is(err, errCodeNotNormal):
 		// PostgreSQL turns a character to upper case that the trim keeps.
 		return FieldErrors{FieldCode: "コードに使えない文字があります。"}, nil
-	case errors.Is(err, errConstraint):
+	case errors.Is(err, errConstraint), errors.Is(err, errConflict):
 		// Another write changed a related asset definition after the checks.
+		slog.Warn("asset definition refused by PostgreSQL", "error", err)
 		return FieldErrors{FieldForm: "資産の定義の条件を満たさないので、保存できませんでした。一覧を開き直してから、もう一度入力してください。"}, nil
 	}
 	return nil, err

@@ -240,6 +240,8 @@ func (h *Handler) renderAssetForm(w http.ResponseWriter, r *http.Request, status
 // assetsData is the data of the template of the asset definition list.
 type assetsData struct {
 	Assets []AssetDefinition
+	// ByID holds the same asset definitions by id, for the base of an estimate.
+	ByID map[int64]AssetDefinition
 	// Error is a message for the user, such as the reason of a refused delete.
 	Error string
 }
@@ -262,7 +264,11 @@ func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status in
 		serverError(w, err)
 		return
 	}
-	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, Error: message})
+	byID := make(map[int64]AssetDefinition, len(defs))
+	for _, d := range defs {
+		byID[d.ID] = d
+	}
+	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, ByID: byID, Error: message})
 }
 
 // NewAsset answers GET /assets/new with an empty form.

@@ -32,21 +32,40 @@ func NewStore(db *sql.DB) *Store {
 	return &Store{db: db, q: db}
 }
 
+// errNestedTx means that InTx ran on the store of a transaction.
+var errNestedTx = errors.New("asset: transaction in a transaction")
+
 // InTx runs fn with a store in one transaction. It commits when fn returns
-// nil, and rolls back otherwise.
+// nil, and rolls back otherwise. It returns errNestedTx on the store that it
+// gives to fn, so that no write commits apart from that transaction. A
+// deadlock or a serialization failure wraps errConflict.
 func (s *Store) InTx(ctx context.Context, fn func(*Store) error) error {
+	if s.db == nil {
+		return errNestedTx
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin a transaction: %w", err)
 	}
 	defer tx.Rollback()
-	if err := fn(&Store{db: s.db, q: tx}); err != nil {
-		return err
+	// The store of the transaction has no db, so a nested InTx fails.
+	if err := fn(&Store{q: tx}); err != nil {
+		return conflictError(err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit a transaction: %w", err)
+		return conflictError(fmt.Errorf("commit a transaction: %w", err))
 	}
 	return nil
+}
+
+// conflictError wraps errConflict around a deadlock and a serialization
+// failure of PostgreSQL.
+func conflictError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001") {
+		return fmt.Errorf("%w: %w", errConflict, err)
+	}
+	return err
 }
 
 // List returns every account in the order of registration.

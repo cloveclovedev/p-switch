@@ -2,6 +2,7 @@ package asset
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 )
 
@@ -81,8 +83,11 @@ func TestAssetPages_Estimate(t *testing.T) {
 		if saved != coefficient {
 			t.Errorf("saved coefficient = %s, want %s", saved, coefficient)
 		}
-		if row := p.assetListRow(t, "Estimated Fund"); !strings.Contains(row, "推定") || !strings.Contains(row, coefficient) {
-			t.Errorf("row = %q, want the method and the coefficient", row)
+		row := p.assetListRow(t, "Estimated Fund")
+		for _, want := range []string{"推定", "Base Stock（<code>BS01</code>）", coefficient} {
+			if !strings.Contains(row, want) {
+				t.Errorf("row = %q, want %q in it", row, want)
+			}
 		}
 
 		edit := p.get(t, assetPath(id)+"/edit")
@@ -118,6 +123,7 @@ func TestAssetPages_Estimate(t *testing.T) {
 			{"text as coefficient", estimateForm(base, "abc"), wrongCoefficient},
 			{"coefficient with exponent", estimateForm(base, "1e3"), wrongCoefficient},
 			{"coefficient with comma", estimateForm(base, "1,5"), wrongCoefficient},
+			{"full-width digits", estimateForm(base, strings.Repeat("１", 40)), wrongCoefficient},
 			{"long coefficient", estimateForm(base, "0."+strings.Repeat("1", MaxCoefficientLength)), "係数は100文字以内にしてください。"},
 		}
 		for _, tt := range tests {
@@ -195,6 +201,19 @@ func TestAssetPages_Estimate(t *testing.T) {
 		}
 	})
 
+	t.Run("no transaction in a transaction", func(t *testing.T) {
+		ran := false
+		err := NewStore(p.db).InTx(t.Context(), func(st *Store) error {
+			return st.InTx(t.Context(), func(*Store) error {
+				ran = true
+				return nil
+			})
+		})
+		if !errors.Is(err, errNestedTx) || ran {
+			t.Errorf("error = %v, ran = %v, want %v and no run", err, ran, errNestedTx)
+		}
+	})
+
 	t.Run("date of the coefficient", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			// The clock of the bubble starts at 2000-01-01 09:00 in Japan.
@@ -222,4 +241,20 @@ func sameAsset(a, b AssetDefinition) bool {
 	ca, cb := a.Coefficient, b.Coefficient
 	a.Coefficient, b.Coefficient = decimal.Decimal{}, decimal.Decimal{}
 	return a == b && ca.Equal(cb)
+}
+
+func TestConflictError(t *testing.T) {
+	for _, code := range []string{"40P01", "40001"} {
+		err := conflictError(fmt.Errorf("lock the base: %w", &pgconn.PgError{Code: code}))
+		if !errors.Is(err, errConflict) {
+			t.Errorf("code %s: error = %v, want %v", code, err, errConflict)
+		}
+		if errs, err := assetError(err); err != nil || errs[FieldForm] == "" {
+			t.Errorf("code %s: assetError = %v, %v, want a message for the form", code, errs, err)
+		}
+	}
+	other := &pgconn.PgError{Code: "57014"}
+	if err := conflictError(other); errors.Is(err, errConflict) {
+		t.Errorf("error = %v, want no %v", err, errConflict)
+	}
 }

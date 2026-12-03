@@ -266,6 +266,10 @@ var ErrIsBase = errors.New("asset: asset definition is used by an estimate")
 // that the checks before the write did not find.
 var errConstraint = errors.New("asset: constraint broken")
 
+// errConflict means that PostgreSQL stopped a transaction for another
+// transaction at the same time, for example for a deadlock.
+var errConflict = errors.New("asset: conflict with another transaction")
+
 // errCodeNotNormal means that PostgreSQL refused the code as not normalized.
 var errCodeNotNormal = errors.New("asset: code not normalized")
 
@@ -356,7 +360,7 @@ func parseCoefficient(s string) (decimal.Decimal, string) {
 	switch {
 	case s == "":
 		return decimal.Decimal{}, "係数を入力してください。"
-	case len(s) > MaxCoefficientLength:
+	case utf8.RuneCountInString(s) > MaxCoefficientLength:
 		return decimal.Decimal{}, "係数は" + strconv.Itoa(MaxCoefficientLength) + "文字以内にしてください。"
 	case !plainNumber.MatchString(s):
 		return decimal.Decimal{}, "係数は半角の数字と小数点で入力してください。"
