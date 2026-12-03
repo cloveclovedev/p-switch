@@ -3,7 +3,7 @@
 {{if .}}<table class="w-full text-left">
 <thead><tr class="border-b"><th class="py-2 pr-4">表示用の名前</th><th class="py-2 pr-4">コード</th><th class="py-2 pr-4">種類</th><th class="py-2">価格の取得方法</th></tr></thead>
 <tbody>
-{{range .}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}</td><td class="py-2 pr-4 wrap-anywhere"><code>{{.Code}}</code></td><td class="py-2 pr-4 whitespace-nowrap">{{.Kind.Label}}</td><td class="py-2">{{.PriceMethod.Label}}{{if .Source}}<br>{{.Source.Label}}{{end}}{{if .Currency}}<br>{{.Currency}}{{end}}</td></tr>
+{{range .}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}</td><td class="py-2 pr-4 wrap-anywhere"><code>{{.Code}}</code></td><td class="py-2 pr-4 whitespace-nowrap">{{.Kind.Label}}</td><td class="py-2">{{.PriceMethod.Label}}{{if .Source}}<br>{{.Source.Label}}{{end}}{{if .Currency}}<br>{{.Currency.Label}}{{end}}</td></tr>
 {{end}}</tbody>
 </table>
 {{else}}<p>まだ資産の定義がありません。</p>

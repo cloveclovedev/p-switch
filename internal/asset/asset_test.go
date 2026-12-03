@@ -105,7 +105,7 @@ func TestAssetPages(t *testing.T) {
 		if list.Code != http.StatusOK {
 			t.Fatalf("GET /assets = %d, want %d", list.Code, http.StatusOK)
 		}
-		for _, want := range []string{"Sample Coin", "暗号資産取引所", "Sample Stock", "Yahoo Finance", "USD", "Sample Fund", "手動入力", "JPY"} {
+		for _, want := range []string{"Sample Coin", "暗号資産取引所", "Sample Stock", "Yahoo Finance", "USD", "Sample Fund", "手動入力", "日本円（JPY）", "米ドル（USD）"} {
 			if !strings.Contains(list.Body.String(), want) {
 				t.Errorf("list = %q, want %q in it", list.Body, want)
 			}
@@ -149,6 +149,8 @@ func TestAssetPages(t *testing.T) {
 			{"cash with exchange", assetForm(FieldKind, string(KindCash), FieldCode, "JPY", FieldPriceMethod, string(PriceExchange)), cashKind},
 			{"cash with source", assetForm(FieldKind, string(KindCash), FieldCode, "JPY", FieldPriceMethod, string(PriceSource), FieldSource, string(SourceYahooFinance)), cashKind},
 			{"cash with manual", assetForm(FieldKind, string(KindCash), FieldCode, "JPY"), cashKind},
+			{"cash with fixed", assetForm(FieldKind, string(KindCash), FieldCode, "JPY", FieldPriceMethod, "fixed"), cashKind},
+			{"cash with no method", assetForm(FieldKind, string(KindCash), FieldCode, "JPY", FieldPriceMethod, ""), cashKind},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {

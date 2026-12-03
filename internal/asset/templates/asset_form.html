@@ -13,6 +13,7 @@
 {{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.kind}} aria-describedby="kind-error"{{end}}>
 <legend>資産の種類</legend>
+<p class="text-sm">現金は価格の取得方法が固定なので、この画面ではまだ登録できません。</p>
 {{range .Kinds}}<label class="flex items-center gap-2"><input type="radio" name="kind" value="{{.}}"{{if eq (print .) $.Input.Kind}} checked{{end}} required>{{.Label}}</label>
 {{end}}{{with .Errors.kind}}<p class="text-red-700" id="kind-error">{{.}}</p>
 {{end}}</fieldset>

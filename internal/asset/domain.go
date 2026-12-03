@@ -74,14 +74,8 @@ type AccountInput struct {
 func (in AccountInput) Account(id int64) (Account, FieldErrors) {
 	errs := FieldErrors{}
 	a := Account{ID: id, Name: strings.TrimSpace(in.Name), UpdateMethod: UpdateMethod(in.UpdateMethod), InUse: true}
-	switch {
-	case a.Name == "":
-		errs[FieldName] = "表示用の名前を入力してください。"
-	case !utf8.ValidString(a.Name) || strings.ContainsRune(a.Name, 0):
-		// PostgreSQL refuses text with these bytes.
-		errs[FieldName] = "表示用の名前に使えない文字があります。"
-	case utf8.RuneCountInString(a.Name) > MaxNameLength:
-		errs[FieldName] = "表示用の名前は200文字以内にしてください。"
+	if msg := checkText("表示用の名前", a.Name, MaxNameLength); msg != "" {
+		errs[FieldName] = msg
 	}
 	if a.UpdateMethod != UpdateAutomatic && a.UpdateMethod != UpdateManual {
 		errs[FieldUpdateMethod] = "更新方法は自動取得か手動入力から選んでください。"
@@ -270,7 +264,7 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 	switch {
 	case !slices.Contains(Kinds, d.Kind):
 		errs[FieldKind] = "資産の種類は一覧から選んでください。"
-	case d.Kind == KindCash && slices.Contains(PriceMethods, d.PriceMethod):
+	case d.Kind == KindCash:
 		// Cash always uses the fixed price, which these pages do not offer.
 		errs[FieldKind] = "現金の価格の取得方法は固定だけです。ほかの資産の種類を選んでください。"
 	}
