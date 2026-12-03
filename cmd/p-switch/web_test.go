@@ -143,7 +143,7 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	stopWeb(t, p)
 }
 
-func TestWebHandler_RoutesStaticFiles(t *testing.T) {
+func TestWebRoutes_StaticFiles(t *testing.T) {
 	mux := webRoutes(nil)
 	// The pattern does not depend on app.css, which a fresh clone lacks.
 	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
@@ -152,7 +152,7 @@ func TestWebHandler_RoutesStaticFiles(t *testing.T) {
 	}
 }
 
-func TestWebHandler_RoutesAccountPages(t *testing.T) {
+func TestWebRoutes_AccountPages(t *testing.T) {
 	mux := webRoutes(nil)
 	for _, route := range []struct{ method, path, want string }{
 		{http.MethodGet, "/accounts", "GET /accounts"},
@@ -204,6 +204,8 @@ func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 	}{
 		{"cross-site fetch", map[string]string{"Sec-Fetch-Site": "cross-site"}},
 		{"origin of another host", map[string]string{"Origin": "https://other.example"}},
+		{"same site", map[string]string{"Sec-Fetch-Site": "same-site"}},
+		{"origin of another port", map[string]string{"Origin": "http://example.com:8080"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			account := "Other Site " + tt.name
@@ -216,16 +218,26 @@ func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 		})
 	}
 
-	t.Run("same origin", func(t *testing.T) {
-		const account = "Same Origin Bank"
-		rec := serve(t, http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}, account)
-		if rec.Code != http.StatusSeeOther {
-			t.Errorf("POST /accounts = %d, want %d:\n%s", rec.Code, http.StatusSeeOther, rec.Body)
-		}
-		if !saved(t, account) {
-			t.Error("the account does not exist")
-		}
-	})
+	for _, tt := range []struct {
+		name   string
+		header map[string]string
+	}{
+		{"same origin", map[string]string{"Sec-Fetch-Site": "same-origin"}},
+		// httptest.NewRequest sets the host example.com.
+		{"origin of the same host", map[string]string{"Origin": "http://example.com"}},
+		{"no browser header", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			account := "Same Site " + tt.name
+			rec := serve(t, http.MethodPost, tt.header, account)
+			if rec.Code != http.StatusSeeOther {
+				t.Errorf("POST /accounts = %d, want %d:\n%s", rec.Code, http.StatusSeeOther, rec.Body)
+			}
+			if !saved(t, account) {
+				t.Error("the account does not exist")
+			}
+		})
+	}
 
 	t.Run("cross-site read", func(t *testing.T) {
 		rec := httptest.NewRecorder()
