@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/url"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -28,11 +29,30 @@ import (
 	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
-// atlasImage is the only way that the project runs Atlas.
+// atlasImage is the only version of Atlas that the project runs. The FROM line
+// of Dockerfile.migrate names the same image, and a test checks it.
 const atlasImage = "arigaio/atlas:1.4.2-community"
 
 // timeout only bounds a test that would otherwise hang.
 const timeout = 2 * time.Minute
+
+// TestDockerfileMigrate_UsesAtlasImage keeps the local stack and the tests on
+// one version of Atlas.
+func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
+	data, err := os.ReadFile("../../../../Dockerfile.migrate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var images []string
+	for line := range strings.Lines(string(data)) {
+		if fields := strings.Fields(line); len(fields) > 0 && strings.EqualFold(fields[0], "FROM") {
+			images = append(images, strings.Join(fields[1:], " "))
+		}
+	}
+	if want := []string{atlasImage}; !slices.Equal(images, want) {
+		t.Errorf("FROM of Dockerfile.migrate = %q, want %q", images, want)
+	}
+}
 
 // TestMigrations_PassLint runs migrate lint on every migration file. Lint
 // also fails when atlas.sum does not match the files.
