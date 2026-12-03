@@ -1,13 +1,14 @@
 #!/bin/sh
-# Start the local stack of this worktree: web, worker, and PostgreSQL.
+# Start the local stack of this worktree: web, worker, and PostgreSQL, after
+# migrate applies the migrations.
 # Usage:
-#   scripts/up.sh    build the image, start the stack, and print the dashboard address
+#   scripts/up.sh    build the images, start the stack, and print the dashboard address
 set -eu
 
 root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
 
 if [ $# -ne 0 ]; then
-  sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 
@@ -77,7 +78,12 @@ fail() {
   exit 1
 }
 
-compose up --build --detach --wait || fail "the stack did not start"
+# migrate runs as its own step, before Compose recreates web and worker for a
+# new image. A failed migration so leaves a running web and worker as they are.
+compose build || fail "the images did not build"
+compose up --detach --wait postgres || fail "postgres did not start"
+compose up --no-deps --exit-code-from migrate migrate || fail "migrate did not apply the migrations"
+compose up --detach --wait || fail "the stack did not start"
 
 address="http://$(compose port web 8080)"
 deadline=$(($(date +%s) + 30))

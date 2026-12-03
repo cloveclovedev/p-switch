@@ -1,0 +1,33 @@
+@startuml local-stack
+title The local stack of one worktree
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+actor "developer" as dev
+file ".local/postgres-password\nnot in git" as password
+
+package "Compose project p-switch-<branch>" {
+  [postgres\npostgres:18] as postgres
+  [migrate\nAtlas, migrate apply once] as migrate
+  [web\nimage <project>-app] as web
+  [worker\nimage <project>-app] as worker
+  database "volume postgres" as volume
+  file "secret postgres_password" as secret
+}
+
+file "internal/core/database/schema/migrations/\nand atlas.hcl, in the image" as migrations
+
+dev --> postgres : scripts/up.sh
+password --> secret
+postgres --> volume : stores data
+migrate --> postgres : after healthy
+migrate ..> migrations : reads
+web --> migrate : after exit 0
+worker --> migrate : after exit 0
+web --> postgres : connects
+worker --> postgres : connects
+secret ..> postgres
+secret ..> migrate
+secret ..> web
+secret ..> worker
+@enduml

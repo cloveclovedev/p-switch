@@ -16,21 +16,25 @@ start: `web` shows an empty dashboard and answers its health checks, and
 scripts/up.sh      # needs Docker Compose, git, and curl; works from any directory
 ```
 
-The command builds the image, starts `web`, `worker`, and PostgreSQL, and prints
-the name of the Compose project and the address of the dashboard. It needs no
+The command builds the images and starts PostgreSQL. Then the service `migrate`
+applies the migrations, and `web` and `worker` start. The command prints the name
+of the Compose project and the address of the dashboard. It needs no
 production secret: it creates a random password of PostgreSQL in
 `.local/postgres-password`, which is not in git. Run it again after a change; the
 data stays. The address can change each time.
 
-The project is `p-switch-<branch>`, so each worktree has its own containers,
-volume, and password. Run these commands at the top of the repository, with the
-printed name:
+The project is `p-switch-<branch>`, in lower case, with `-` in place of each
+character other than `a-z0-9-`. A detached HEAD gives `p-switch-detached-<hash>`,
+with a short hash of the path of the worktree. Each project has its own
+containers, volume, and password, but some branches give one project name; the
+end of this section says which. Run these commands at the top of the repository,
+with the printed name:
 
 ```sh
 docker compose --project-name <project> stop             # stops the stack and keeps the data
 docker compose --project-name <project> down             # also removes the containers
 docker compose --project-name <project> down --volumes   # resets the stack: removes the data too
-docker image rm <project>-app                            # after down: removes the image
+docker image rm <project>-app <project>-migrate         # after down: removes the images
 ```
 
 Run `stop` before you switch the branch. Run `down --volumes` before you remove
@@ -42,6 +46,29 @@ Branches whose names differ only in letter case or in characters such as `_`, `-
 `.`, and `/` give the same project name, and so use the same volume, also in one
 worktree. `down` does not remove the data: to start such a branch with empty data,
 run `down --volumes` with that project name first, which deletes the data of both.
+
+## Migrations
+
+The service `migrate` runs Atlas from `Dockerfile.migrate`. It applies the files
+of `internal/core/database/schema/migrations/` that the volume does not hold yet,
+then exits. `web` and `worker` start only after it exits with 0.
+`scripts/up.sh` runs `migrate` as its own step, before Compose replaces `web` and
+`worker`. When `migrate` fails, `scripts/up.sh` ends with an error. A `web` and
+`worker` that already run keep running, also after a change of the image. Read
+the error with `docker compose --project-name <project> logs migrate`.
+
+`atlas.hcl` reads the password from the Compose secret, so the password is never
+an argument or an environment variable. Like `web` and `worker`, Atlas removes the
+trailing newlines of the file.
+
+To add a migration:
+
+1. Change `internal/core/database/schema/schema.sql`.
+2. Generate the migration file and `atlas.sum` with Atlas `migrate diff`, as the
+   comment of `schema.sql` says. Never edit a committed migration file.
+3. Run `go test ./internal/core/database/...`. The tests lint the migrations and
+   check that they give the schema.
+4. Run `scripts/up.sh`. `migrate` applies the new file.
 
 ## Run and test
 

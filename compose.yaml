@@ -22,6 +22,21 @@ services:
       retries: 30
     stop_grace_period: 15s
 
+  migrate:
+    # Applies the migrations once, before web and worker start.
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
+    image: ${COMPOSE_PROJECT_NAME}-migrate
+    command: ["migrate", "apply", "--env", "local"]
+    environment:
+      ATLAS_NO_UPDATE_NOTIFIER: "true"
+    secrets:
+      - postgres_password
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   web:
     # The build of web makes the image that worker uses too.
     build: .
@@ -34,6 +49,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     stop_grace_period: 15s
 
   worker:
@@ -46,6 +63,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     stop_grace_period: 15s
 
 secrets:
