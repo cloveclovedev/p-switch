@@ -4,7 +4,7 @@ skinparam shadowing false
 hide circle
 hide methods
 
-entity "accounts" as accounts #FFE0E0 {
+entity "accounts" as accounts {
   * id : bigint, identity, primary key
   --
   * name : text, unique,\n  not empty, no white space\n  at the start or the end
@@ -12,12 +12,29 @@ entity "accounts" as accounts #FFE0E0 {
   * in_use : boolean, default true
 }
 
-entity "asset_definitions\n(not written yet)" as assets #EEEEEE {
+entity "asset_definitions" as assets #FFE0E0 {
+  * id : bigint, identity, primary key
+  --
+  * name : text, not empty, no white space\n  at the start or the end
+  * code : text, unique, not empty,\n  trimmed and upper case
+  * kind : text, stock, bond, mixed,\n  crypto, cash, or other
+  * price_method : text, exchange, source,\n  estimate, fixed, or manual
+  price_currency : text, JPY or USD
+  price_source : text,\n  yahoo_finance or mufg_fund_api
+  estimate_base_id : bigint
+  estimate_coefficient : numeric, above 0
+  estimate_coefficient_changed_on : date
+  * is_estimate : boolean,\n  price_method = 'estimate'
+  * estimate_base_is_estimate : boolean,\n  always false
+  --
+  unique (id, is_estimate)
+  foreign key (estimate_base_id,\n  estimate_base_is_estimate)\n  to (id, is_estimate)
 }
 
 entity "holding records\n(not written yet)" as holdings #EEEEEE {
 }
 
+assets }o..o| assets : "estimate base\n(never an estimate)"
 holdings }o..|| accounts
 holdings }o..|| assets
 @enduml
