@@ -22,11 +22,11 @@ package "internal/dashboard/" {
 }
 
 package "internal/asset/" {
-  [handler.go\n/accounts pages, adds its routes] as assetHandler
+  [handler.go\n/accounts and /assets pages, adds its routes] as assetHandler
   [service.go\nregister and edit] as assetService
-  [domain.go\naccount, trim the name] as assetDomain
-  [store.go\nSQL of accounts] as assetStore
-  [templates/accounts.html\ntemplates/account_form.html] as assetTemplates
+  [domain.go\naccount, asset definition,\ncheck the fields] as assetDomain
+  [store.go\nSQL of accounts and\nasset_definitions] as assetStore
+  [templates/accounts.html, account_form.html\ntemplates/assets.html, asset_form.html] as assetTemplates
 }
 
 package "internal/platform/" {
