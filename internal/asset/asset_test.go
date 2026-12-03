@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,13 @@ import (
 // postAsset posts form to POST /assets.
 func (p *accountPages) postAsset(t *testing.T, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/assets", strings.NewReader(form.Encode()))
+	return p.postAssetTo(t, "/assets", form)
+}
+
+// postAssetTo posts form to path.
+func (p *accountPages) postAssetTo(t *testing.T, path string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	p.mux.ServeHTTP(rec, req)
@@ -28,6 +35,43 @@ func (p *accountPages) assetRows(t *testing.T) []AssetDefinition {
 	}
 	return defs
 }
+
+// registerAsset saves an asset definition through the page and returns its
+// id.
+func (p *accountPages) registerAsset(t *testing.T, form url.Values) int64 {
+	t.Helper()
+	checkAssetSaved(t, p.postAsset(t, form))
+	rows := p.assetRows(t)
+	return rows[len(rows)-1].ID
+}
+
+// assetRow returns the asset definition with id from the store.
+func (p *accountPages) assetRow(t *testing.T, id int64) AssetDefinition {
+	t.Helper()
+	d, err := NewStore(p.db).GetAsset(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// assetListRow returns the row of the list that shows name, or "" when the
+// list shows no such row.
+func (p *accountPages) assetListRow(t *testing.T, name string) string {
+	t.Helper()
+	rec := p.get(t, "/assets")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /assets = %d, want %d", rec.Code, http.StatusOK)
+	}
+	for _, row := range strings.Split(rec.Body.String(), "<tr")[1:] {
+		if strings.Contains(row, ">"+name+"<") {
+			return row
+		}
+	}
+	return ""
+}
+
+func assetPath(id int64) string { return "/assets/" + strconv.FormatInt(id, 10) }
 
 // assetForm returns a right form for a manual entry, changed by the pairs of
 // field name and value in changes.
@@ -209,6 +253,146 @@ func TestAssetPages(t *testing.T) {
 		rows := p.assetRows(t)
 		if len(rows) > len(before)+1 || !slices.Equal(rows[:len(before)], before) {
 			t.Errorf("rows = %v, want %v and at most the code é1", rows, before)
+		}
+	})
+}
+
+func TestAssetPages_EditAndDelete(t *testing.T) {
+	p := newAccountPages(t)
+
+	t.Run("edit every item", func(t *testing.T) {
+		id := p.registerAsset(t, assetForm(FieldName, "Edit Fund", FieldCode, "ED01"))
+		edit := p.get(t, assetPath(id)+"/edit")
+		if edit.Code != http.StatusOK {
+			t.Fatalf("GET edit = %d, want %d", edit.Code, http.StatusOK)
+		}
+		for _, want := range []string{"資産の定義を編集する", `action="` + assetPath(id) + `"`, `value="Edit Fund"`,
+			`name="code" type="text" value="ED01"`, `value="mixed" checked`, `value="manual" checked`, `value="JPY" checked`} {
+			if !strings.Contains(edit.Body.String(), want) {
+				t.Errorf("edit page = %q, want %q in it", edit.Body, want)
+			}
+		}
+
+		checkAssetSaved(t, p.postAssetTo(t, assetPath(id), assetForm(FieldName, " Edited Stock ", FieldCode, "ed02",
+			FieldKind, string(KindStock), FieldPriceMethod, string(PriceSource),
+			FieldCurrency, string(CurrencyUSD), FieldSource, string(SourceYahooFinance))))
+		want := AssetDefinition{ID: id, Name: "Edited Stock", Code: "ED02", Kind: KindStock,
+			PriceMethod: PriceSource, Currency: CurrencyUSD, Source: SourceYahooFinance}
+		if got := p.assetRow(t, id); got != want {
+			t.Errorf("row = %v, want %v", got, want)
+		}
+
+		// The items of the old method are not kept.
+		checkAssetSaved(t, p.postAssetTo(t, assetPath(id), assetForm(FieldName, "Edited Coin", FieldCode, "ED03",
+			FieldKind, string(KindCrypto), FieldPriceMethod, string(PriceExchange),
+			FieldCurrency, string(CurrencyUSD), FieldSource, string(SourceYahooFinance))))
+		want = AssetDefinition{ID: id, Name: "Edited Coin", Code: "ED03", Kind: KindCrypto, PriceMethod: PriceExchange}
+		if got := p.assetRow(t, id); got != want {
+			t.Errorf("row = %v, want %v", got, want)
+		}
+		if row := p.assetListRow(t, "Edited Coin"); !strings.Contains(row, `href="`+assetPath(id)+`/edit"`) {
+			t.Errorf("row = %q, want the link to edit it", row)
+		}
+	})
+
+	t.Run("code of another definition", func(t *testing.T) {
+		p.registerAsset(t, assetForm(FieldName, "Taken Code", FieldCode, "TK01"))
+		other := p.registerAsset(t, assetForm(FieldName, "Other Code", FieldCode, "TK02"))
+		before := p.assetRows(t)
+
+		checkAssetRefused(t, p.postAssetTo(t, assetPath(other), assetForm(FieldName, "Other Code", FieldCode, " tk01")),
+			takenCode, `name="code" type="text" value=" tk01"`)
+		if got := p.assetRows(t); !slices.Equal(got, before) {
+			t.Errorf("rows = %v, want %v", got, before)
+		}
+
+		checkAssetSaved(t, p.postAssetTo(t, assetPath(other), assetForm(FieldName, "Own Code", FieldCode, "tk02")))
+		want := AssetDefinition{ID: other, Name: "Own Code", Code: "TK02", Kind: KindMixed, PriceMethod: PriceManual, Currency: CurrencyJPY}
+		if got := p.assetRow(t, other); got != want {
+			t.Errorf("row = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("wrong input", func(t *testing.T) {
+		id := p.registerAsset(t, assetForm(FieldName, "Unchanged Fund", FieldCode, "UN01"))
+		before := p.assetRows(t)
+		tests := []struct {
+			name    string
+			form    url.Values
+			message string
+		}{
+			{"empty name", assetForm(FieldName, "", FieldCode, "UN01"), emptyAssetName},
+			{"empty code", assetForm(FieldCode, " "), emptyCode},
+			{"another kind", assetForm(FieldCode, "UN01", FieldKind, "commodity"), wrongKind},
+			{"estimate", assetForm(FieldCode, "UN01", FieldPriceMethod, "estimate"), wrongPriceMeth},
+			{"fixed with mixed", assetForm(FieldCode, "UN01", FieldPriceMethod, string(PriceFixed)), fixedNotCash},
+			{"cash with manual", assetForm(FieldCode, "JPY", FieldKind, string(KindCash)), cashNotFixed},
+			{"cash with USD and JPY", assetForm(FieldKind, string(KindCash), FieldCode, "USD", FieldPriceMethod, string(PriceFixed)), cashCode},
+			{"manual with EUR", assetForm(FieldCode, "UN01", FieldCurrency, "EUR"), wrongCurrency},
+			{"another source", assetForm(FieldCode, "UN01", FieldPriceMethod, string(PriceSource), FieldSource, "google_finance"), wrongSource},
+			{"NUL in code", assetForm(FieldCode, "A\x00B"), wrongCodeLetter},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				checkAssetRefused(t, p.postAssetTo(t, assetPath(id), tt.form), tt.message, `action="`+assetPath(id)+`"`)
+			})
+		}
+
+		form := url.Values{
+			FieldName: {"Kept Name"}, FieldCode: {""}, FieldKind: {string(KindBond)},
+			FieldPriceMethod: {string(PriceSource)}, FieldCurrency: {"EUR"}, FieldSource: {string(SourceMUFGFundAPI)},
+		}
+		checkAssetRefused(t, p.postAssetTo(t, assetPath(id), form), emptyCode, wrongCurrency,
+			"資産の定義を編集する", `value="Kept Name"`, `id="code-error"`, `id="price_currency-error"`,
+			`value="bond" checked`, `value="source" checked`, `value="mufg_fund_api" checked`)
+		if got := p.assetRows(t); !slices.Equal(got, before) {
+			t.Errorf("rows = %v, want %v", got, before)
+		}
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		kept := p.registerAsset(t, assetForm(FieldName, "Kept Asset", FieldCode, "DL01"))
+		id := p.registerAsset(t, assetForm(FieldName, "Deleted Asset", FieldCode, "DL02"))
+		if row := p.assetListRow(t, "Deleted Asset"); !strings.Contains(row, `action="`+assetPath(id)+`/delete"`) {
+			t.Errorf("row = %q, want the form to delete it", row)
+		}
+		before := p.assetRows(t)
+
+		checkAssetSaved(t, p.act(t, assetPath(id)+"/delete"))
+		if row := p.assetListRow(t, "Deleted Asset"); row != "" {
+			t.Errorf("row = %q, want no row", row)
+		}
+		if _, err := NewStore(p.db).GetAsset(t.Context(), id); err != ErrNotFound {
+			t.Errorf("get the deleted asset definition: error = %v, want %v", err, ErrNotFound)
+		}
+		want := slices.DeleteFunc(slices.Clone(before), func(d AssetDefinition) bool { return d.ID == id })
+		if got := p.assetRows(t); !slices.Equal(got, want) || !slices.ContainsFunc(got, func(d AssetDefinition) bool { return d.ID == kept }) {
+			t.Errorf("rows = %v, want %v", got, want)
+		}
+		// The code of the deleted definition is free again.
+		p.registerAsset(t, assetForm(FieldName, "Deleted Asset", FieldCode, "DL02"))
+	})
+
+	t.Run("unknown id", func(t *testing.T) {
+		for _, path := range []string{"/assets/999999/edit", "/assets/abc/edit", "/assets/0/edit"} {
+			if rec := p.get(t, path); rec.Code != http.StatusNotFound {
+				t.Errorf("GET %s = %d, want %d", path, rec.Code, http.StatusNotFound)
+			}
+		}
+		before := p.assetRows(t)
+		for _, form := range []url.Values{assetForm(FieldCode, "UK01"), assetForm(FieldCode, "")} {
+			if rec := p.postAssetTo(t, "/assets/999999", form); rec.Code != http.StatusNotFound {
+				t.Errorf("POST with the code %q = %d, want %d", form.Get(FieldCode), rec.Code, http.StatusNotFound)
+			}
+		}
+		for _, id := range []string{"999999", "abc", "0"} {
+			path := "/assets/" + id + "/delete"
+			if rec := p.act(t, path); rec.Code != http.StatusNotFound {
+				t.Errorf("POST %s = %d, want %d", path, rec.Code, http.StatusNotFound)
+			}
+		}
+		if got := p.assetRows(t); !slices.Equal(got, before) {
+			t.Errorf("rows = %v, want %v", got, before)
 		}
 	})
 }

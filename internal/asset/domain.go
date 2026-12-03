@@ -1,5 +1,5 @@
 // Package asset registers, edits, marks, and deletes the accounts, and
-// registers the asset definitions.
+// registers, edits, and deletes the asset definitions.
 package asset
 
 import (
@@ -56,8 +56,8 @@ const MaxNameLength = 200
 // FieldErrors maps the name of a wrong field to its message for the user.
 type FieldErrors map[string]string
 
-// ErrNotFound means that no account has the id.
-var ErrNotFound = errors.New("asset: account not found")
+// ErrNotFound means that no account or no asset definition has the id.
+var ErrNotFound = errors.New("asset: not found")
 
 // errNameTaken means that another account has the display name.
 var errNameTaken = errors.New("asset: display name taken")
