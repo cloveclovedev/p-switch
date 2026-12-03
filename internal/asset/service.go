@@ -5,7 +5,8 @@ import (
 	"errors"
 )
 
-// Service registers, edits, marks, and deletes the accounts.
+// Service registers, edits, marks, and deletes the accounts, and registers
+// the asset definitions.
 type Service struct {
 	store *Store
 }
@@ -67,6 +68,31 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 func nameTaken(err error) (FieldErrors, error) {
 	if errors.Is(err, errNameTaken) {
 		return FieldErrors{FieldName: "この表示用の名前は、ほかの口座が使っています。"}, nil
+	}
+	return nil, err
+}
+
+// AssetDefinitions returns every asset definition in the order of
+// registration.
+func (s *Service) AssetDefinitions(ctx context.Context) ([]AssetDefinition, error) {
+	return s.store.ListAssets(ctx)
+}
+
+// RegisterAsset saves a new asset definition from in, with only the items of
+// its price method. When a field is wrong, it saves nothing and returns the
+// wrong fields.
+func (s *Service) RegisterAsset(ctx context.Context, in AssetInput) (FieldErrors, error) {
+	d, errs := in.Definition()
+	if errs != nil {
+		return errs, nil
+	}
+	_, err := s.store.CreateAsset(ctx, d)
+	switch {
+	case errors.Is(err, errCodeTaken):
+		return FieldErrors{FieldCode: "このコードは、ほかの資産の定義が使っています。"}, nil
+	case errors.Is(err, errCodeNotNormal):
+		// PostgreSQL turns a character to upper case that the trim keeps.
+		return FieldErrors{FieldCode: "コードに使えない文字があります。"}, nil
 	}
 	return nil, err
 }

@@ -15,25 +15,31 @@ import (
 //go:embed templates
 var templates embed.FS
 
-// Handler answers the requests for the account pages.
+// Handler answers the requests for the account pages and the asset
+// definition pages.
 type Handler struct {
-	service *Service
-	list    *template.Template
-	form    *template.Template
+	service   *Service
+	list      *template.Template
+	form      *template.Template
+	assets    *template.Template
+	assetForm *template.Template
 }
 
-// NewHandler parses the templates of the account pages, which read and write
-// db. It panics when a template is wrong, so only the process that serves the
+// NewHandler parses the templates of the account pages and the asset
+// definition pages, which read and write db. It panics when a template is wrong, so only the process that serves the
 // pages calls it.
 func NewHandler(db *sql.DB) *Handler {
 	return &Handler{
-		service: NewService(NewStore(db)),
-		list:    page.MustParse(templates, "templates/accounts.html"),
-		form:    page.MustParse(templates, "templates/account_form.html"),
+		service:   NewService(NewStore(db)),
+		list:      page.MustParse(templates, "templates/accounts.html"),
+		form:      page.MustParse(templates, "templates/account_form.html"),
+		assets:    page.MustParse(templates, "templates/assets.html"),
+		assetForm: page.MustParse(templates, "templates/asset_form.html"),
 	}
 }
 
-// Routes adds the routes of the account pages to mux.
+// Routes adds the routes of the account pages and the asset definition pages
+// to mux.
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /accounts", h.List)
 	mux.HandleFunc("GET /accounts/new", h.New)
@@ -43,6 +49,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /accounts/{id}/not-in-use", h.NotInUse)
 	mux.HandleFunc("POST /accounts/{id}/in-use", h.InUse)
 	mux.HandleFunc("POST /accounts/{id}/delete", h.Delete)
+	mux.HandleFunc("GET /assets", h.ListAssets)
+	mux.HandleFunc("GET /assets/new", h.NewAsset)
+	mux.HandleFunc("POST /assets", h.CreateAsset)
 }
 
 // formData is the data of the template of the account form.
@@ -193,7 +202,63 @@ func accountID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+// assetFormData is the data of the template of the asset definition form.
+type assetFormData struct {
+	Input        AssetInput
+	Kinds        []Kind
+	PriceMethods []PriceMethod
+	Currencies   []Currency
+	Sources      []Source
+	Errors       FieldErrors
+}
+
+func newAssetFormData(in AssetInput, errs FieldErrors) assetFormData {
+	return assetFormData{
+		Input: in, Kinds: Kinds, PriceMethods: PriceMethods,
+		Currencies: Currencies, Sources: Sources, Errors: errs,
+	}
+}
+
+// ListAssets answers GET /assets with the list of the asset definitions.
+func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
+	defs, err := h.service.AssetDefinitions(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Render(w, h.assets, defs)
+}
+
+// NewAsset answers GET /assets/new with an empty form.
+func (h *Handler) NewAsset(w http.ResponseWriter, _ *http.Request) {
+	page.Render(w, h.assetForm, newAssetFormData(AssetInput{}, nil))
+}
+
+// CreateAsset answers POST /assets. It saves the asset definition and
+// redirects to the list, or answers 422 with the form, the entered values, and
+// the wrong fields.
+func (h *Handler) CreateAsset(w http.ResponseWriter, r *http.Request) {
+	in := AssetInput{
+		Name:        r.PostFormValue(FieldName),
+		Code:        r.PostFormValue(FieldCode),
+		Kind:        r.PostFormValue(FieldKind),
+		PriceMethod: r.PostFormValue(FieldPriceMethod),
+		Currency:    r.PostFormValue(FieldCurrency),
+		Source:      r.PostFormValue(FieldSource),
+	}
+	errs, err := h.service.RegisterAsset(r.Context(), in)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if errs != nil {
+		page.RenderStatus(w, h.assetForm, http.StatusUnprocessableEntity, newAssetFormData(in, errs))
+		return
+	}
+	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
 func serverError(w http.ResponseWriter, err error) {
-	slog.Error("serve the account pages", "error", err)
+	slog.Error("serve the asset pages", "error", err)
 	http.Error(w, "internal server error", http.StatusInternalServerError)
 }
