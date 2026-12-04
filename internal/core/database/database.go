@@ -2,6 +2,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	pgxdecimal "github.com/jackc/pgx-shopspring-decimal"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
@@ -26,7 +28,11 @@ func Open(cfg config.Database, connectLimit time.Duration) (*sql.DB, error) {
 		return nil, err
 	}
 	conn.ConnectTimeout = connectLimit
-	return stdlib.OpenDB(*conn), nil
+	// shopspring/decimal reads and writes NUMERIC without floating point.
+	return stdlib.OpenDB(*conn, stdlib.OptionAfterConnect(func(_ context.Context, c *pgx.Conn) error {
+		pgxdecimal.Register(c.TypeMap())
+		return nil
+	})), nil
 }
 
 func connConfig(cfg config.Database) (*pgx.ConnConfig, error) {

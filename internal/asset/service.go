@@ -3,6 +3,8 @@ package asset
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"time"
 )
 
 // Service registers, edits, marks, and deletes the accounts, and registers,
@@ -72,6 +74,15 @@ func nameTaken(err error) (FieldErrors, error) {
 	return nil, err
 }
 
+// japan is the time zone of Japan, which has no daylight saving time.
+var japan = time.FixedZone("JST", 9*60*60)
+
+// today returns the day in Japan time, at midnight in UTC.
+func today() time.Time {
+	y, m, d := time.Now().In(japan).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
 // AssetDefinitions returns every asset definition in the order of
 // registration.
 func (s *Service) AssetDefinitions(ctx context.Context) ([]AssetDefinition, error) {
@@ -83,50 +94,137 @@ func (s *Service) AssetDefinition(ctx context.Context, id int64) (AssetDefinitio
 	return s.store.GetAsset(ctx, id)
 }
 
-// RegisterAsset saves a new asset definition from in, with only the items of
-// its price method. When a field is wrong, it saves nothing and returns the
-// wrong fields.
-func (s *Service) RegisterAsset(ctx context.Context, in AssetInput) (FieldErrors, error) {
-	d, errs := in.Definition()
-	if errs != nil {
-		return errs, nil
+// BaseCandidates returns the asset definitions that an estimate of the asset
+// definition with id can use: every one that is not an estimate, beside the
+// one with id. A new asset definition has the id 0.
+func (s *Service) BaseCandidates(ctx context.Context, id int64) ([]AssetDefinition, error) {
+	defs, err := s.store.ListAssets(ctx)
+	if err != nil {
+		return nil, err
 	}
-	_, err := s.store.CreateAsset(ctx, d)
-	return codeError(err)
+	var bases []AssetDefinition
+	for _, d := range defs {
+		if d.ID != id && d.PriceMethod != PriceEstimate {
+			bases = append(bases, d)
+		}
+	}
+	return bases, nil
+}
+
+// RegisterAsset saves a new asset definition from in, with only the items of
+// its price method. An estimate gets the date of today in Japan time. When a
+// field is wrong, it saves nothing and returns the wrong fields.
+func (s *Service) RegisterAsset(ctx context.Context, in AssetInput) (FieldErrors, error) {
+	return s.saveAsset(ctx, 0, in)
 }
 
 // EditAsset saves in over the asset definition with id, with only the items
-// of its price method. The id stays, also when the code changes. When a field
-// is wrong, it saves nothing and returns the wrong fields. It returns
-// ErrNotFound when no asset definition has the id.
+// of its price method. The id stays, also when the code changes. The date of
+// the coefficient becomes today when the coefficient changes or the method
+// becomes estimate; otherwise it stays. When a field is wrong, it saves
+// nothing and returns the wrong fields. It returns ErrNotFound when no asset
+// definition has the id.
 func (s *Service) EditAsset(ctx context.Context, id int64, in AssetInput) (FieldErrors, error) {
-	d, errs := in.Definition()
-	if errs != nil {
-		// A form for an unknown id answers ErrNotFound, also with wrong fields.
-		if _, err := s.store.GetAsset(ctx, id); err != nil {
+	return s.saveAsset(ctx, id, in)
+}
+
+// errRefused rolls back the transaction of saveAsset for wrong fields.
+var errRefused = errors.New("asset: wrong fields")
+
+// saveAsset checks in and saves it in one transaction, as a new asset
+// definition when id is 0.
+func (s *Service) saveAsset(ctx context.Context, id int64, in AssetInput) (FieldErrors, error) {
+	d, fieldErrs := in.Definition()
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var old AssetDefinition
+		if id != 0 {
+			// A form for an unknown id answers ErrNotFound, also with wrong fields.
+			var err error
+			if old, err = st.LockAsset(ctx, id, true); err != nil {
+				return err
+			}
+		}
+		if fieldErrs != nil {
+			return errRefused
+		}
+		d.ID = id
+		if d.PriceMethod == PriceEstimate {
+			var err error
+			if fieldErrs, err = checkEstimate(ctx, st, old, d); err != nil {
+				return err
+			}
+			if fieldErrs != nil {
+				return errRefused
+			}
+			d.CoefficientChangedOn = old.CoefficientChangedOn
+			if old.PriceMethod != PriceEstimate || !old.Coefficient.Equal(d.Coefficient) {
+				d.CoefficientChangedOn = today()
+			}
+		}
+		if id == 0 {
+			_, err := st.CreateAsset(ctx, d)
+			return err
+		}
+		return st.UpdateAsset(ctx, d)
+	})
+	if errors.Is(err, errRefused) {
+		return fieldErrs, nil
+	}
+	// The error of the write rolled the transaction back.
+	return assetError(err)
+}
+
+// checkEstimate checks the rules of an estimate d that need other asset
+// definitions. old is the saved asset definition, or zero for a new one. It
+// locks the base, so that the base stays as checked until the end of the
+// transaction.
+func checkEstimate(ctx context.Context, st *Store, old, d AssetDefinition) (FieldErrors, error) {
+	if d.BaseID == d.ID {
+		return FieldErrors{FieldBase: "推定に使う資産に、その資産自身は選べません。"}, nil
+	}
+	base, err := st.LockAsset(ctx, d.BaseID, false)
+	if errors.Is(err, ErrNotFound) {
+		return FieldErrors{FieldBase: "推定に使う資産を一覧から選んでください。"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if base.PriceMethod == PriceEstimate {
+		return FieldErrors{FieldBase: "価格の取得方法が推定の資産は、推定に使えません。"}, nil
+	}
+	if old.ID != 0 && old.PriceMethod != PriceEstimate {
+		used, err := st.IsBase(ctx, old.ID)
+		if err != nil {
 			return nil, err
 		}
-		return errs, nil
+		if used {
+			return FieldErrors{FieldPriceMethod: "この資産はほかの資産の推定に使われているので、推定にできません。"}, nil
+		}
 	}
-	d.ID = id
-	return codeError(s.store.UpdateAsset(ctx, d))
+	return nil, nil
 }
 
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id.
+// when no asset definition has the id, and ErrIsBase when another asset
+// definition estimates its price from it.
 func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
 	return s.store.DeleteAsset(ctx, id)
 }
 
-// codeError turns errCodeTaken and errCodeNotNormal into the error of the
-// field of the code.
-func codeError(err error) (FieldErrors, error) {
+// assetError turns errCodeTaken, errCodeNotNormal, errConstraint, and
+// errConflict into the errors of the form. It logs the error of PostgreSQL
+// behind errConstraint and errConflict, which the form message hides.
+func assetError(err error) (FieldErrors, error) {
 	switch {
 	case errors.Is(err, errCodeTaken):
 		return FieldErrors{FieldCode: "このコードは、ほかの資産の定義が使っています。"}, nil
 	case errors.Is(err, errCodeNotNormal):
 		// PostgreSQL turns a character to upper case that the trim keeps.
 		return FieldErrors{FieldCode: "コードに使えない文字があります。"}, nil
+	case errors.Is(err, errConstraint), errors.Is(err, errConflict):
+		// Another write changed a related asset definition after the checks.
+		slog.Warn("asset definition refused by PostgreSQL", "error", err)
+		return FieldErrors{FieldForm: "資産の定義の条件を満たさないので、保存できませんでした。一覧を開き直してから、もう一度入力してください。"}, nil
 	}
 	return nil, err
 }

@@ -4,10 +4,14 @@ package asset
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/shopspring/decimal"
 )
 
 // UpdateMethod says how the holding records of an account become new.
@@ -129,12 +133,13 @@ type PriceMethod string
 const (
 	PriceExchange PriceMethod = "exchange"
 	PriceSource   PriceMethod = "source"
+	PriceEstimate PriceMethod = "estimate"
 	PriceFixed    PriceMethod = "fixed"
 	PriceManual   PriceMethod = "manual"
 )
 
 // PriceMethods lists the price methods of the pages in their order.
-var PriceMethods = []PriceMethod{PriceExchange, PriceSource, PriceFixed, PriceManual}
+var PriceMethods = []PriceMethod{PriceExchange, PriceSource, PriceEstimate, PriceFixed, PriceManual}
 
 // Label is the word of the glossary for m.
 func (m PriceMethod) Label() string {
@@ -143,6 +148,8 @@ func (m PriceMethod) Label() string {
 		return "暗号資産取引所"
 	case PriceSource:
 		return "価格の情報源"
+	case PriceEstimate:
+		return "推定"
 	case PriceFixed:
 		return "固定"
 	case PriceManual:
@@ -205,8 +212,9 @@ func (s Source) Label() string {
 	}
 }
 
-// AssetDefinition is one asset definition. Currency and Source are empty when
-// the price method has no such item.
+// AssetDefinition is one asset definition. Currency, Source, BaseID,
+// Coefficient, and CoefficientChangedOn are zero when the price method has no
+// such item.
 type AssetDefinition struct {
 	ID          int64
 	Name        string
@@ -215,6 +223,12 @@ type AssetDefinition struct {
 	PriceMethod PriceMethod
 	Currency    Currency
 	Source      Source
+	// BaseID is the asset definition whose price the estimate uses.
+	BaseID      int64
+	Coefficient decimal.Decimal
+	// CoefficientChangedOn is the day in Japan time of the last change of the
+	// coefficient, at midnight in UTC.
+	CoefficientChangedOn time.Time
 }
 
 // The names of the fields of an asset definition form, beside FieldName.
@@ -224,7 +238,18 @@ const (
 	FieldPriceMethod = "price_method"
 	FieldCurrency    = "price_currency"
 	FieldSource      = "price_source"
+	FieldBase        = "estimate_base"
+	FieldCoefficient = "estimate_coefficient"
+	// FieldForm holds a message for the whole form.
+	FieldForm = "form"
 )
+
+// MaxCoefficientLength is the most characters of a coefficient. It keeps the
+// value far inside the range of NUMERIC.
+const MaxCoefficientLength = 100
+
+// plainNumber matches a number without an exponent, with an optional sign.
+var plainNumber = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
 
 // MaxCodeLength is the most characters of a code. It keeps the entry of the
 // unique index of the code far below the limit of PostgreSQL.
@@ -232,6 +257,18 @@ const MaxCodeLength = 200
 
 // errCodeTaken means that another asset definition has the code.
 var errCodeTaken = errors.New("asset: code taken")
+
+// ErrIsBase means that the asset definition cannot be deleted, because
+// another asset definition estimates its price from it.
+var ErrIsBase = errors.New("asset: asset definition is used by an estimate")
+
+// errConstraint means that PostgreSQL refused a write for a broken constraint
+// that the checks before the write did not find.
+var errConstraint = errors.New("asset: constraint broken")
+
+// errConflict means that PostgreSQL stopped a transaction for another
+// transaction at the same time, for example for a deadlock.
+var errConflict = errors.New("asset: conflict with another transaction")
 
 // errCodeNotNormal means that PostgreSQL refused the code as not normalized.
 var errCodeNotNormal = errors.New("asset: code not normalized")
@@ -244,13 +281,17 @@ type AssetInput struct {
 	PriceMethod string
 	Currency    string
 	Source      string
+	Base        string
+	Coefficient string
 }
 
 // Definition returns the asset definition that in describes. The display name
 // and the code lose their surrounding spaces, and the code turns to upper
 // case. The definition keeps only the items of its price method. Only cash
 // uses the fixed price, cash always uses it, and the code of cash is its price
-// currency. Every wrong field has an entry in the errors.
+// currency. An estimate has a base and a coefficient above 0. The rules that
+// need other asset definitions are the service's. Every wrong field has an
+// entry in the errors.
 func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 	errs := FieldErrors{}
 	d := AssetDefinition{
@@ -270,7 +311,7 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 	}
 	switch {
 	case !slices.Contains(PriceMethods, d.PriceMethod):
-		errs[FieldPriceMethod] = "価格の取得方法は暗号資産取引所、価格の情報源、固定、手動入力から選んでください。"
+		errs[FieldPriceMethod] = "価格の取得方法は暗号資産取引所、価格の情報源、推定、固定、手動入力から選んでください。"
 	case errs[FieldKind] != "":
 		// The rules of cash need a right kind.
 	case d.PriceMethod == PriceFixed && d.Kind != KindCash:
@@ -294,10 +335,44 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 			errs[FieldSource] = "価格の情報源はYahoo Financeか投信情報APIから選んでください。"
 		}
 	}
+	if d.PriceMethod == PriceEstimate {
+		if id, err := strconv.ParseInt(in.Base, 10, 64); err != nil || id <= 0 {
+			errs[FieldBase] = "推定に使う資産を一覧から選んでください。"
+		} else {
+			d.BaseID = id
+		}
+		c, msg := parseCoefficient(in.Coefficient)
+		if msg != "" {
+			errs[FieldCoefficient] = msg
+		}
+		d.Coefficient = c
+	}
 	if len(errs) > 0 {
 		return AssetDefinition{}, errs
 	}
 	return d, nil
+}
+
+// parseCoefficient returns the coefficient in s, or the message for a wrong
+// one.
+func parseCoefficient(s string) (decimal.Decimal, string) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return decimal.Decimal{}, "係数を入力してください。"
+	case utf8.RuneCountInString(s) > MaxCoefficientLength:
+		return decimal.Decimal{}, "係数は" + strconv.Itoa(MaxCoefficientLength) + "文字以内にしてください。"
+	case !plainNumber.MatchString(s):
+		return decimal.Decimal{}, "係数は半角の数字と小数点で入力してください。"
+	}
+	c, err := decimal.NewFromString(s)
+	if err != nil {
+		return decimal.Decimal{}, "係数は半角の数字と小数点で入力してください。"
+	}
+	if !c.IsPositive() {
+		return decimal.Decimal{}, "係数は0より大きい数にしてください。"
+	}
+	return c, ""
 }
 
 // checkText returns the message for a wrong trimmed text of the field label,

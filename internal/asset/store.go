@@ -5,24 +5,72 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/shopspring/decimal"
 )
 
 // Store reads and writes the accounts and the asset definitions in
 // PostgreSQL.
 type Store struct {
 	db *sql.DB
+	// q is db, or the transaction of InTx.
+	q querier
+}
+
+// querier runs statements on a database or in a transaction.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // NewStore returns a store on db.
 func NewStore(db *sql.DB) *Store {
-	return &Store{db: db}
+	return &Store{db: db, q: db}
+}
+
+// errNestedTx means that InTx ran on the store of a transaction.
+var errNestedTx = errors.New("asset: transaction in a transaction")
+
+// InTx runs fn with a store in one transaction. It commits when fn returns
+// nil, and rolls back otherwise. It returns errNestedTx on the store that it
+// gives to fn, so that no write commits apart from that transaction. A
+// deadlock or a serialization failure wraps errConflict.
+func (s *Store) InTx(ctx context.Context, fn func(*Store) error) error {
+	if s.db == nil {
+		return errNestedTx
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin a transaction: %w", err)
+	}
+	defer tx.Rollback()
+	// The store of the transaction has no db, so a nested InTx fails.
+	if err := fn(&Store{q: tx}); err != nil {
+		return conflictError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return conflictError(fmt.Errorf("commit a transaction: %w", err))
+	}
+	return nil
+}
+
+// conflictError wraps errConflict around a deadlock and a serialization
+// failure of PostgreSQL.
+func conflictError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001") {
+		return fmt.Errorf("%w: %w", errConflict, err)
+	}
+	return err
 }
 
 // List returns every account in the order of registration.
 func (s *Store) List(ctx context.Context) ([]Account, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, update_method, in_use FROM accounts ORDER BY id`)
+	rows, err := s.q.QueryContext(ctx, `SELECT id, name, update_method, in_use FROM accounts ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
@@ -44,7 +92,7 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 // Get returns the account with id, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, id int64) (Account, error) {
 	a := Account{ID: id}
-	err := s.db.QueryRowContext(ctx, `SELECT name, update_method, in_use FROM accounts WHERE id = $1`, id).
+	err := s.q.QueryRowContext(ctx, `SELECT name, update_method, in_use FROM accounts WHERE id = $1`, id).
 		Scan(&a.Name, &a.UpdateMethod, &a.InUse)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
@@ -59,7 +107,7 @@ func (s *Store) Get(ctx context.Context, id int64) (Account, error) {
 // another account has the display name.
 func (s *Store) Create(ctx context.Context, a Account) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx,
+	err := s.q.QueryRowContext(ctx,
 		`INSERT INTO accounts (name, update_method) VALUES ($1, $2) RETURNING id`,
 		a.Name, a.UpdateMethod).Scan(&id)
 	if err != nil {
@@ -72,7 +120,7 @@ func (s *Store) Create(ctx context.Context, a Account) (int64, error) {
 // when no account has the id, and errNameTaken when another account has the
 // display name.
 func (s *Store) Update(ctx context.Context, a Account) error {
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.q.ExecContext(ctx,
 		`UPDATE accounts SET name = $2, update_method = $3 WHERE id = $1`,
 		a.ID, a.Name, a.UpdateMethod)
 	if err != nil {
@@ -91,14 +139,14 @@ func (s *Store) Update(ctx context.Context, a Account) error {
 // SetInUse marks the account with id as in use or as not in use. It returns
 // ErrNotFound when no account has the id.
 func (s *Store) SetInUse(ctx context.Context, id int64, inUse bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE accounts SET in_use = $2 WHERE id = $1`, id, inUse)
+	res, err := s.q.ExecContext(ctx, `UPDATE accounts SET in_use = $2 WHERE id = $1`, id, inUse)
 	return oneRow(fmt.Sprintf("mark the account %d", id), res, err)
 }
 
 // Delete removes the account with id. It returns ErrNotFound when no account
 // has the id.
 func (s *Store) Delete(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, id)
+	res, err := s.q.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, id)
 	return oneRow(fmt.Sprintf("delete the account %d", id), res, err)
 }
 
@@ -126,18 +174,52 @@ func writeError(action string, err error) error {
 	return fmt.Errorf("%s: %w", action, err)
 }
 
+// assetColumns are the columns that scanAsset reads, in its order.
+const assetColumns = `id, name, code, kind, price_method, coalesce(price_currency, ''), coalesce(price_source, ''),
+	estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on`
+
+// scanAsset reads the columns of assetColumns.
+func scanAsset(row interface{ Scan(dest ...any) error }) (AssetDefinition, error) {
+	var (
+		d           AssetDefinition
+		base        sql.NullInt64
+		coefficient decimal.NullDecimal
+		changedOn   sql.NullTime
+	)
+	err := row.Scan(&d.ID, &d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source, &base, &coefficient, &changedOn)
+	if err != nil {
+		return AssetDefinition{}, err
+	}
+	d.BaseID = base.Int64
+	if coefficient.Valid {
+		d.Coefficient = coefficient.Decimal
+	}
+	if changedOn.Valid {
+		d.CoefficientChangedOn = changedOn.Time
+	}
+	return d, nil
+}
+
+// estimateArgs returns the values of the base, the coefficient, and the date
+// of d, which are NULL when d is not an estimate.
+func estimateArgs(d AssetDefinition) (base, coefficient, changedOn any) {
+	if d.PriceMethod != PriceEstimate {
+		return nil, nil, nil
+	}
+	return d.BaseID, d.Coefficient, d.CoefficientChangedOn.Format(time.DateOnly)
+}
+
 // ListAssets returns every asset definition in the order of registration.
 func (s *Store) ListAssets(ctx context.Context) ([]AssetDefinition, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, code, kind, price_method,
-		coalesce(price_currency, ''), coalesce(price_source, '') FROM asset_definitions ORDER BY id`)
+	rows, err := s.q.QueryContext(ctx, `SELECT `+assetColumns+` FROM asset_definitions ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list the asset definitions: %w", err)
 	}
 	defer rows.Close()
 	var defs []AssetDefinition
 	for rows.Next() {
-		var d AssetDefinition
-		if err := rows.Scan(&d.ID, &d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source); err != nil {
+		d, err := scanAsset(rows)
+		if err != nil {
 			return nil, fmt.Errorf("list the asset definitions: %w", err)
 		}
 		defs = append(defs, d)
@@ -150,10 +232,21 @@ func (s *Store) ListAssets(ctx context.Context) ([]AssetDefinition, error) {
 
 // GetAsset returns the asset definition with id, or ErrNotFound.
 func (s *Store) GetAsset(ctx context.Context, id int64) (AssetDefinition, error) {
-	d := AssetDefinition{ID: id}
-	err := s.db.QueryRowContext(ctx, `SELECT name, code, kind, price_method,
-		coalesce(price_currency, ''), coalesce(price_source, '') FROM asset_definitions WHERE id = $1`, id).
-		Scan(&d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source)
+	return s.getAsset(ctx, id, "")
+}
+
+// LockAsset is GetAsset, and also locks the row until the end of the
+// transaction, so that no other transaction changes it. In a transaction, the
+// lock is FOR UPDATE when update is true, and FOR SHARE otherwise.
+func (s *Store) LockAsset(ctx context.Context, id int64, update bool) (AssetDefinition, error) {
+	if update {
+		return s.getAsset(ctx, id, " FOR UPDATE")
+	}
+	return s.getAsset(ctx, id, " FOR SHARE")
+}
+
+func (s *Store) getAsset(ctx context.Context, id int64, lock string) (AssetDefinition, error) {
+	d, err := scanAsset(s.q.QueryRowContext(ctx, `SELECT `+assetColumns+` FROM asset_definitions WHERE id = $1`+lock, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return AssetDefinition{}, ErrNotFound
 	}
@@ -163,16 +256,30 @@ func (s *Store) GetAsset(ctx context.Context, id int64) (AssetDefinition, error)
 	return d, nil
 }
 
+// IsBase reports whether another asset definition estimates its price from
+// the asset definition with id.
+func (s *Store) IsBase(ctx context.Context, id int64) (bool, error) {
+	var used bool
+	err := s.q.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM asset_definitions WHERE estimate_base_id = $1)`, id).Scan(&used)
+	if err != nil {
+		return false, fmt.Errorf("find the estimates of the asset definition %d: %w", id, err)
+	}
+	return used, nil
+}
+
 // CreateAsset saves a new asset definition and returns its id. An empty
-// currency or source is NULL. It returns errCodeTaken when another asset
-// definition has the code, and errCodeNotNormal when PostgreSQL refuses the
-// code as not normalized.
+// currency or source is NULL, and so are the items of an estimate when d is
+// not one. It returns errCodeTaken when another asset definition has the
+// code, errCodeNotNormal when PostgreSQL refuses the code as not normalized,
+// and errConstraint when PostgreSQL refuses d for another constraint.
 func (s *Store) CreateAsset(ctx context.Context, d AssetDefinition) (int64, error) {
+	base, coefficient, changedOn := estimateArgs(d)
 	var id int64
-	err := s.db.QueryRowContext(ctx,
-		`INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, price_source, is_estimate)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), false) RETURNING id`,
-		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source).Scan(&id)
+	err := s.q.QueryRowContext(ctx,
+		`INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, price_source,
+			estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on, is_estimate)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9, $4 = 'estimate') RETURNING id`,
+		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn).Scan(&id)
 	if err != nil {
 		return 0, assetWriteError("create an asset definition", err)
 	}
@@ -180,15 +287,16 @@ func (s *Store) CreateAsset(ctx context.Context, d AssetDefinition) (int64, erro
 }
 
 // UpdateAsset saves d over the asset definition with the same id, so the id
-// stays. An empty currency or source is NULL. It returns ErrNotFound when no
-// asset definition has the id, errCodeTaken when another asset definition has
-// the code, and errCodeNotNormal when PostgreSQL refuses the code as not
-// normalized.
+// stays. It writes NULL as CreateAsset does. It returns ErrNotFound when no
+// asset definition has the id, and the errors of CreateAsset.
 func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
-	res, err := s.db.ExecContext(ctx,
+	base, coefficient, changedOn := estimateArgs(d)
+	res, err := s.q.ExecContext(ctx,
 		`UPDATE asset_definitions SET name = $2, code = $3, kind = $4, price_method = $5,
-		price_currency = nullif($6, ''), price_source = nullif($7, '') WHERE id = $1`,
-		d.ID, d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source)
+		price_currency = nullif($6, ''), price_source = nullif($7, ''),
+		estimate_base_id = $8, estimate_coefficient = $9, estimate_coefficient_changed_on = $10,
+		is_estimate = $5 = 'estimate' WHERE id = $1`,
+		d.ID, d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn)
 	if err != nil {
 		return assetWriteError(fmt.Sprintf("update the asset definition %d", d.ID), err)
 	}
@@ -196,14 +304,20 @@ func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
 }
 
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id.
+// when no asset definition has the id, and ErrIsBase when another asset
+// definition estimates its price from it.
 func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
+	res, err := s.q.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "asset_definitions_estimate_base_fkey" {
+		return ErrIsBase
+	}
 	return oneRow(fmt.Sprintf("delete the asset definition %d", id), res, err)
 }
 
 // assetWriteError turns the unique violation of the code into errCodeTaken,
-// and the violation of the normalized code into errCodeNotNormal.
+// the violation of the normalized code into errCodeNotNormal, and every other
+// broken constraint into errConstraint.
 func assetWriteError(action string, err error) error {
 	var pgErr *pgconn.PgError
 	switch {
@@ -211,6 +325,9 @@ func assetWriteError(action string, err error) error {
 		return errCodeTaken
 	case errors.As(err, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "asset_definitions_code_normalized":
 		return errCodeNotNormal
+	case errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, "23"):
+		// Class 23 is the violation of an integrity constraint.
+		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
 	}
 	return fmt.Errorf("%s: %w", action, err)
 }
