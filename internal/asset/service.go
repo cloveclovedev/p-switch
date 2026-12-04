@@ -317,7 +317,11 @@ func (s *Service) SaveHolding(ctx context.Context, id int64, in HoldingInput) (t
 	case errors.Is(err, errAssetGone):
 		// Another request deleted the asset definition after the read.
 		return time.Time{}, FieldErrors{FieldAsset: "資産を一覧から選んでください。"}, nil
-	case errors.Is(err, errConstraint), errors.Is(err, errConflict):
+	case errors.Is(err, errConflict):
+		// A deadlock or a serialization failure is temporary.
+		slog.Warn("holding record stopped by another transaction", "error", err)
+		return time.Time{}, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+	case errors.Is(err, errConstraint):
 		slog.Warn("holding record refused by PostgreSQL", "error", err)
 		return time.Time{}, FieldErrors{FieldQuantity: "この数量は保存できませんでした。数量を確かめて、もう一度入力してください。"}, nil
 	case err != nil:

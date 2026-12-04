@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mkuri/p-switch/internal/core/page"
@@ -621,7 +622,9 @@ type holdingsData struct {
 	// Assets are every asset definition, for the form of a holding record.
 	Assets []AssetDefinition
 	// Input is the asset and the quantity of the form of a holding record.
-	Input  HoldingInput
+	Input HoldingInput
+	// Posted is true on the answer to a refused save.
+	Posted bool
 	Errors FieldErrors
 }
 
@@ -649,7 +652,8 @@ func (h *Handler) SaveHolding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := HoldingInput{
-		Asset:    r.PostFormValue(FieldAsset),
+		// Record trims the asset too; the trimmed value selects the option.
+		Asset:    strings.TrimSpace(r.PostFormValue(FieldAsset)),
 		Date:     r.PostFormValue(FieldDate),
 		Quantity: r.PostFormValue(FieldQuantity),
 	}
@@ -694,7 +698,7 @@ func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status 
 		}
 		errs[FieldDate] = dateErrs[FieldDate]
 	}
-	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Errors: errs}
+	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Posted: r.Method == http.MethodPost, Errors: errs}
 	if dateErrs == nil {
 		data.Date = ah.On.Format(time.DateOnly)
 	}

@@ -87,6 +87,7 @@ func TestHoldingEntry_TodayAndPastDate(t *testing.T) {
 		`<input type="hidden" name="date" value="` + today().Format(time.DateOnly) + `">`,
 		`<option value="` + idText(fund) + `">Fund A（FA01）</option>`,
 		`<option value="` + idText(coin) + `">Coin B（CB01）</option>`,
+		`>` + today().Format(time.DateOnly) + `の数量として保存する</button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET holdings = %q, want %q in it", body, want)
@@ -191,12 +192,31 @@ func TestHoldingEntry_WrongInput(t *testing.T) {
 			if tc.asset == idText(fund) {
 				wants = append(wants, `<option value="`+tc.asset+`" selected>`)
 			}
+			wants = append(wants, "入力に誤りがあります。保存していません。")
 			checkAssetRefused(t, rec, wants...)
 			if got := p.records(t, account); len(got) != 0 {
 				t.Errorf("records = %+v, want none", got)
 			}
 		})
 	}
+
+	t.Run("spaces around the asset", func(t *testing.T) {
+		rec := p.enter(t, account, " "+idText(fund)+" ", "2020-01-10", "-1")
+		checkAssetRefused(t, rec, `id="quantity-error"`, `<option value="`+idText(fund)+`" selected>`)
+		if strings.Contains(rec.Body.String(), `id="asset-error"`) {
+			t.Errorf("body = %q, want no error of the asset", rec.Body)
+		}
+	})
+
+	t.Run("wrong date on GET", func(t *testing.T) {
+		rec := p.get(t, holdingsPath(account)+"?date="+future)
+		checkAssetRefused(t, rec, `id="date-error"`, "正しい日付を表示してから、保有記録を入力してください。")
+		for _, unwanted := range []string{"保存していません", `method="post"`} {
+			if strings.Contains(rec.Body.String(), unwanted) {
+				t.Errorf("body = %q, want no %q", rec.Body, unwanted)
+			}
+		}
+	})
 
 	t.Run("every field", func(t *testing.T) {
 		rec := p.enter(t, account, "x", future, "-2")
