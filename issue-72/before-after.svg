@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="Helvetica, Arial, sans-serif" font-size="14">
+<defs>
+<marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+<marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+</defs>
+<rect width="760" height="300" fill="#fff"/>
+<text x="180" y="30" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+<text x="560" y="30" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+<line x1="370" y1="15" x2="370" y2="290" stroke="#bbb" stroke-dasharray="4 4"/>
+<!-- before -->
+<rect x="80" y="50" width="200" height="50" rx="6" fill="#f5f5f5" stroke="#333"/>
+<text x="180" y="72" text-anchor="middle">List of accounts or</text>
+<text x="180" y="90" text-anchor="middle">asset definitions</text>
+<line x1="180" y1="100" x2="180" y2="200" stroke="#333" marker-end="url(#a)"/>
+<text x="190" y="155">click delete (form)</text>
+<rect x="80" y="200" width="200" height="50" rx="6" fill="#f5f5f5" stroke="#333"/>
+<text x="180" y="222" text-anchor="middle">POST /{id}/delete</text>
+<text x="180" y="240" text-anchor="middle">row removed, 303 to list</text>
+<!-- after -->
+<rect x="400" y="50" width="160" height="50" rx="6" fill="#f5f5f5" stroke="#333"/>
+<text x="480" y="72" text-anchor="middle">List of accounts or</text>
+<text x="480" y="90" text-anchor="middle">asset definitions</text>
+<line x1="480" y1="100" x2="480" y2="125" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<text x="498" y="118" fill="#c62828">link</text>
+<rect x="400" y="125" width="320" height="60" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+<text x="560" y="148" text-anchor="middle" fill="#c62828">GET /{id}/delete: confirmation page</text>
+<text x="560" y="168" text-anchor="middle" fill="#c62828">names what goes away, deletes nothing</text>
+<line x1="480" y1="185" x2="480" y2="220" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<text x="400" y="207" fill="#c62828">submit</text>
+<rect x="400" y="220" width="160" height="50" rx="6" fill="#f5f5f5" stroke="#333"/>
+<text x="480" y="242" text-anchor="middle">POST /{id}/delete</text>
+<text x="480" y="260" text-anchor="middle">row removed, 303</text>
+<path d="M660 185 C 660 230, 640 75, 562 75" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<text x="666" y="215" fill="#c62828">back link</text>
+</svg>
