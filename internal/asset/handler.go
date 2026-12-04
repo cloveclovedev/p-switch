@@ -636,6 +636,10 @@ type quantityRow struct {
 	// Field is the name of the quantity field, and Value its value.
 	Field string
 	Value string
+	// ShownField is the name of the hidden field of the quantity that the
+	// page showed, and Shown its value.
+	ShownField string
+	Shown      string
 	// Error is the message of a wrong quantity.
 	Error string
 }
@@ -673,15 +677,17 @@ func (h *Handler) SaveHoldings(w http.ResponseWriter, r *http.Request) {
 		Asset:      strings.TrimSpace(r.PostForm.Get(FieldAsset)),
 		Date:       r.PostForm.Get(FieldDate),
 		Quantity:   r.PostForm.Get(FieldQuantity),
+		Shown:      map[int64]string{},
 		Quantities: map[int64]string{},
 	}
 	for name, values := range r.PostForm {
-		text, ok := strings.CutPrefix(name, FieldQuantity+"-")
+		text, ok := strings.CutPrefix(name, FieldShown+"-")
 		if !ok {
 			continue
 		}
-		if assetID, err := strconv.ParseInt(text, 10, 64); err == nil && QuantityField(assetID) == name {
-			in.Quantities[assetID] = values[0]
+		if assetID, err := strconv.ParseInt(text, 10, 64); err == nil && ShownField(assetID) == name {
+			in.Shown[assetID] = values[0]
+			in.Quantities[assetID] = r.PostForm.Get(QuantityField(assetID))
 		}
 	}
 	on, errs, err := h.service.SaveHoldings(r.Context(), id, in)
@@ -726,15 +732,18 @@ func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status 
 		}
 		errs[FieldDate] = dateErrs[FieldDate]
 	}
-	posted := r.Method == http.MethodPost
-	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Posted: posted, Errors: errs}
+	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Posted: r.Method == http.MethodPost, Errors: errs}
 	if dateErrs == nil {
 		data.Date = ah.On.Format(time.DateOnly)
 	}
 	for _, held := range ah.Holdings {
-		row := quantityRow{Holding: held, Field: QuantityField(held.AssetID), Value: held.Quantity.String()}
-		if posted {
+		row := quantityRow{Holding: held, Field: QuantityField(held.AssetID), Value: held.Quantity.String(),
+			ShownField: ShownField(held.AssetID), Shown: held.Quantity.String()}
+		// A refused save keeps the entered quantity and the quantity that
+		// the page showed. An asset that the post did not list starts anew.
+		if shown, ok := in.Shown[held.AssetID]; ok {
 			row.Value = in.Quantities[held.AssetID]
+			row.Shown = shown
 		}
 		row.Error = errs[row.Field]
 		data.Rows = append(data.Rows, row)

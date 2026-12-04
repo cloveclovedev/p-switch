@@ -281,6 +281,9 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 // SaveHoldings saves the holding records of manual entry of the account with
 // id that in describes, and returns their date. It saves the changed
 // quantities of the listed assets and the added asset in one transaction. A
+// listed quantity is changed when it differs from the quantity that the page
+// showed, so a save between the page and the post stays unless the user
+// changed the same quantity. A
 // holding record of manual entry on the same date for the same asset gets the
 // new quantity and time of saving. When a field is wrong, or when a holding
 // record on that date has automatic retrieval or import, it saves nothing and
@@ -327,13 +330,9 @@ func (s *Service) SaveHoldings(ctx context.Context, id int64, in HoldingsInput) 
 			fieldErrs = errs
 			return errRefused
 		}
-		listed := map[int64]bool{}
-		for _, h := range held {
-			listed[h.AssetID] = true
-		}
 		for _, r := range records {
 			field = FieldQuantity
-			if listed[r.AssetID] {
+			if _, listed := in.Shown[r.AssetID]; listed {
 				field = QuantityField(r.AssetID)
 			}
 			if err := st.SaveManual(ctx, r); err != nil {

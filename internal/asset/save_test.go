@@ -74,6 +74,8 @@ func TestHoldingsSave_OneChangedQuantity(t *testing.T) {
 		`id="` + QuantityField(fund) + `" name="` + QuantityField(fund) + `" type="text" inputmode="decimal" value="1" aria-label="Fund Aの保有数量"`,
 		`name="` + QuantityField(coin) + `" type="text" inputmode="decimal" value="2"`,
 		`name="` + QuantityField(bond) + `" type="text" inputmode="decimal" value="3"`,
+		`<input type="hidden" name="` + ShownField(fund) + `" value="1">`,
+		`<input type="hidden" name="` + ShownField(bond) + `" value="3">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET holdings = %q, want %q in it", body, want)
@@ -202,9 +204,15 @@ func TestHoldingsSave_AddedAsset(t *testing.T) {
 		p.checkNoNewRecords(t, account, before)
 	})
 
-	t.Run("missing listed quantity", func(t *testing.T) {
-		rec := p.save(t, account, "2020-02-01", nil, idText(coin), "1")
-		checkAssetRefused(t, rec, `id="`+QuantityField(fund)+`-error"`)
+	t.Run("asset that the page did not list", func(t *testing.T) {
+		rec := p.saveShown(t, account, "2020-02-01", nil, nil, idText(fund), "3")
+		checkAssetRefused(t, rec, "この資産は上の表にあります。表の数量を変えてください。", `id="asset-error"`)
+		p.checkNoNewRecords(t, account, before)
+	})
+
+	t.Run("wrong shown quantity", func(t *testing.T) {
+		rec := p.saveShown(t, account, "2020-02-01", map[int64]string{fund: "x"}, map[int64]string{fund: "2"}, "", "")
+		checkAssetRefused(t, rec, "画面を開き直してから", `id="`+QuantityField(fund)+`-error"`)
 		p.checkNoNewRecords(t, account, before)
 	})
 
@@ -217,4 +225,33 @@ func TestHoldingsSave_AddedAsset(t *testing.T) {
 	if rec := p.save(t, 999999, "2020-02-01", map[int64]string{fund: "2"}, "", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("POST holdings of an unknown account = %d, want %d", rec.Code, http.StatusNotFound)
 	}
+}
+
+func TestHoldingsSave_SaveBetweenPageAndPost(t *testing.T) {
+	p := newAccountPages(t)
+	account := p.register(t, "Example Bank", UpdateManual)
+	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
+	coin := p.registerAsset(t, assetForm(FieldName, "Coin B", FieldCode, "CB01"))
+	bond := p.registerAsset(t, assetForm(FieldName, "Bond C", FieldCode, "BC01"))
+	p.insertHolding(t, account, fund, "2020-01-10", "3")
+	p.insertHolding(t, account, coin, "2020-01-10", "2")
+	// The page showed these quantities.
+	shown := map[int64]string{fund: "3", coin: "2"}
+
+	// Another tab saves the fund, and the bond appears after the page.
+	checkEntered(t, p.save(t, account, "2020-02-01", map[int64]string{fund: "5", coin: "2"}, "", ""), account, "2020-02-01")
+	p.insertHolding(t, account, bond, "2020-01-15", "1")
+	before := p.records(t, account)
+
+	t.Run("refused save keeps the shown quantities", func(t *testing.T) {
+		rec := p.saveShown(t, account, "2020-02-01", shown, map[int64]string{fund: "3", coin: "x"}, "", "")
+		checkAssetRefused(t, rec, `id="`+QuantityField(coin)+`-error"`,
+			`name="`+ShownField(fund)+`" value="3">`, `name="`+ShownField(coin)+`" value="2">`, `name="`+ShownField(bond)+`" value="1">`)
+		p.checkNoNewRecords(t, account, before)
+	})
+
+	rec := p.saveShown(t, account, "2020-02-01", shown, map[int64]string{fund: "3", coin: "4"}, "", "")
+	checkEntered(t, rec, account, "2020-02-01")
+	p.checkNewRecords(t, account, before, newRecord(coin, "2020-02-01", "4"))
+	p.checkHoldings(t, holdingsPath(account)+"?date=2020-02-01", map[string]string{"Fund A": "5", "Coin B": "4", "Bond C": "1"})
 }

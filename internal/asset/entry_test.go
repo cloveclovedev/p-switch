@@ -74,10 +74,34 @@ func checkEntered(t *testing.T, rec *httptest.ResponseRecorder, account int64, d
 }
 
 // save posts the holdings form of the account on date with the quantity of
-// each listed asset and the asset to add.
+// each listed asset and the asset to add. The page showed the quantity held
+// now for each listed asset in quantities.
 func (p *accountPages) save(t *testing.T, account int64, date string, quantities map[int64]string, asset, quantity string) *httptest.ResponseRecorder {
 	t.Helper()
+	shown := map[int64]string{}
+	if on, err := time.Parse(time.DateOnly, date); err == nil {
+		held, err := NewStore(p.db).Holdings(t.Context(), account, on)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range held {
+			if _, ok := quantities[h.AssetID]; ok {
+				shown[h.AssetID] = h.Quantity.String()
+			}
+		}
+	}
+	return p.saveShown(t, account, date, shown, quantities, asset, quantity)
+}
+
+// saveShown posts the holdings form of the account on date with the quantity
+// that the page showed and the entered quantity of each listed asset, and
+// the asset to add.
+func (p *accountPages) saveShown(t *testing.T, account int64, date string, shown, quantities map[int64]string, asset, quantity string) *httptest.ResponseRecorder {
+	t.Helper()
 	form := url.Values{FieldAsset: {asset}, FieldDate: {date}, FieldQuantity: {quantity}}
+	for id, q := range shown {
+		form.Set(ShownField(id), q)
+	}
 	for id, q := range quantities {
 		form.Set(QuantityField(id), q)
 	}

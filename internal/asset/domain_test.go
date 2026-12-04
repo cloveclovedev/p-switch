@@ -127,9 +127,13 @@ func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 
 func TestHoldingsInput_Records(t *testing.T) {
 	on := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
-	assets := []AssetDefinition{{ID: 3}, {ID: 5}, {ID: 8}}
-	held := []Holding{{AssetID: 3, Quantity: decimal.RequireFromString("1.5")}, {AssetID: 5, Quantity: decimal.RequireFromString("2")}}
-	in := HoldingsInput{Quantities: map[int64]string{3: " 1.50 ", 5: "0", 9: "x"}, Asset: " 8 ", Quantity: " 0.000000000000000000001 "}
+	assets := []AssetDefinition{{ID: 3}, {ID: 5}, {ID: 8}, {ID: 9}}
+	held := []Holding{{AssetID: 3, Quantity: decimal.RequireFromString("1.5")}, {AssetID: 5, Quantity: decimal.RequireFromString("2")},
+		{AssetID: 9, Quantity: decimal.RequireFromString("4")}}
+	// The quantity held of 5 changed after the page showed 1. The page did
+	// not list 9.
+	shown := map[int64]string{3: "1.5", 5: "1"}
+	in := HoldingsInput{Shown: shown, Quantities: map[int64]string{3: " 1.50 ", 5: "0"}, Asset: " 8 ", Quantity: " 0.000000000000000000001 "}
 	records, errs := in.Records(7, on, held, assets)
 	if errs != nil {
 		t.Fatalf("errors = %v, want none", errs)
@@ -148,23 +152,30 @@ func TestHoldingsInput_Records(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"0", "-0", "+1.5", strings.Repeat("9", MaxQuantityLength)} {
-		if _, errs := (HoldingsInput{Quantities: map[int64]string{3: q, 5: "2"}}).Records(7, on, held, assets); errs != nil {
+		if _, errs := (HoldingsInput{Shown: shown, Quantities: map[int64]string{3: q, 5: "1"}}).Records(7, on, held, assets); errs != nil {
 			t.Errorf("errors = %v for the quantity %q, want none", errs, q)
 		}
 	}
 
-	if records, errs := (HoldingsInput{Quantities: map[int64]string{3: "1.5", 5: "2.000"}}).Records(7, on, held, assets); errs != nil || len(records) != 0 {
+	// The page showed 1 for 5, so 1 is no change, though 2 is held now.
+	if records, errs := (HoldingsInput{Shown: shown, Quantities: map[int64]string{3: "1.5", 5: "1.000"}}).Records(7, on, held, assets); errs != nil || len(records) != 0 {
 		t.Errorf("records = %+v, errors = %v, want none for no change", records, errs)
 	}
 
-	_, errs = HoldingsInput{Quantities: map[int64]string{3: "1,000"}, Asset: "5", Quantity: "-1"}.Records(7, on, held, assets)
+	_, errs = HoldingsInput{Shown: shown, Quantities: map[int64]string{3: "1,000"}, Asset: "5", Quantity: "-1"}.Records(7, on, held, assets)
 	for _, field := range []string{QuantityField(3), QuantityField(5), FieldAsset, FieldQuantity} {
 		if errs[field] == "" {
 			t.Errorf("errors = %v, want an error of %s", errs, field)
 		}
 	}
-	_, errs = HoldingsInput{Quantities: map[int64]string{3: "1.5", 5: "2"}, Asset: "4", Quantity: "1"}.Records(7, on, held, assets)
-	if len(errs) != 1 || errs[FieldAsset] == "" {
-		t.Errorf("errors = %v, want only an error of the asset", errs)
+	for _, asset := range []string{"4", "9"} {
+		_, errs = HoldingsInput{Shown: shown, Quantities: map[int64]string{3: "1.5", 5: "1"}, Asset: asset, Quantity: "1"}.Records(7, on, held, assets)
+		if len(errs) != 1 || errs[FieldAsset] == "" {
+			t.Errorf("errors = %v for the asset %s, want only an error of the asset", errs, asset)
+		}
+	}
+	_, errs = HoldingsInput{Shown: map[int64]string{4: "1", 3: "1,5"}, Quantities: map[int64]string{4: "2", 3: "2"}}.Records(7, on, held, assets)
+	if len(errs) != 2 || errs[QuantityField(4)] == "" || errs[QuantityField(3)] == "" {
+		t.Errorf("errors = %v, want errors of an unknown asset and a wrong shown quantity", errs)
 	}
 }

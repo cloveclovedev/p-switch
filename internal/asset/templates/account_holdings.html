@@ -16,6 +16,7 @@
 <thead><tr class="border-b"><th class="py-2 pr-4">資産</th><th class="py-2 text-right">保有数量</th></tr></thead>
 <tbody>
 {{range .Rows}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}<br><code class="text-sm">{{.Code}}</code></td><td class="py-2 text-right"><input class="w-full border p-2 text-right tabular-nums" id="{{.Field}}" name="{{.Field}}" type="text" inputmode="decimal" value="{{.Value}}" aria-label="{{.Name}}の保有数量"{{if .Error}} aria-invalid="true" aria-describedby="{{.Field}}-error"{{end}}>
+<input type="hidden" name="{{.ShownField}}" value="{{.Shown}}">
 {{if .Error}}<p class="text-red-700" id="{{.Field}}-error">{{.Error}}</p>
 {{end}}</td></tr>
 {{end}}</tbody>
@@ -36,8 +37,8 @@
 <input class="w-full border p-2" id="quantity" name="quantity" type="text" inputmode="decimal" value="{{.Input.Quantity}}"{{with .Errors.quantity}} aria-invalid="true" aria-describedby="quantity-error"{{end}}>
 {{with .Errors.quantity}}<p class="text-red-700" id="quantity-error">{{.}}</p>
 {{end}}</div>
-<div><button class="border px-4 py-2" type="submit">{{.Date}}の数量として保存する</button></div>
 </div>
+<div><button class="border px-4 py-2" type="submit">{{.Date}}の数量として保存する</button></div>
 </form>
 {{else}}{{if not .Errors.date}}<p>{{.On.Format "2006-01-02"}}に持っている資産はありません。</p>
 {{end}}<p class="my-4">資産の定義がありません。先に<a class="underline" href="/assets/new">資産の定義を登録</a>してください。</p>
