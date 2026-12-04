@@ -1,6 +1,8 @@
 package asset
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -37,8 +39,11 @@ func (p *accountPages) recordRow(t *testing.T, id int64) (savedRecord, bool) {
 		`SELECT account_id, asset_definition_id, held_on, quantity, record_method, recorded_at
 		FROM holding_records WHERE id = $1`, id).
 		Scan(&r.Account, &r.Asset, &heldOn, &r.Quantity, &r.Method, &r.RecordedAt)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return savedRecord{}, false
+	}
+	if err != nil {
+		t.Fatalf("read the holding record %d: %v", id, err)
 	}
 	r.HeldOn = heldOn.Format(time.DateOnly)
 	return r, true

@@ -354,7 +354,7 @@ func (s *Service) Record(ctx context.Context, id int64) (StoredRecord, error) {
 // with id, with a new time of saving. The account, the asset, and the date
 // stay. It returns the holding record as it was before the save. When the
 // quantity is wrong, it saves nothing and returns the wrong field. It returns
-// ErrNotFound when no holding record has the id, and ErrNotManual when the
+// ErrNotFound when no holding record has the id, and ErrNotEditable when the
 // holding record has automatic retrieval or import, also with a wrong
 // quantity.
 func (s *Service) EditRecord(ctx context.Context, id int64, quantity string) (StoredRecord, FieldErrors, error) {
@@ -368,7 +368,7 @@ func (s *Service) EditRecord(ctx context.Context, id int64, quantity string) (St
 			return err
 		}
 		if !r.Editable() {
-			return ErrNotManual
+			return ErrNotEditable
 		}
 		q, msg := parseQuantity(quantity)
 		if msg != "" {
@@ -392,7 +392,7 @@ func (s *Service) EditRecord(ctx context.Context, id int64, quantity string) (St
 
 // DeleteRecord removes the holding record of manual entry with id, and
 // returns it as it was. It returns ErrNotFound when no holding record has the
-// id, and ErrNotManual when the holding record has automatic retrieval or
+// id, and ErrNotEditable when the holding record has automatic retrieval or
 // import.
 func (s *Service) DeleteRecord(ctx context.Context, id int64) (StoredRecord, error) {
 	var r StoredRecord
@@ -402,7 +402,7 @@ func (s *Service) DeleteRecord(ctx context.Context, id int64) (StoredRecord, err
 			return err
 		}
 		if !r.Editable() {
-			return ErrNotManual
+			return ErrNotEditable
 		}
 		return st.DeleteRecord(ctx, id)
 	})

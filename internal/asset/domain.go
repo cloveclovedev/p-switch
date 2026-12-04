@@ -584,6 +584,6 @@ type AccountRecords struct {
 	Records []StoredRecord
 }
 
-// ErrNotManual means that a page cannot edit or delete the holding record,
+// ErrNotEditable means that a page cannot edit or delete the holding record,
 // because it has automatic retrieval or import.
-var ErrNotManual = errors.New("asset: holding record not editable")
+var ErrNotEditable = errors.New("asset: holding record not editable")

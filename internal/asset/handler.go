@@ -765,7 +765,7 @@ func (h *Handler) EditRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, err := h.service.Record(r.Context(), id)
 	if err == nil && !rec.Editable() {
-		err = ErrNotManual
+		err = ErrNotEditable
 	}
 	if h.recordError(w, r, rec, err, notEditableTitle) {
 		return
@@ -806,7 +806,7 @@ func (h *Handler) ConfirmDeleteRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, err := h.service.Record(r.Context(), id)
 	if err == nil && !rec.Editable() {
-		err = ErrNotManual
+		err = ErrNotEditable
 	}
 	if h.recordError(w, r, rec, err, notDeletableTitle) {
 		return
@@ -846,14 +846,14 @@ const notManualMessage = "この保有記録は記録方法が自動取得かイ
 
 // recordError answers err of the holding record rec and reports whether it
 // answered: 404 for ErrNotFound, 409 with the page title, the holding record,
-// and the reason for ErrNotManual, and 500 for another error.
+// and the reason for ErrNotEditable, and 500 for another error.
 func (h *Handler) recordError(w http.ResponseWriter, r *http.Request, rec StoredRecord, err error, title string) bool {
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, ErrNotFound):
 		http.NotFound(w, r)
-	case errors.Is(err, ErrNotManual):
+	case errors.Is(err, ErrNotEditable):
 		page.RenderStatus(w, h.confirm, http.StatusConflict, deleteData{
 			Title: title, Items: recordItems(rec), Refusals: []string{notManualMessage},
 			Back: recordsPath(rec.AccountID), BackLabel: recordsBackLabel,
