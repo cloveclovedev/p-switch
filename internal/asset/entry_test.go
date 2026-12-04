@@ -73,6 +73,17 @@ func checkEntered(t *testing.T, rec *httptest.ResponseRecorder, account int64, d
 	}
 }
 
+// save posts the holdings form of the account on date with the quantity of
+// each listed asset and the asset to add.
+func (p *accountPages) save(t *testing.T, account int64, date string, quantities map[int64]string, asset, quantity string) *httptest.ResponseRecorder {
+	t.Helper()
+	form := url.Values{FieldAsset: {asset}, FieldDate: {date}, FieldQuantity: {quantity}}
+	for id, q := range quantities {
+		form.Set(QuantityField(id), q)
+	}
+	return p.postAssetTo(t, holdingsPath(account), form)
+}
+
 func idText(n int64) string { return strconv.FormatInt(n, 10) }
 
 func TestHoldingEntry_TodayAndPastDate(t *testing.T) {
@@ -128,8 +139,8 @@ func TestHoldingEntry_DecimalPlacesAndZero(t *testing.T) {
 
 	const precise = "12345.67890123456789012345"
 	checkEntered(t, p.enter(t, account, idText(coin), "2020-01-10", precise), account, "2020-01-10")
-	checkEntered(t, p.enter(t, account, idText(fund), "2020-01-10", "5"), account, "2020-01-10")
-	checkEntered(t, p.enter(t, account, idText(fund), "2020-02-10", "0"), account, "2020-02-10")
+	checkEntered(t, p.save(t, account, "2020-01-10", map[int64]string{coin: precise}, idText(fund), "5"), account, "2020-01-10")
+	checkEntered(t, p.save(t, account, "2020-02-10", map[int64]string{coin: precise, fund: "0"}, "", ""), account, "2020-02-10")
 
 	got := p.records(t, account)
 	if len(got) != 3 || !got[0].Quantity.Equal(decimal.RequireFromString(precise)) || got[0].Quantity.String() != precise {
@@ -146,10 +157,10 @@ func TestHoldingEntry_SameDateReplaces(t *testing.T) {
 	account := p.register(t, "Example Bank", UpdateManual)
 	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
 	checkEntered(t, p.enter(t, account, idText(fund), "2020-01-10", "1"), account, "2020-01-10")
-	checkEntered(t, p.enter(t, account, idText(fund), "2020-01-20", "2"), account, "2020-01-20")
+	checkEntered(t, p.save(t, account, "2020-01-20", map[int64]string{fund: "2"}, "", ""), account, "2020-01-20")
 	first := p.records(t, account)
 
-	checkEntered(t, p.enter(t, account, idText(fund), "2020-01-20", "3"), account, "2020-01-20")
+	checkEntered(t, p.save(t, account, "2020-01-20", map[int64]string{fund: "3"}, "", ""), account, "2020-01-20")
 	got := p.records(t, account)
 	if len(got) != 2 {
 		t.Fatalf("records = %+v, want 2", got)
@@ -239,8 +250,8 @@ func TestHoldingEntry_KeepsOtherRecordMethods(t *testing.T) {
 			}
 			before := p.records(t, account)
 
-			rec := p.enter(t, account, idText(fund), day, "8")
-			checkAssetRefused(t, rec, "自動取得かインポートの保有記録があります。", `id="quantity-error"`, `value="8"`)
+			rec := p.save(t, account, day, map[int64]string{fund: "8"}, "", "")
+			checkAssetRefused(t, rec, "自動取得かインポートの保有記録があります。", `id="`+QuantityField(fund)+`-error"`, `value="8"`)
 			got := p.records(t, account)
 			if len(got) != len(before) {
 				t.Fatalf("records = %+v, want %+v", got, before)

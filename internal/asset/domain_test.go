@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/shopspring/decimal"
 )
 
 func TestAccountInput_TrimsEveryWhiteSpace(t *testing.T) {
@@ -123,26 +125,46 @@ func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 	}
 }
 
-func TestHoldingInput_Record(t *testing.T) {
-	today := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
-	assets := []AssetDefinition{{ID: 3}, {ID: 5}}
-	r, errs := HoldingInput{Asset: " 5 ", Date: "", Quantity: " 0.000000000000000000001 "}.Record(7, today, assets)
+func TestHoldingsInput_Records(t *testing.T) {
+	on := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
+	assets := []AssetDefinition{{ID: 3}, {ID: 5}, {ID: 8}}
+	held := []Holding{{AssetID: 3, Quantity: decimal.RequireFromString("1.5")}, {AssetID: 5, Quantity: decimal.RequireFromString("2")}}
+	in := HoldingsInput{Quantities: map[int64]string{3: " 1.50 ", 5: "0", 9: "x"}, Asset: " 8 ", Quantity: " 0.000000000000000000001 "}
+	records, errs := in.Records(7, on, held, assets)
 	if errs != nil {
 		t.Fatalf("errors = %v, want none", errs)
 	}
-	if r.AccountID != 7 || r.AssetID != 5 || !r.HeldOn.Equal(today) || r.Quantity.String() != "0.000000000000000000001" {
-		t.Errorf("record = %+v, want the account 7, the asset 5, today, and the quantity", r)
+	want := []HoldingRecord{
+		{AccountID: 7, AssetID: 5, HeldOn: on, Quantity: decimal.Zero},
+		{AccountID: 7, AssetID: 8, HeldOn: on, Quantity: decimal.RequireFromString("0.000000000000000000001")},
+	}
+	if len(records) != len(want) {
+		t.Fatalf("records = %+v, want %+v", records, want)
+	}
+	for i, r := range records {
+		w := want[i]
+		if r.AccountID != w.AccountID || r.AssetID != w.AssetID || !r.HeldOn.Equal(w.HeldOn) || !r.Quantity.Equal(w.Quantity) {
+			t.Errorf("record %d = %+v, want %+v", i, r, w)
+		}
 	}
 	for _, q := range []string{"0", "-0", "+1.5", strings.Repeat("9", MaxQuantityLength)} {
-		if _, errs := (HoldingInput{Asset: "3", Date: "2026-01-31", Quantity: q}).Record(7, today, assets); errs != nil {
+		if _, errs := (HoldingsInput{Quantities: map[int64]string{3: q, 5: "2"}}).Records(7, on, held, assets); errs != nil {
 			t.Errorf("errors = %v for the quantity %q, want none", errs, q)
 		}
 	}
 
-	_, errs = HoldingInput{Asset: "4", Date: "2026-02-01", Quantity: "1,000"}.Record(7, today, assets)
-	for _, field := range []string{FieldAsset, FieldDate, FieldQuantity} {
+	if records, errs := (HoldingsInput{Quantities: map[int64]string{3: "1.5", 5: "2.000"}}).Records(7, on, held, assets); errs != nil || len(records) != 0 {
+		t.Errorf("records = %+v, errors = %v, want none for no change", records, errs)
+	}
+
+	_, errs = HoldingsInput{Quantities: map[int64]string{3: "1,000"}, Asset: "5", Quantity: "-1"}.Records(7, on, held, assets)
+	for _, field := range []string{QuantityField(3), QuantityField(5), FieldAsset, FieldQuantity} {
 		if errs[field] == "" {
 			t.Errorf("errors = %v, want an error of %s", errs, field)
 		}
+	}
+	_, errs = HoldingsInput{Quantities: map[int64]string{3: "1.5", 5: "2"}, Asset: "4", Quantity: "1"}.Records(7, on, held, assets)
+	if len(errs) != 1 || errs[FieldAsset] == "" {
+		t.Errorf("errors = %v, want only an error of the asset", errs)
 	}
 }
