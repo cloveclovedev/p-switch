@@ -2,7 +2,7 @@
 
 Status: Draft
 
-口座と資産の定義を保存するテーブルと、PostgreSQLのスキーマをマイグレーションで変える方法と、口座の画面を決める。今は口座のテーブル`accounts`、資産の定義のテーブル`asset_definitions`、口座を登録し、編集し、使っていないにし、削除する画面、資産の定義の一覧、登録、編集、削除の画面と、推定の規則を書く。
+口座と資産の定義を保存するテーブルと、PostgreSQLのスキーマをマイグレーションで変える方法と、口座の画面を決める。今は口座のテーブル`accounts`、資産の定義のテーブル`asset_definitions`、保有記録のテーブル`holding_records`、口座を登録し、編集し、使っていないにし、削除する画面、資産の定義の一覧、登録、編集、削除の画面と、推定の規則を書く。
 
 ## 要件
 
@@ -11,6 +11,8 @@ Status: Draft
   - `PSW-ASSET-002` 使わなくなった口座
   - `PSW-ASSET-003` 資産の定義の登録
   - `PSW-ASSET-004` 資産の定義を編集しても記録は残る
+  - `PSW-ASSET-005` 保有記録の内容
+  - `PSW-ASSET-006` 日ごとに1つの保有記録
 - [価格](../../requirements/price/index.md)
   - `PSW-PRICE-001` 価格の取得方法（`PSW-PRICE-001.1`から`PSW-PRICE-001.4`）
   - `PSW-PRICE-012` 推定の係数の更新
@@ -21,11 +23,11 @@ Status: Draft
 
 [ソースコード全体構成](../../architecture/overview.md)の`internal/core/database/schema`と`internal/asset`にあたる。テーブルは機能をまたいで外部キーでつながるので、スキーマは機能のパッケージではなく1か所に置く。画面とSQLは機能のパッケージ`internal/asset`に置く。
 
-![口座と資産の定義のテーブル](asset-tables.svg)
+![口座、資産の定義、保有記録のテーブル](asset-tables.svg)
 
 図の元ファイル: [asset-tables.puml](asset-tables.puml)
 
-赤い箱が、この変更で加えたテーブル`asset_definitions`である。白い箱は今あるテーブル、灰色の箱はまだないテーブルである。
+赤い箱が、この変更で加えたテーブル`holding_records`である。白い箱は今あるテーブルである。
 
 ## 決めたこと
 
@@ -118,6 +120,33 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 - 理由: 外部キーは既定の`MATCH SIMPLE`なので、`estimate_base_id`が`NULL`の行は参照を確かめない。推定でない行は`estimate_base_id`を`NULL`にする。
 - 採らなかった案: トリガーで推定に使う資産を確かめる。同時に動く2つのトランザクションが、互いの変更を見ずに規則を破ることがある。外部キーはそれを断る。
 
+### 保有記録の規則も、PostgreSQLの制約で守る
+
+保有記録は、口座が1つの資産をある日にどれだけ持っていたかを表す（`PSW-ASSET-005`）。すべての列が`NOT NULL`である。
+
+| 列 | 型 | 制約 |
+|---|---|---|
+| `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY`、主キー |
+| `account_id` | `bigint` | `accounts`の`id`（`holding_records_account_id_fkey`） |
+| `asset_definition_id` | `bigint` | `asset_definitions`の`id`（`holding_records_asset_definition_id_fkey`） |
+| `held_on` | `date` | その数量を持っていた日。日本時間の日付 |
+| `quantity` | `numeric` | 0以上（`holding_records_quantity_not_negative`）、`NaN`と`Infinity`でない（`holding_records_quantity_finite`） |
+| `record_method` | `text` | `automatic`（自動取得）、`manual`（手動入力）、`import`（インポート）のどれか（`holding_records_record_method_check`） |
+| `recorded_at` | `timestamptz` | p-switchが保存した時刻 |
+
+`(account_id, asset_definition_id, held_on)`は一意である（`holding_records_account_id_asset_definition_id_held_on_key`）。
+
+- 理由: `PSW-ASSET-006`が、1つの口座の1つの資産に1つの日付の保有記録を1つだけ認める。一意の制約なら、同時に保存した2つの保有記録も断る。
+- 同じ日付の2回目の保存は、前の保有記録を置き換える（`PSW-ASSET-006`）。保存は`INSERT ... ON CONFLICT (account_id, asset_definition_id, held_on) DO UPDATE`で書き、`quantity`、`record_method`、`recorded_at`を更新する。保存のコードとそのテストは、保有記録の画面を作るときに足す。
+- 理由: 数量は[技術要素](../../requirements/technology.md)のとおり`NUMERIC`にし、桁数を決めない。小数点以下20桁の数量も、そのまま読み戻せる。
+- 理由: PostgreSQLの`NUMERIC`は`NaN`と`Infinity`も持てる。`NaN`は`Infinity`より大きく並ぶので、`quantity < 'Infinity'`の1つの`CHECK`で両方を断る。`-Infinity`は0以上の制約が断る。
+- 理由: 日付は[技術要素](../../requirements/technology.md)のとおり時刻ではなく`DATE`で持ち、保存した時刻は`TIMESTAMPTZ`で持つ。
+- 理由: 2つの外部キーは既定の`ON DELETE NO ACTION`なので、保有記録のある口座と資産の定義の削除を断る（`PSW-ASSET-002`、`PSW-ASSET-004`）。`CASCADE`にすると、削除が過去の保有記録を消してしまう。
+- 理由: 保有記録は資産の定義を`id`で参照する。コードを変えても`id`は変わらないので、保有記録は同じ資産に結びついたままである（`PSW-ASSET-004`）。
+- 一意の制約の索引は`account_id`から始まるので、口座の削除で保有記録を探すときにも使える。
+- `asset_definition_id`から始まる索引は、まだ置かない。資産の定義の削除と資産ごとにすべての口座を読む問い合わせは、表全体を読む。1人で使い、行は1日に口座と資産の数だけ増えるので、10年でも数十万行ほどである。資産ごとの問い合わせを書くときに、要るかを確かめて索引を足す。
+- 採らなかった案: `record_method`をPostgreSQLの`ENUM`にする。口座の`update_method`と同じ理由で`CHECK`にする。
+
 ### 口座の画面は、POSTのフォームで登録し、編集し、状態を変え、削除する
 
 `internal/asset`の`handler.go`が、次のルートを`web`のmuxに足す。`main.go`は`asset.NewHandler(db).Routes(mux)`を呼ぶだけで、ルートを知らない。
@@ -138,7 +167,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 - 入力が正しくなければ、何も保存せずに422でフォームを返す。正しくない欄ごとに理由を日本語で出し、入力した値を残す。
 - 知らない`id`と、正の整数でない`id`は404を返す。正しくない欄があっても404を返す。
 - 使っているかどうかは、列`in_use`に保存する。編集は`in_use`を変えない。
-- 保有記録のテーブルはまだないので、どの口座も削除できる。保有記録のある口座の削除を断る仕組みは、保有記録のテーブルを作るときに足す。
+- 保有記録のある口座の削除は、外部キー`holding_records_account_id_fkey`が断る。その違反を画面のエラーにする仕組みは、保有記録の画面を作るときに足す。
 - 状態の変更のボタンは、それぞれ1つのフォームである。一覧の削除はフォームではなく、削除を確かめる画面へのリンクである。押し間違えないように、削除のリンクは赤い枠と文字にし、状態のボタンから離す。
 - 削除を確かめる画面は、削除するもの、`POST /accounts/{id}/delete`へ送る1つのフォーム、一覧に戻るリンクを出す。削除するのはこのPOSTだけである。
 - 理由: 一覧の1回のクリックで行が消えると、押し間違えがデータを消す。確かめる画面を挟めば、削除するものを読んでから決められる。
@@ -198,7 +227,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 - 編集は登録と同じ`AssetInput.Definition`で確かめる。価格の取得方法を変えたら、新しい価格の取得方法が使わない項目を`NULL`にする。
 - コードの重複は、`asset_definitions_code_key`の一意の制約の違反で知り、コードの欄のエラーにする。編集では、一意の制約が更新する行そのものを除いて比べるので、自分のコードのままの編集は保存できる。
 - 知らない`id`と、正の整数でない`id`は404を返す。正しくない欄があっても404を返す。
-- 保有記録のテーブルはまだないので、どの資産の定義も削除できる。保有記録のある資産の定義の削除を断る仕組みは、保有記録のテーブルを作るときに足す。推定に使われている資産の定義の削除は外部キーが断り、`store.go`がその違反を専用のエラーに変え、画面が理由を出す。行は残る。
+- 保有記録のある資産の定義の削除は、外部キー`holding_records_asset_definition_id_fkey`が断る。その違反を画面のエラーにする仕組みは、保有記録の画面を作るときに足す。推定に使われている資産の定義の削除は外部キーが断り、`store.go`がその違反を専用のエラーに変え、画面が理由を出す。行は残る。
 - 一覧の削除は、削除を確かめる画面へのリンクである。口座の画面と同じく、削除のリンクは赤い枠と文字にし、編集のリンクから離す。
 - 削除を確かめる画面は、口座の画面と1つのテンプレート`delete_confirm.html`を使う。テンプレートは、画面の見出し、削除するものの項目、POSTの送り先、戻る一覧、削除できない理由とその原因の行を受け取るので、ほかの削除にも使える。知らない`id`は404を返す。
 - 推定に使われている資産の定義では、確かめる画面の見出しを「資産の定義を削除できません」にし、削除できない理由と、推定に使っている資産（表示用の名前とコード）を出す。推定に使っている資産は、`store.go`が`estimate_base_id`で探す。削除のフォームは置かず、一覧に戻るリンクだけを置く。画面を開いたあとに推定が変わっても、POSTが409で断る。
