@@ -355,10 +355,13 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 	t.Run("delete", func(t *testing.T) {
 		kept := p.registerAsset(t, assetForm(FieldName, "Kept Asset", FieldCode, "DL01"))
 		id := p.registerAsset(t, assetForm(FieldName, "Deleted Asset", FieldCode, "DL02"))
-		if row := p.assetListRow(t, "Deleted Asset"); !strings.Contains(row, `action="`+assetPath(id)+`/delete"`) {
-			t.Errorf("row = %q, want the form to delete it", row)
-		}
+		p.checkDeleteLink(t, "/assets", p.assetListRow(t, "Deleted Asset"), assetPath(id)+"/delete")
 		before := p.assetRows(t)
+
+		p.checkConfirmation(t, assetPath(id)+"/delete", "/assets", "資産の定義を削除する", ">Deleted Asset<", "<code>DL02</code>")
+		if got := p.assetRows(t); !slices.Equal(got, before) {
+			t.Errorf("rows after GET = %v, want %v", got, before)
+		}
 
 		checkAssetSaved(t, p.act(t, assetPath(id)+"/delete"))
 		if row := p.assetListRow(t, "Deleted Asset"); row != "" {
@@ -376,7 +379,8 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 	})
 
 	t.Run("unknown id", func(t *testing.T) {
-		for _, path := range []string{"/assets/999999/edit", "/assets/abc/edit", "/assets/0/edit"} {
+		for _, path := range []string{"/assets/999999/edit", "/assets/abc/edit", "/assets/0/edit",
+			"/assets/999999/delete", "/assets/abc/delete", "/assets/0/delete"} {
 			if rec := p.get(t, path); rec.Code != http.StatusNotFound {
 				t.Errorf("GET %s = %d, want %d", path, rec.Code, http.StatusNotFound)
 			}

@@ -23,6 +23,7 @@ type Handler struct {
 	form      *template.Template
 	assets    *template.Template
 	assetForm *template.Template
+	confirm   *template.Template
 }
 
 // NewHandler parses the templates of the account pages and the asset
@@ -35,6 +36,7 @@ func NewHandler(db *sql.DB) *Handler {
 		form:      page.MustParse(templates, "templates/account_form.html"),
 		assets:    page.MustParse(templates, "templates/assets.html"),
 		assetForm: page.MustParse(templates, "templates/asset_form.html"),
+		confirm:   page.MustParse(templates, "templates/delete_confirm.html"),
 	}
 }
 
@@ -48,12 +50,14 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /accounts/{id}", h.Update)
 	mux.HandleFunc("POST /accounts/{id}/not-in-use", h.NotInUse)
 	mux.HandleFunc("POST /accounts/{id}/in-use", h.InUse)
+	mux.HandleFunc("GET /accounts/{id}/delete", h.ConfirmDelete)
 	mux.HandleFunc("POST /accounts/{id}/delete", h.Delete)
 	mux.HandleFunc("GET /assets", h.ListAssets)
 	mux.HandleFunc("GET /assets/new", h.NewAsset)
 	mux.HandleFunc("POST /assets", h.CreateAsset)
 	mux.HandleFunc("GET /assets/{id}/edit", h.EditAsset)
 	mux.HandleFunc("POST /assets/{id}", h.UpdateAsset)
+	mux.HandleFunc("GET /assets/{id}/delete", h.ConfirmDeleteAsset)
 	mux.HandleFunc("POST /assets/{id}/delete", h.DeleteAsset)
 }
 
@@ -153,6 +157,48 @@ func (h *Handler) NotInUse(w http.ResponseWriter, r *http.Request) {
 // and redirects to the list.
 func (h *Handler) InUse(w http.ResponseWriter, r *http.Request) {
 	h.act(w, r, func(id int64) error { return h.service.SetInUse(r.Context(), id, true) })
+}
+
+// deleteData is the data of the template of the confirmation page of a
+// delete. One template serves every delete.
+type deleteData struct {
+	Title string
+	// Items name what the delete removes.
+	Items []deleteItem
+	// Action is the path of the POST that deletes.
+	Action string
+	// Back is the path of the list, and BackLabel the text of its link.
+	Back, BackLabel string
+}
+
+// deleteItem is one label and value of what a delete removes.
+type deleteItem struct {
+	Label, Value string
+	// Code shows Value as a code.
+	Code bool
+}
+
+// ConfirmDelete answers GET /accounts/{id}/delete with the confirmation page
+// of the delete of the account. It deletes nothing.
+func (h *Handler) ConfirmDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	a, err := h.service.Account(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Render(w, h.confirm, deleteData{
+		Title:  "口座を削除する",
+		Items:  []deleteItem{{Label: "表示用の名前", Value: a.Name}},
+		Action: editAction(id) + "/delete", Back: "/accounts", BackLabel: "口座の一覧に戻る",
+	})
 }
 
 // Delete answers POST /accounts/{id}/delete. It removes the account and
@@ -342,6 +388,32 @@ func (h *Handler) UpdateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+// ConfirmDeleteAsset answers GET /assets/{id}/delete with the confirmation
+// page of the delete of the asset definition. It deletes nothing.
+func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	d, err := h.service.AssetDefinition(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Render(w, h.confirm, deleteData{
+		Title: "資産の定義を削除する",
+		Items: []deleteItem{
+			{Label: "表示用の名前", Value: d.Name},
+			{Label: "コード", Value: d.Code, Code: true},
+		},
+		Action: assetAction(id) + "/delete", Back: "/assets", BackLabel: "資産の定義の一覧に戻る",
+	})
 }
 
 // DeleteAsset answers POST /assets/{id}/delete. It removes the asset

@@ -1,0 +1,9 @@
+{{define "content"}}<h1>{{.Title}}</h1>
+<p class="my-4">次の項目を削除します。削除すると元に戻せません。</p>
+<dl class="my-4 flex flex-col gap-2">
+{{range .Items}}<div><dt class="text-sm">{{.Label}}</dt><dd class="wrap-anywhere">{{if .Code}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd></div>
+{{end}}</dl>
+<form class="my-4 flex flex-wrap items-center gap-4" method="post" action="{{.Action}}">
+<button class="border border-red-700 px-4 py-2 text-red-700" type="submit">削除する</button>
+<a class="underline" href="{{.Back}}">{{.BackLabel}}</a>
+</form>{{end}}
