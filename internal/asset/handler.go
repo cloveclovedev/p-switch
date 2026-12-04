@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/mkuri/p-switch/internal/core/page"
 )
@@ -15,8 +16,8 @@ import (
 //go:embed templates
 var templates embed.FS
 
-// Handler answers the requests for the account pages and the asset
-// definition pages.
+// Handler answers the requests for the account pages, the asset definition
+// pages, and the holdings pages.
 type Handler struct {
 	service   *Service
 	list      *template.Template
@@ -24,10 +25,12 @@ type Handler struct {
 	assets    *template.Template
 	assetForm *template.Template
 	confirm   *template.Template
+	manual    *template.Template
+	holdings  *template.Template
 }
 
-// NewHandler parses the templates of the account pages and the asset
-// definition pages, which read and write db. It panics when a template is wrong, so only the process that serves the
+// NewHandler parses the templates of the account pages, the asset definition
+// pages, and the holdings pages, which read and write db. It panics when a template is wrong, so only the process that serves the
 // pages calls it.
 func NewHandler(db *sql.DB) *Handler {
 	return &Handler{
@@ -37,11 +40,13 @@ func NewHandler(db *sql.DB) *Handler {
 		assets:    page.MustParse(templates, "templates/assets.html"),
 		assetForm: page.MustParse(templates, "templates/asset_form.html"),
 		confirm:   page.MustParse(templates, "templates/delete_confirm.html"),
+		manual:    page.MustParse(templates, "templates/manual_entry.html"),
+		holdings:  page.MustParse(templates, "templates/account_holdings.html"),
 	}
 }
 
-// Routes adds the routes of the account pages and the asset definition pages
-// to mux.
+// Routes adds the routes of the account pages, the asset definition pages,
+// and the holdings pages to mux.
 func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /accounts", h.List)
 	mux.HandleFunc("GET /accounts/new", h.New)
@@ -59,6 +64,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /assets/{id}", h.UpdateAsset)
 	mux.HandleFunc("GET /assets/{id}/delete", h.ConfirmDeleteAsset)
 	mux.HandleFunc("POST /assets/{id}/delete", h.DeleteAsset)
+	mux.HandleFunc("GET /holdings", h.ManualEntry)
+	mux.HandleFunc("GET /accounts/{id}/holdings", h.Holdings)
 }
 
 // formData is the data of the template of the account form.
@@ -480,6 +487,55 @@ func assetInput(r *http.Request) AssetInput {
 
 func assetAction(id int64) string {
 	return "/assets/" + strconv.FormatInt(id, 10)
+}
+
+// ManualEntry answers GET /holdings with the accounts that are in use and
+// whose update method is manual entry.
+func (h *Handler) ManualEntry(w http.ResponseWriter, r *http.Request) {
+	accounts, err := h.service.ManualAccounts(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Render(w, h.manual, accounts)
+}
+
+// holdingsData is the data of the template of the holdings of an account.
+type holdingsData struct {
+	AccountHoldings
+	// Date is the date of the date field.
+	Date string
+	// Today is the latest date that the date field takes.
+	Today  string
+	Errors FieldErrors
+}
+
+// Holdings answers GET /accounts/{id}/holdings with the quantity held of each
+// asset of the account on the date of the query, which is today when it is
+// empty. It answers 422 with the date field when the date is wrong, and 404
+// when the account is unknown, not in use, or has automatic retrieval.
+func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	date := r.URL.Query().Get(FieldDate)
+	ah, errs, err := h.service.Holdings(r.Context(), id, date)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	data := holdingsData{AccountHoldings: ah, Date: date, Today: today().Format(time.DateOnly), Errors: errs}
+	if errs != nil {
+		page.RenderStatus(w, h.holdings, http.StatusUnprocessableEntity, data)
+		return
+	}
+	data.Date = ah.On.Format(time.DateOnly)
+	page.Render(w, h.holdings, data)
 }
 
 func serverError(w http.ResponseWriter, err error) {

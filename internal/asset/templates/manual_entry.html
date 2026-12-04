@@ -1,0 +1,7 @@
+{{define "content"}}<h1>手動入力</h1>
+<p class="my-4">保有数量を見る口座を選んでください。使っている口座のうち、更新方法が手動入力の口座だけを出します。</p>
+{{if .}}<ul class="my-4 flex flex-col gap-2">
+{{range .}}<li><a class="underline" href="/accounts/{{.ID}}/holdings">{{.Name}}</a></li>
+{{end}}</ul>
+{{else}}<p>手動入力の口座がありません。</p>
+{{end}}{{end}}

@@ -401,3 +401,42 @@ func upperASCII(s string) string {
 	}
 	return string(b)
 }
+
+// Holding is the quantity held of one asset in one account on a day: the
+// quantity of the newest holding record on or before that day.
+type Holding struct {
+	// AssetID, Name, and Code are those of the asset definition.
+	AssetID  int64
+	Name     string
+	Code     string
+	Quantity decimal.Decimal
+}
+
+// AccountHoldings is the quantity held of each asset of one account on one
+// day.
+type AccountHoldings struct {
+	Account Account
+	// On is the day in Japan time, at midnight in UTC.
+	On       time.Time
+	Holdings []Holding
+}
+
+// FieldDate is the name of the field of the date of a holdings page.
+const FieldDate = "date"
+
+// parseDate returns the day in s, at midnight in UTC, or the message for a
+// wrong one. An empty s is today. A day after today is wrong.
+func parseDate(s string, today time.Time) (time.Time, string) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return today, ""
+	}
+	d, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return time.Time{}, "日付は2026-01-31のような形で入力してください。"
+	}
+	if d.After(today) {
+		return time.Time{}, "日付には今日（" + today.Format(time.DateOnly) + "）までの日を入力してください。"
+	}
+	return d, ""
+}
