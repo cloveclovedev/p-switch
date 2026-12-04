@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="760" height="400" fill="#fff"/>
+  <text x="190" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="570" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="390" stroke="#bbb" stroke-dasharray="4 4"/>
+  <!-- Before -->
+  <rect x="70" y="50" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="190" y="75" text-anchor="middle">select picks ctx.Done()</text>
+  <rect x="70" y="120" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="190" y="145" text-anchor="middle">srv.Shutdown (normal stop)</text>
+  <rect x="70" y="190" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="190" y="208" text-anchor="middle">read served:</text>
+  <text x="190" y="223" text-anchor="middle">the server error is dropped</text>
+  <rect x="70" y="260" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="190" y="285" text-anchor="middle">return nil</text>
+  <line x1="190" y1="90" x2="190" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <line x1="190" y1="160" x2="190" y2="188" stroke="#333" marker-end="url(#a)"/>
+  <line x1="190" y1="230" x2="190" y2="258" stroke="#333" marker-end="url(#a)"/>
+  <!-- After -->
+  <rect x="450" y="50" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="570" y="75" text-anchor="middle">select picks ctx.Done()</text>
+  <rect x="450" y="120" width="240" height="40" rx="6" fill="#eef" stroke="#333"/>
+  <text x="570" y="145" text-anchor="middle">srv.Shutdown (normal stop)</text>
+  <polygon points="570,180 680,215 570,250 460,215" fill="#fff3f3" stroke="#c62828" stroke-width="2"/>
+  <text x="570" y="211" text-anchor="middle" fill="#c62828">served error is</text>
+  <text x="570" y="226" text-anchor="middle" fill="#c62828">ErrServerClosed?</text>
+  <rect x="395" y="300" width="160" height="50" rx="6" fill="#eef" stroke="#333"/>
+  <text x="475" y="322" text-anchor="middle">return the result</text>
+  <text x="475" y="338" text-anchor="middle">of the stop</text>
+  <rect x="585" y="300" width="160" height="50" rx="6" fill="#fdecea" stroke="#c62828" stroke-width="2"/>
+  <text x="665" y="322" text-anchor="middle" fill="#c62828">log the server error</text>
+  <text x="665" y="338" text-anchor="middle" fill="#c62828">and return it</text>
+  <line x1="570" y1="90" x2="570" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <line x1="570" y1="160" x2="570" y2="178" stroke="#333" marker-end="url(#a)"/>
+  <line x1="520" y1="234" x2="485" y2="298" stroke="#333" marker-end="url(#a)"/>
+  <text x="482" y="268" text-anchor="end">yes</text>
+  <line x1="620" y1="234" x2="655" y2="298" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="660" y="268" fill="#c62828">no</text>
+  <text x="380" y="385" text-anchor="middle" fill="#555">Red: the new branch that keeps a server error at the moment of the stop.</text>
+</svg>
