@@ -27,7 +27,8 @@ const handlerWait = 2 * time.Second
 // before ctx ends, Serve cancels the open requests at once, waits for their
 // handlers in the same way, and returns the error. When the server fails at
 // the moment that ctx ends, Serve stops in the normal way, then logs the error
-// of the server and returns it. Serve closes ln.
+// of the server and returns it. It only logs an error of the stop in that case.
+// Serve closes ln.
 func Serve(ctx context.Context, ln net.Listener, handler http.Handler, limit time.Duration) error {
 	return serve(ctx, ln, handler, limit, handlerWait)
 }
@@ -77,6 +78,9 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, limit, ha
 		// The server failed at the moment of the stop. The error of the server
 		// is the cause, so it is the one to return.
 		slog.Warn("the server failed during the stop", "error", serveErr)
+		if err != nil {
+			slog.Warn("the stop failed too", "error", err)
+		}
 		return fmt.Errorf("serve HTTP: %w", serveErr)
 	}
 	if err != nil {
