@@ -1,5 +1,5 @@
 @startuml asset-tables
-title Tables of accounts and asset definitions
+title Tables of accounts, asset definitions, and holding records
 skinparam shadowing false
 hide circle
 hide methods
@@ -12,7 +12,7 @@ entity "accounts" as accounts {
   * in_use : boolean, default true
 }
 
-entity "asset_definitions" as assets #FFE0E0 {
+entity "asset_definitions" as assets {
   * id : bigint, identity, primary key
   --
   * name : text, not empty, no white space\n  at the start or the end
@@ -31,10 +31,20 @@ entity "asset_definitions" as assets #FFE0E0 {
   foreign key (estimate_base_id,\n  estimate_base_is_estimate)\n  to (id, is_estimate)
 }
 
-entity "holding records\n(not written yet)" as holdings #EEEEEE {
+entity "holding_records" as holdings #FFE0E0 {
+  * id : bigint, identity, primary key
+  --
+  * account_id : bigint
+  * asset_definition_id : bigint
+  * held_on : date
+  * quantity : numeric, 0 or more,\n  not NaN or Infinity
+  * record_method : text,\n  automatic, manual, or import
+  * recorded_at : timestamptz
+  --
+  unique (account_id,\n  asset_definition_id, held_on)
 }
 
 assets }o..o| assets : "estimate base\n(never an estimate)"
-holdings }o..|| accounts
-holdings }o..|| assets
+holdings }o..|| accounts : "refuses the delete\nof a used account"
+holdings }o..|| assets : "refuses the delete\nof a used asset"
 @enduml
