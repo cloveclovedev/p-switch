@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <text x="180" y="24" text-anchor="middle" font-size="15" font-weight="bold">Before: one table row at 360 px</text>
+  <text x="540" y="24" text-anchor="middle" font-size="15" font-weight="bold">After: the row stacks below 640 px</text>
+  <line x1="360" y1="10" x2="360" y2="290" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="20" y="40" width="320" height="230" fill="none" stroke="#333"/>
+  <text x="26" y="58" fill="#555">headers: Name | Method | State | Actions</text>
+  <rect x="26" y="70" width="52" height="190" fill="#f2f2f2" stroke="#333"/>
+  <text x="52" y="90" text-anchor="middle">Name</text>
+  <text x="52" y="110" text-anchor="middle">3 chars</text>
+  <text x="52" y="128" text-anchor="middle">per line</text>
+  <rect x="84" y="70" width="72" height="190" fill="#f2f2f2" stroke="#333"/>
+  <text x="120" y="90" text-anchor="middle">Method</text>
+  <rect x="162" y="70" width="72" height="190" fill="#f2f2f2" stroke="#333"/>
+  <text x="198" y="90" text-anchor="middle">State</text>
+  <rect x="240" y="70" width="94" height="190" fill="#f2f2f2" stroke="#333"/>
+  <text x="287" y="90" text-anchor="middle">Actions</text>
+  <!-- after -->
+  <rect x="380" y="40" width="320" height="230" fill="none" stroke="#333"/>
+  <text x="386" y="58" fill="#555">headers: for screen readers only</text>
+  <rect x="386" y="70" width="308" height="50" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="540" y="92" text-anchor="middle" fill="#1d4ed8">Name: full width (about 20 chars)</text>
+  <text x="540" y="110" text-anchor="middle" fill="#1d4ed8">line 1 of the row</text>
+  <rect x="386" y="130" width="96" height="36" fill="#f2f2f2" stroke="#333"/>
+  <text x="434" y="153" text-anchor="middle">Method</text>
+  <rect x="492" y="130" width="96" height="36" fill="#f2f2f2" stroke="#333"/>
+  <text x="540" y="153" text-anchor="middle">State</text>
+  <rect x="386" y="176" width="200" height="36" fill="#f2f2f2" stroke="#333"/>
+  <text x="486" y="199" text-anchor="middle">Actions</text>
+  <text x="540" y="245" text-anchor="middle" fill="#555">the other cells wrap on the next lines</text>
+</svg>
