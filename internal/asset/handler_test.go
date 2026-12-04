@@ -135,15 +135,17 @@ func (p *accountPages) checkDeleteLink(t *testing.T, listPath, row, confirmPath 
 }
 
 // checkConfirmation checks the confirmation page at path: it shows each of
-// wants, holds one form that posts to path, and links back to listPath.
-func (p *accountPages) checkConfirmation(t *testing.T, path, listPath string, wants ...string) {
+// wants, holds one form that posts to path, and links back to listPath with
+// the text backLabel. The navigation of the layout also links to listPath, so
+// the check includes the text.
+func (p *accountPages) checkConfirmation(t *testing.T, path, listPath, backLabel string, wants ...string) {
 	t.Helper()
 	rec := p.get(t, path)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d, want %d", path, rec.Code, http.StatusOK)
 	}
 	body := rec.Body.String()
-	wants = append(wants, `method="post" action="`+path+`"`, `href="`+listPath+`"`)
+	wants = append(wants, `method="post" action="`+path+`"`, `href="`+listPath+`">`+backLabel+`</a>`)
 	for _, want := range wants {
 		if !strings.Contains(body, want) {
 			t.Errorf("body = %q, want %q in it", body, want)
@@ -308,7 +310,7 @@ func TestAccountPages(t *testing.T) {
 		p.checkDeleteLink(t, "/accounts", p.listRow(t, "Deleted Account"), editPath(id)+"/delete")
 		before := p.rows(t)
 
-		p.checkConfirmation(t, editPath(id)+"/delete", "/accounts", "口座を削除する", ">Deleted Account<")
+		p.checkConfirmation(t, editPath(id)+"/delete", "/accounts", "口座の一覧に戻る", "口座を削除する", ">Deleted Account<")
 		if got := p.rows(t); !slices.Equal(got, before) {
 			t.Errorf("rows after GET = %v, want %v", got, before)
 		}

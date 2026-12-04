@@ -358,7 +358,7 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 		p.checkDeleteLink(t, "/assets", p.assetListRow(t, "Deleted Asset"), assetPath(id)+"/delete")
 		before := p.assetRows(t)
 
-		p.checkConfirmation(t, assetPath(id)+"/delete", "/assets", "資産の定義を削除する", ">Deleted Asset<", "<code>DL02</code>")
+		p.checkConfirmation(t, assetPath(id)+"/delete", "/assets", "資産の定義の一覧に戻る", "資産の定義を削除する", ">Deleted Asset<", "<code>DL02</code>")
 		if got := p.assetRows(t); !slices.Equal(got, before) {
 			t.Errorf("rows after GET = %v, want %v", got, before)
 		}
