@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -283,5 +284,60 @@ func TestServe_ReportsFailedListener(t *testing.T) {
 	go func() { done <- Serve(t.Context(), ln, http.NotFoundHandler(), time.Second) }()
 	if err := wait(t, done, "Serve did not return"); err == nil {
 		t.Error("Serve = nil, want an error")
+	}
+}
+
+// errAccept is the failure of failingListener.
+var errAccept = errors.New("accept failed")
+
+// stopError is a failure of Accept that ends only when Shutdown closed the
+// listener. net/http asks Temporary after it checked for a stop, so the failure
+// always reaches Serve.
+type stopError struct{ l *failingListener }
+
+func (e stopError) Error() string { return errAccept.Error() }
+func (e stopError) Unwrap() error { return errAccept }
+func (e stopError) Timeout() bool { return false }
+
+func (e stopError) Temporary() bool {
+	close(e.l.checked)
+	<-e.l.closed
+	return false
+}
+
+// failingListener fails on the first Accept. The failure reaches srv.Serve only
+// after the stop began.
+type failingListener struct {
+	net.Listener
+	// checked closes after net/http checked for a stop.
+	checked   chan struct{}
+	closed    chan struct{}
+	closeOnce sync.Once
+}
+
+func (l *failingListener) Accept() (net.Conn, error) {
+	return nil, stopError{l: l}
+}
+
+func (l *failingListener) Close() error {
+	l.closeOnce.Do(func() { close(l.closed) })
+	return l.Listener.Close()
+}
+
+func TestServe_ReportsFailureAtTheMomentOfTheStop(t *testing.T) {
+	logged := captureLog(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ln := &failingListener{Listener: listen(t), checked: make(chan struct{}), closed: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, ln, http.NotFoundHandler(), timeout, timeout) }()
+
+	wait(t, ln.checked, "the server did not fail")
+	stop()
+	if err := wait(t, done, "Serve did not return"); !errors.Is(err, errAccept) {
+		t.Errorf("Serve = %v, want %v", err, errAccept)
+	}
+	if !strings.Contains(logged.String(), "the server failed during the stop") {
+		t.Errorf("the log does not hold the failure of the server during the stop: %q", logged)
 	}
 }
