@@ -71,14 +71,26 @@ type formData struct {
 	Errors  FieldErrors
 }
 
+// accountsData is the data of the template of the account list.
+type accountsData struct {
+	Accounts []Account
+	// Error is a message for the user, such as the reason of a refused delete.
+	Error string
+}
+
 // List answers GET /accounts with the list of the accounts.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	h.renderAccounts(w, r, http.StatusOK, "")
+}
+
+// renderAccounts answers status with the list of the accounts and message.
+func (h *Handler) renderAccounts(w http.ResponseWriter, r *http.Request, status int, message string) {
 	accounts, err := h.service.Accounts(r.Context())
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	page.Render(w, h.list, accounts)
+	page.RenderStatus(w, h.list, status, accountsData{Accounts: accounts, Error: message})
 }
 
 // New answers GET /accounts/new with an empty form.
@@ -201,17 +213,48 @@ func (h *Handler) ConfirmDelete(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	page.Render(w, h.confirm, deleteData{
+	hasRecords, err := h.service.HasRecords(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	data := deleteData{
 		Title:  "口座を削除する",
 		Items:  []deleteItem{{Label: "表示用の名前", Value: a.Name}},
 		Action: editAction(id) + "/delete", Back: "/accounts", BackLabel: "口座の一覧に戻る",
-	})
+	}
+	if hasRecords {
+		data.Title, data.Refusal = "口座を削除できません", accountHasRecordsMessage
+	}
+	page.Render(w, h.confirm, data)
 }
 
+// accountHasRecordsMessage is the reason why an account with holding records
+// cannot be deleted.
+const accountHasRecordsMessage = "この口座には保有記録があるので削除できません。使わなくなった口座は、使っていないにしてください。"
+
 // Delete answers POST /accounts/{id}/delete. It removes the account and
-// redirects to the list.
+// redirects to the list. It answers 404 when no account has the id, and 409
+// with the list and the reason when holding records refer to the account.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
-	h.act(w, r, func(id int64) error { return h.service.Delete(r.Context(), id) })
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	err := h.service.Delete(r.Context(), id)
+	if errors.Is(err, ErrHasRecords) {
+		h.renderAccounts(w, r, http.StatusConflict, accountHasRecordsMessage)
+		return
+	}
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
 }
 
 // act runs action on the id of the path and redirects to the list. It answers
@@ -418,6 +461,11 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	hasRecords, err := h.service.AssetHasRecords(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	data := deleteData{
 		Title: "資産の定義を削除する",
 		Items: []deleteItem{
@@ -426,9 +474,14 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		},
 		Action: assetAction(id) + "/delete", Back: "/assets", BackLabel: "資産の定義の一覧に戻る",
 	}
+	if hasRecords {
+		data.Title, data.Refusal = "資産の定義を削除できません", assetHasRecordsMessage
+	}
 	if len(estimates) > 0 {
+		// Both reasons show, so that the user knows every step before the
+		// delete.
 		data.Title = "資産の定義を削除できません"
-		data.Refusal, data.BlockersLabel = isBaseMessage, "この資産の定義を推定に使っている資産"
+		data.Refusal, data.BlockersLabel = isBaseMessage+data.Refusal, "この資産の定義を推定に使っている資産"
 		for _, e := range estimates {
 			data.Blockers = append(data.Blockers, e.Name+"（"+e.Code+"）")
 		}
@@ -440,10 +493,14 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 // cannot be deleted.
 const isBaseMessage = "この資産の定義は、ほかの資産の推定に使われているので削除できません。先に、その資産の価格の取得方法を変えてください。"
 
+// assetHasRecordsMessage is the reason why an asset definition with holding
+// records cannot be deleted.
+const assetHasRecordsMessage = "この資産の定義には保有記録があるので削除できません。"
+
 // DeleteAsset answers POST /assets/{id}/delete. It removes the asset
 // definition and redirects to the list. It answers 404 when no asset
 // definition has the id, and 409 with the list and the reason when an
-// estimate uses the asset definition.
+// estimate uses the asset definition or holding records refer to it.
 func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -452,6 +509,10 @@ func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	err := h.service.DeleteAsset(r.Context(), id)
 	if errors.Is(err, ErrIsBase) {
 		h.renderAssets(w, r, http.StatusConflict, isBaseMessage)
+		return
+	}
+	if errors.Is(err, ErrHasRecords) {
+		h.renderAssets(w, r, http.StatusConflict, assetHasRecordsMessage)
 		return
 	}
 	if errors.Is(err, ErrNotFound) {
