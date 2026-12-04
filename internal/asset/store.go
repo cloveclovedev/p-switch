@@ -144,10 +144,30 @@ func (s *Store) SetInUse(ctx context.Context, id int64, inUse bool) error {
 }
 
 // Delete removes the account with id. It returns ErrNotFound when no account
-// has the id.
+// has the id, and ErrHasRecords when holding records refer to it.
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	res, err := s.q.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, id)
+	if foreignKeyViolation(err, "holding_records_account_id_fkey") {
+		return ErrHasRecords
+	}
 	return oneRow(fmt.Sprintf("delete the account %d", id), res, err)
+}
+
+// HasRecords reports whether holding records refer to the account with id.
+func (s *Store) HasRecords(ctx context.Context, id int64) (bool, error) {
+	var has bool
+	err := s.q.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM holding_records WHERE account_id = $1)`, id).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find the holding records of the account %d: %w", id, err)
+	}
+	return has, nil
+}
+
+// foreignKeyViolation reports whether err is the violation of the foreign key
+// constraint.
+func foreignKeyViolation(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == constraint
 }
 
 // oneRow returns ErrNotFound when the statement changed no row.
@@ -316,14 +336,28 @@ func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
 	return oneRow(fmt.Sprintf("update the asset definition %d", d.ID), res, nil)
 }
 
+// AssetHasRecords reports whether holding records refer to the asset
+// definition with id.
+func (s *Store) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
+	var has bool
+	err := s.q.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM holding_records WHERE asset_definition_id = $1)`, id).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find the holding records of the asset definition %d: %w", id, err)
+	}
+	return has, nil
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id, and ErrIsBase when another asset
-// definition estimates its price from it.
+// when no asset definition has the id, ErrIsBase when another asset
+// definition estimates its price from it, and ErrHasRecords when holding
+// records refer to it.
 func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
 	res, err := s.q.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "asset_definitions_estimate_base_fkey" {
+	switch {
+	case foreignKeyViolation(err, "asset_definitions_estimate_base_fkey"):
 		return ErrIsBase
+	case foreignKeyViolation(err, "holding_records_asset_definition_id_fkey"):
+		return ErrHasRecords
 	}
 	return oneRow(fmt.Sprintf("delete the asset definition %d", id), res, err)
 }
@@ -343,4 +377,56 @@ func assetWriteError(action string, err error) error {
 		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
 	}
 	return fmt.Errorf("%s: %w", action, err)
+}
+
+// ListManual returns the accounts that are in use and whose update method is
+// manual entry, in the order of registration.
+func (s *Store) ListManual(ctx context.Context) ([]Account, error) {
+	rows, err := s.q.QueryContext(ctx,
+		`SELECT id, name, update_method, in_use FROM accounts WHERE in_use AND update_method = 'manual' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+	}
+	defer rows.Close()
+	var accounts []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID, &a.Name, &a.UpdateMethod, &a.InUse); err != nil {
+			return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+		}
+		accounts = append(accounts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+	}
+	return accounts, nil
+}
+
+// Holdings returns the quantity held of each asset of the account with id on
+// the day on, in the order of registration of the asset definitions. An asset
+// without a holding record on or before that day is not in the list.
+func (s *Store) Holdings(ctx context.Context, id int64, on time.Time) ([]Holding, error) {
+	action := fmt.Sprintf("list the holdings of the account %d", id)
+	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.name, d.code, h.quantity
+		FROM (SELECT DISTINCT ON (asset_definition_id) asset_definition_id, quantity
+			FROM holding_records WHERE account_id = $1 AND held_on <= $2
+			ORDER BY asset_definition_id, held_on DESC) h
+		JOIN asset_definitions d ON d.id = h.asset_definition_id
+		ORDER BY d.id`, id, on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var holdings []Holding
+	for rows.Next() {
+		var h Holding
+		if err := rows.Scan(&h.AssetID, &h.Name, &h.Code, &h.Quantity); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		holdings = append(holdings, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return holdings, nil
 }

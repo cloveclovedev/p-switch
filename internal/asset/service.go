@@ -61,9 +61,14 @@ func (s *Service) SetInUse(ctx context.Context, id int64, inUse bool) error {
 }
 
 // Delete removes the account with id. It returns ErrNotFound when no account
-// has the id.
+// has the id, and ErrHasRecords when holding records refer to it.
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	return s.store.Delete(ctx, id)
+}
+
+// HasRecords reports whether holding records refer to the account with id.
+func (s *Service) HasRecords(ctx context.Context, id int64) (bool, error) {
+	return s.store.HasRecords(ctx, id)
 }
 
 // nameTaken turns errNameTaken into the error of the field of the name.
@@ -210,9 +215,16 @@ func (s *Service) Estimates(ctx context.Context, id int64) ([]AssetDefinition, e
 	return s.store.ListEstimates(ctx, id)
 }
 
+// AssetHasRecords reports whether holding records refer to the asset
+// definition with id.
+func (s *Service) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
+	return s.store.AssetHasRecords(ctx, id)
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id, and ErrIsBase when another asset
-// definition estimates its price from it.
+// when no asset definition has the id, ErrIsBase when another asset
+// definition estimates its price from it, and ErrHasRecords when holding
+// records refer to it.
 func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
 	return s.store.DeleteAsset(ctx, id)
 }
@@ -233,4 +245,35 @@ func assetError(err error) (FieldErrors, error) {
 		return FieldErrors{FieldForm: "資産の定義の条件を満たさないので、保存できませんでした。一覧を開き直してから、もう一度入力してください。"}, nil
 	}
 	return nil, err
+}
+
+// ManualAccounts returns the accounts that are in use and whose update method
+// is manual entry, in the order of registration.
+func (s *Service) ManualAccounts(ctx context.Context) ([]Account, error) {
+	return s.store.ListManual(ctx)
+}
+
+// Holdings returns the quantity held of each asset of the account with id on
+// the day of date. An empty date is today in Japan time. It returns
+// ErrNotFound when no account has the id, and when the account is not in use
+// or has automatic retrieval. When the date is wrong, it returns only the
+// account, today, and the wrong field.
+func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountHoldings, FieldErrors, error) {
+	a, err := s.store.Get(ctx, id)
+	if err != nil {
+		return AccountHoldings{}, nil, err
+	}
+	if !a.InUse || a.UpdateMethod != UpdateManual {
+		return AccountHoldings{}, nil, ErrNotFound
+	}
+	now := today()
+	on, msg := parseDate(date, now)
+	if msg != "" {
+		return AccountHoldings{Account: a, Today: now}, FieldErrors{FieldDate: msg}, nil
+	}
+	holdings, err := s.store.Holdings(ctx, id, on)
+	if err != nil {
+		return AccountHoldings{}, nil, err
+	}
+	return AccountHoldings{Account: a, On: on, Today: now, Holdings: holdings}, nil, nil
 }
