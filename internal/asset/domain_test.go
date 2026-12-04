@@ -3,6 +3,7 @@ package asset
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 )
 
@@ -119,5 +120,29 @@ func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 	_, errs := AssetInput{Name: "Unknown", Code: "JPY", Kind: "commodity", PriceMethod: "fixed", Currency: "JPY"}.Definition()
 	if len(errs) != 1 || errs[FieldKind] == "" {
 		t.Errorf("errors = %v, want only an error of the kind", errs)
+	}
+}
+
+func TestHoldingInput_Record(t *testing.T) {
+	today := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
+	assets := []AssetDefinition{{ID: 3}, {ID: 5}}
+	r, errs := HoldingInput{Asset: " 5 ", Date: "", Quantity: " 0.000000000000000000001 "}.Record(7, today, assets)
+	if errs != nil {
+		t.Fatalf("errors = %v, want none", errs)
+	}
+	if r.AccountID != 7 || r.AssetID != 5 || !r.HeldOn.Equal(today) || r.Quantity.String() != "0.000000000000000000001" {
+		t.Errorf("record = %+v, want the account 7, the asset 5, today, and the quantity", r)
+	}
+	for _, q := range []string{"0", "-0", "+1.5", strings.Repeat("9", MaxQuantityLength)} {
+		if _, errs := (HoldingInput{Asset: "3", Date: "2026-01-31", Quantity: q}).Record(7, today, assets); errs != nil {
+			t.Errorf("errors = %v for the quantity %q, want none", errs, q)
+		}
+	}
+
+	_, errs = HoldingInput{Asset: "4", Date: "2026-02-01", Quantity: "1,000"}.Record(7, today, assets)
+	for _, field := range []string{FieldAsset, FieldDate, FieldQuantity} {
+		if errs[field] == "" {
+			t.Errorf("errors = %v, want an error of %s", errs, field)
+		}
 	}
 }

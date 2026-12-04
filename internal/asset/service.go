@@ -277,3 +277,55 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 	}
 	return AccountHoldings{Account: a, On: on, Today: now, Holdings: holdings}, nil, nil
 }
+
+// SaveHolding saves in as a holding record of manual entry of the account
+// with id, and returns its date. A holding record of manual entry on the same
+// date for the same asset gets the new quantity and time of saving. When a
+// field is wrong, or when the holding record on that date has automatic
+// retrieval or import, it saves nothing and returns the wrong fields. It
+// returns ErrNotFound when no account has the id, and when the account is not
+// in use or has automatic retrieval.
+func (s *Service) SaveHolding(ctx context.Context, id int64, in HoldingInput) (time.Time, FieldErrors, error) {
+	var (
+		r         HoldingRecord
+		fieldErrs FieldErrors
+	)
+	err := s.store.InTx(ctx, func(st *Store) error {
+		// The lock keeps the account in use and of manual entry until the
+		// end of the transaction.
+		a, err := st.LockAccount(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !a.InUse || a.UpdateMethod != UpdateManual {
+			return ErrNotFound
+		}
+		assets, err := st.ListAssets(ctx)
+		if err != nil {
+			return err
+		}
+		if r, fieldErrs = in.Record(id, today(), assets); fieldErrs != nil {
+			return errRefused
+		}
+		return st.SaveManual(ctx, r)
+	})
+	switch {
+	case errors.Is(err, errRefused):
+		return time.Time{}, fieldErrs, nil
+	case errors.Is(err, errNotManual):
+		return time.Time{}, FieldErrors{FieldQuantity: "この日付のこの資産には、自動取得かインポートの保有記録があります。手動入力では置き換えられません。"}, nil
+	case errors.Is(err, errAssetGone):
+		// Another request deleted the asset definition after the read.
+		return time.Time{}, FieldErrors{FieldAsset: "資産を一覧から選んでください。"}, nil
+	case errors.Is(err, errConflict):
+		// A deadlock or a serialization failure is temporary.
+		slog.Warn("holding record stopped by another transaction", "error", err)
+		return time.Time{}, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+	case errors.Is(err, errConstraint):
+		slog.Warn("holding record refused by PostgreSQL", "error", err)
+		return time.Time{}, FieldErrors{FieldQuantity: "この数量は保存できませんでした。数量を確かめて、もう一度入力してください。"}, nil
+	case err != nil:
+		return time.Time{}, nil, err
+	}
+	return r.HeldOn, nil, nil
+}

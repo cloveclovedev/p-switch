@@ -448,3 +448,79 @@ func parseDate(s string, today time.Time) (time.Time, string) {
 	}
 	return d, ""
 }
+
+// HoldingRecord is one holding record of manual entry before it is saved.
+// The store sets the record method and the time of saving.
+type HoldingRecord struct {
+	AccountID int64
+	AssetID   int64
+	// HeldOn is the day in Japan time, at midnight in UTC.
+	HeldOn   time.Time
+	Quantity decimal.Decimal
+}
+
+// The names of the fields of a holding record form, beside FieldDate.
+const (
+	FieldAsset    = "asset"
+	FieldQuantity = "quantity"
+)
+
+// MaxQuantityLength is the most characters of a quantity. It keeps the value
+// far inside the range of NUMERIC.
+const MaxQuantityLength = 100
+
+// HoldingInput is a holding record as the user entered it.
+type HoldingInput struct {
+	Asset    string
+	Date     string
+	Quantity string
+}
+
+// Record returns the holding record of the account with id that in
+// describes. The asset is one of assets. The date is not after today, and an
+// empty date is today. The quantity is a decimal number of 0 or more. Every
+// wrong field has an entry in the errors.
+func (in HoldingInput) Record(id int64, today time.Time, assets []AssetDefinition) (HoldingRecord, FieldErrors) {
+	errs := FieldErrors{}
+	r := HoldingRecord{AccountID: id}
+	assetID, err := strconv.ParseInt(strings.TrimSpace(in.Asset), 10, 64)
+	if err != nil || !slices.ContainsFunc(assets, func(d AssetDefinition) bool { return d.ID == assetID }) {
+		errs[FieldAsset] = "資産を一覧から選んでください。"
+	}
+	r.AssetID = assetID
+	on, msg := parseDate(in.Date, today)
+	if msg != "" {
+		errs[FieldDate] = msg
+	}
+	r.HeldOn = on
+	q, msg := parseQuantity(in.Quantity)
+	if msg != "" {
+		errs[FieldQuantity] = msg
+	}
+	r.Quantity = q
+	if len(errs) > 0 {
+		return HoldingRecord{}, errs
+	}
+	return r, nil
+}
+
+// parseQuantity returns the quantity in s, or the message for a wrong one.
+func parseQuantity(s string) (decimal.Decimal, string) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return decimal.Decimal{}, "数量を入力してください。"
+	case utf8.RuneCountInString(s) > MaxQuantityLength:
+		return decimal.Decimal{}, "数量は" + strconv.Itoa(MaxQuantityLength) + "文字以内にしてください。"
+	case !plainNumber.MatchString(s):
+		return decimal.Decimal{}, "数量は半角の数字と小数点で入力してください。"
+	}
+	q, err := decimal.NewFromString(s)
+	if err != nil {
+		return decimal.Decimal{}, "数量は半角の数字と小数点で入力してください。"
+	}
+	if q.IsNegative() {
+		return decimal.Decimal{}, "数量は0以上の数にしてください。"
+	}
+	return q, ""
+}
