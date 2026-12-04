@@ -245,7 +245,7 @@ func (s *Service) ManualAccounts(ctx context.Context) ([]Account, error) {
 // the day of date. An empty date is today in Japan time. It returns
 // ErrNotFound when no account has the id, and when the account is not in use
 // or has automatic retrieval. When the date is wrong, it returns only the
-// account and the wrong field.
+// account, today, and the wrong field.
 func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountHoldings, FieldErrors, error) {
 	a, err := s.store.Get(ctx, id)
 	if err != nil {
@@ -254,13 +254,14 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 	if !a.InUse || a.UpdateMethod != UpdateManual {
 		return AccountHoldings{}, nil, ErrNotFound
 	}
-	on, msg := parseDate(date, today())
+	now := today()
+	on, msg := parseDate(date, now)
 	if msg != "" {
-		return AccountHoldings{Account: a}, FieldErrors{FieldDate: msg}, nil
+		return AccountHoldings{Account: a, Today: now}, FieldErrors{FieldDate: msg}, nil
 	}
 	holdings, err := s.store.Holdings(ctx, id, on)
 	if err != nil {
 		return AccountHoldings{}, nil, err
 	}
-	return AccountHoldings{Account: a, On: on, Holdings: holdings}, nil, nil
+	return AccountHoldings{Account: a, On: on, Today: now, Holdings: holdings}, nil, nil
 }

@@ -417,7 +417,10 @@ type Holding struct {
 type AccountHoldings struct {
 	Account Account
 	// On is the day in Japan time, at midnight in UTC.
-	On       time.Time
+	On time.Time
+	// Today is the day in Japan time when the page was read, at midnight in
+	// UTC. It is the latest day that the page takes.
+	Today    time.Time
 	Holdings []Holding
 }
 

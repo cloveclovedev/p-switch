@@ -504,9 +504,7 @@ func (h *Handler) ManualEntry(w http.ResponseWriter, r *http.Request) {
 type holdingsData struct {
 	AccountHoldings
 	// Date is the date of the date field.
-	Date string
-	// Today is the latest date that the date field takes.
-	Today  string
+	Date   string
 	Errors FieldErrors
 }
 
@@ -529,7 +527,7 @@ func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	data := holdingsData{AccountHoldings: ah, Date: date, Today: today().Format(time.DateOnly), Errors: errs}
+	data := holdingsData{AccountHoldings: ah, Date: date, Errors: errs}
 	if errs != nil {
 		page.RenderStatus(w, h.holdings, http.StatusUnprocessableEntity, data)
 		return

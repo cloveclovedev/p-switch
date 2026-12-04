@@ -167,15 +167,15 @@ func TestHoldingsPages_TodayInJapan(t *testing.T) {
 		// The clock of the bubble starts at 2000-01-01 00:00 UTC.
 		time.Sleep(14*time.Hour + 59*time.Minute)
 		p.checkHoldings(t, path, map[string]string{"Fund A": "1"})
-		if body := p.get(t, path).Body.String(); !strings.Contains(body, `value="2000-01-01"`) {
-			t.Errorf("body at 14:59 UTC = %q, want the date 2000-01-01", body)
+		if body := p.get(t, path).Body.String(); !strings.Contains(body, `value="2000-01-01" max="2000-01-01"`) {
+			t.Errorf("body at 14:59 UTC = %q, want the date and the latest date 2000-01-01", body)
 		}
 		checkAssetRefused(t, p.get(t, path+"?date=2000-01-02"), futureDate+"2000-01-01）")
 
 		time.Sleep(time.Minute)
 		p.checkHoldings(t, path, map[string]string{"Fund A": "2"})
-		if body := p.get(t, path).Body.String(); !strings.Contains(body, `value="2000-01-02"`) {
-			t.Errorf("body at 15:00 UTC = %q, want the date 2000-01-02", body)
+		if body := p.get(t, path).Body.String(); !strings.Contains(body, `value="2000-01-02" max="2000-01-02"`) {
+			t.Errorf("body at 15:00 UTC = %q, want the date and the latest date 2000-01-02", body)
 		}
 		p.checkHoldings(t, path+"?date=2000-01-02", map[string]string{"Fund A": "2"})
 	})
