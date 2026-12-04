@@ -68,6 +68,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /assets/{id}/delete", h.DeleteAsset)
 	mux.HandleFunc("GET /holdings", h.ManualEntry)
 	mux.HandleFunc("GET /accounts/{id}/holdings", h.Holdings)
+	mux.HandleFunc("POST /accounts/{id}/holdings", h.SaveHolding)
 }
 
 // formData is the data of the template of the account form.
@@ -614,22 +615,45 @@ func (h *Handler) ManualEntry(w http.ResponseWriter, r *http.Request) {
 // holdingsData is the data of the template of the holdings of an account.
 type holdingsData struct {
 	AccountHoldings
-	// Date is the date of the date field.
-	Date   string
+	// Date is the date of the date field, which the form of a holding record
+	// also sends.
+	Date string
+	// Assets are every asset definition, for the form of a holding record.
+	Assets []AssetDefinition
+	// Input is the asset and the quantity of the form of a holding record.
+	Input  HoldingInput
 	Errors FieldErrors
 }
 
 // Holdings answers GET /accounts/{id}/holdings with the quantity held of each
 // asset of the account on the date of the query, which is today when it is
-// empty. It answers 422 with the date field when the date is wrong, and 404
-// when the account is unknown, not in use, or has automatic retrieval.
+// empty, and the form of a holding record. It answers 422 with the date field
+// when the date is wrong, and 404 when the account is unknown, not in use, or
+// has automatic retrieval.
 func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	date := r.URL.Query().Get(FieldDate)
-	ah, errs, err := h.service.Holdings(r.Context(), id, date)
+	h.renderHoldings(w, r, http.StatusOK, id, HoldingInput{Date: r.URL.Query().Get(FieldDate)}, nil)
+}
+
+// SaveHolding answers POST /accounts/{id}/holdings. It saves one holding
+// record of manual entry and redirects to the holdings on its date, or answers
+// 422 with the holdings page, the entered values, and the wrong fields. It
+// answers 404 when the account is unknown, not in use, or has automatic
+// retrieval.
+func (h *Handler) SaveHolding(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	in := HoldingInput{
+		Asset:    r.PostFormValue(FieldAsset),
+		Date:     r.PostFormValue(FieldDate),
+		Quantity: r.PostFormValue(FieldQuantity),
+	}
+	on, errs, err := h.service.SaveHolding(r.Context(), id, in)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -638,13 +662,47 @@ func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	data := holdingsData{AccountHoldings: ah, Date: date, Errors: errs}
 	if errs != nil {
-		page.RenderStatus(w, h.holdings, http.StatusUnprocessableEntity, data)
+		h.renderHoldings(w, r, http.StatusUnprocessableEntity, id, in, errs)
 		return
 	}
-	data.Date = ah.On.Format(time.DateOnly)
-	page.Render(w, h.holdings, data)
+	http.Redirect(w, r, holdingsPath(id)+"?"+FieldDate+"="+on.Format(time.DateOnly), http.StatusSeeOther)
+}
+
+// renderHoldings answers status with the holdings of the account with id on
+// the date of in, the form of a holding record with the values of in, and
+// errs. A wrong date answers 422 with the date field.
+func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status int, id int64, in HoldingInput, errs FieldErrors) {
+	ah, dateErrs, err := h.service.Holdings(r.Context(), id, in.Date)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	assets, err := h.service.AssetDefinitions(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if dateErrs != nil {
+		status = http.StatusUnprocessableEntity
+		if errs == nil {
+			errs = FieldErrors{}
+		}
+		errs[FieldDate] = dateErrs[FieldDate]
+	}
+	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Errors: errs}
+	if dateErrs == nil {
+		data.Date = ah.On.Format(time.DateOnly)
+	}
+	page.RenderStatus(w, h.holdings, status, data)
+}
+
+func holdingsPath(id int64) string {
+	return editAction(id) + "/holdings"
 }
 
 func serverError(w http.ResponseWriter, err error) {

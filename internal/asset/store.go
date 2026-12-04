@@ -91,8 +91,18 @@ func (s *Store) List(ctx context.Context) ([]Account, error) {
 
 // Get returns the account with id, or ErrNotFound.
 func (s *Store) Get(ctx context.Context, id int64) (Account, error) {
+	return s.get(ctx, id, "")
+}
+
+// LockAccount is Get, and also locks the row FOR SHARE until the end of the
+// transaction, so that no other transaction changes or deletes it.
+func (s *Store) LockAccount(ctx context.Context, id int64) (Account, error) {
+	return s.get(ctx, id, " FOR SHARE")
+}
+
+func (s *Store) get(ctx context.Context, id int64, lock string) (Account, error) {
 	a := Account{ID: id}
-	err := s.q.QueryRowContext(ctx, `SELECT name, update_method, in_use FROM accounts WHERE id = $1`, id).
+	err := s.q.QueryRowContext(ctx, `SELECT name, update_method, in_use FROM accounts WHERE id = $1`+lock, id).
 		Scan(&a.Name, &a.UpdateMethod, &a.InUse)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
@@ -429,4 +439,45 @@ func (s *Store) Holdings(ctx context.Context, id int64, on time.Time) ([]Holding
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	return holdings, nil
+}
+
+// errNotManual means that the holding record of the account, the asset, and
+// the date has automatic retrieval or import, which manual entry keeps.
+var errNotManual = errors.New("asset: holding record not of manual entry")
+
+// errAssetGone means that the asset definition of a holding record is gone.
+var errAssetGone = errors.New("asset: asset definition gone")
+
+// SaveManual saves r as a holding record of manual entry, with the time of
+// saving. It replaces the quantity and the time of saving of a holding record
+// of manual entry with the same account, asset, and date. It returns
+// errNotManual when that holding record has automatic retrieval or import,
+// errAssetGone when no asset definition has the id, and errConstraint when
+// PostgreSQL refuses r for another constraint.
+func (s *Store) SaveManual(ctx context.Context, r HoldingRecord) error {
+	action := fmt.Sprintf("save a holding record of the account %d", r.AccountID)
+	var id int64
+	err := s.q.QueryRowContext(ctx,
+		`INSERT INTO holding_records (account_id, asset_definition_id, held_on, quantity, record_method, recorded_at)
+		VALUES ($1, $2, $3, $4, 'manual', now())
+		ON CONFLICT (account_id, asset_definition_id, held_on) DO UPDATE
+		SET quantity = excluded.quantity, recorded_at = excluded.recorded_at
+		WHERE holding_records.record_method = 'manual'
+		RETURNING id`,
+		r.AccountID, r.AssetID, r.HeldOn.Format(time.DateOnly), r.Quantity).Scan(&id)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		// The WHERE of the update kept the holding record.
+		return errNotManual
+	case foreignKeyViolation(err, "holding_records_asset_definition_id_fkey"):
+		return errAssetGone
+	case errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")):
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	case err != nil:
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	return nil
 }

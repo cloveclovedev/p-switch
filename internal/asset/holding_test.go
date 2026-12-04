@@ -26,8 +26,6 @@ func (p *accountPages) insertHolding(t *testing.T, account, asset int64, heldOn,
 	}
 }
 
-func holdingsPath(id int64) string { return "/accounts/" + strconv.FormatInt(id, 10) + "/holdings" }
-
 // holdingRow finds the name and the quantity of one row of the holdings.
 var holdingRow = regexp.MustCompile(`<tr class="border-b"><td[^>]*>([^<]*)<br>.*?</td><td[^>]*>([^<]*)</td></tr>`)
 
