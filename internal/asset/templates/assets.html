@@ -1,5 +1,7 @@
 {{define "content"}}<h1>資産の定義</h1>
-{{with .Error}}<p class="my-4 text-red-700" role="alert">{{.}}</p>
+{{with .Errors}}<div class="my-4 text-red-700" role="alert">
+{{range .}}<p>{{.}}</p>
+{{end}}</div>
 {{end}}<p class="my-4"><a class="underline" href="/assets/new">資産の定義を登録する</a></p>
 {{if .Assets}}<table role="table" class="w-full text-left max-sm:block">
 <thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">表示用の名前</th><th role="columnheader" class="py-2 pr-4">コード</th><th role="columnheader" class="py-2 pr-4">種類</th><th role="columnheader" class="py-2 pr-4">価格の取得方法</th><th role="columnheader" class="py-2"><span class="sr-only">操作</span></th></tr></thead>

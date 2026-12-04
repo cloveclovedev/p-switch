@@ -1,12 +1,14 @@
 package asset
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/mkuri/p-switch/internal/core/page"
@@ -74,23 +76,24 @@ type formData struct {
 // accountsData is the data of the template of the account list.
 type accountsData struct {
 	Accounts []Account
-	// Error is a message for the user, such as the reason of a refused delete.
-	Error string
+	// Errors are messages for the user, such as the reasons of a refused
+	// delete. Each message is one paragraph.
+	Errors []string
 }
 
 // List answers GET /accounts with the list of the accounts.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	h.renderAccounts(w, r, http.StatusOK, "")
+	h.renderAccounts(w, r, http.StatusOK, nil)
 }
 
-// renderAccounts answers status with the list of the accounts and message.
-func (h *Handler) renderAccounts(w http.ResponseWriter, r *http.Request, status int, message string) {
+// renderAccounts answers status with the list of the accounts and messages.
+func (h *Handler) renderAccounts(w http.ResponseWriter, r *http.Request, status int, messages []string) {
 	accounts, err := h.service.Accounts(r.Context())
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	page.RenderStatus(w, h.list, status, accountsData{Accounts: accounts, Error: message})
+	page.RenderStatus(w, h.list, status, accountsData{Accounts: accounts, Errors: messages})
 }
 
 // New answers GET /accounts/new with an empty form.
@@ -181,9 +184,10 @@ type deleteData struct {
 	Action string
 	// Back is the path of the list, and BackLabel the text of its link.
 	Back, BackLabel string
-	// Refusal is the reason why the row cannot be deleted. When it is set,
-	// the page shows the reason and the rows of Blockers in place of the form.
-	Refusal string
+	// Refusals are the reasons why the row cannot be deleted. When they are
+	// set, the page shows each reason and the rows of Blockers in place of the
+	// form.
+	Refusals []string
 	// Blockers name the rows that keep the row from the delete, under the
 	// heading BlockersLabel.
 	BlockersLabel string
@@ -224,7 +228,7 @@ func (h *Handler) ConfirmDelete(w http.ResponseWriter, r *http.Request) {
 		Action: editAction(id) + "/delete", Back: "/accounts", BackLabel: "口座の一覧に戻る",
 	}
 	if hasRecords {
-		data.Title, data.Refusal = "口座を削除できません", accountHasRecordsMessage
+		data.Title, data.Refusals = "口座を削除できません", []string{accountHasRecordsMessage}
 	}
 	page.Render(w, h.confirm, data)
 }
@@ -243,7 +247,12 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.service.Delete(r.Context(), id)
 	if errors.Is(err, ErrHasRecords) {
-		h.renderAccounts(w, r, http.StatusConflict, accountHasRecordsMessage)
+		a, err := h.service.Account(r.Context(), id)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		h.renderAccounts(w, r, http.StatusConflict, []string{notDeletedMessage(a.Name), accountHasRecordsMessage})
 		return
 	}
 	if errors.Is(err, ErrNotFound) {
@@ -338,8 +347,9 @@ type assetsData struct {
 	Assets []AssetDefinition
 	// ByID holds the same asset definitions by id, for the base of an estimate.
 	ByID map[int64]AssetDefinition
-	// Error is a message for the user, such as the reason of a refused delete.
-	Error string
+	// Errors are messages for the user, such as the reasons of a refused
+	// delete. Each message is one paragraph.
+	Errors []string
 }
 
 const (
@@ -349,12 +359,12 @@ const (
 
 // ListAssets answers GET /assets with the list of the asset definitions.
 func (h *Handler) ListAssets(w http.ResponseWriter, r *http.Request) {
-	h.renderAssets(w, r, http.StatusOK, "")
+	h.renderAssets(w, r, http.StatusOK, nil)
 }
 
 // renderAssets answers status with the list of the asset definitions and
-// message.
-func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status int, message string) {
+// messages.
+func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status int, messages []string) {
 	defs, err := h.service.AssetDefinitions(r.Context())
 	if err != nil {
 		serverError(w, err)
@@ -364,7 +374,7 @@ func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status in
 	for _, d := range defs {
 		byID[d.ID] = d
 	}
-	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, ByID: byID, Error: message})
+	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, ByID: byID, Errors: messages})
 }
 
 // NewAsset answers GET /assets/new with an empty form.
@@ -456,12 +466,7 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	estimates, err := h.service.Estimates(r.Context(), id)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	hasRecords, err := h.service.AssetHasRecords(r.Context(), id)
+	refusals, estimates, err := h.assetRefusals(r.Context(), id)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -474,19 +479,43 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		},
 		Action: assetAction(id) + "/delete", Back: "/assets", BackLabel: "資産の定義の一覧に戻る",
 	}
-	if hasRecords {
-		data.Title, data.Refusal = "資産の定義を削除できません", assetHasRecordsMessage
+	if len(refusals) > 0 {
+		data.Title, data.Refusals = "資産の定義を削除できません", refusals
 	}
 	if len(estimates) > 0 {
-		// Both reasons show, so that the user knows every step before the
-		// delete.
-		data.Title = "資産の定義を削除できません"
-		data.Refusal, data.BlockersLabel = isBaseMessage+data.Refusal, "この資産の定義を推定に使っている資産"
+		data.BlockersLabel = "この資産の定義を推定に使っている資産"
 		for _, e := range estimates {
 			data.Blockers = append(data.Blockers, e.Name+"（"+e.Code+"）")
 		}
 	}
 	page.Render(w, h.confirm, data)
+}
+
+// assetRefusals returns every reason why the asset definition with id cannot
+// be deleted, so that the user knows every step before the delete. It also
+// returns the asset definitions that estimate their price from it.
+func (h *Handler) assetRefusals(ctx context.Context, id int64) ([]string, []AssetDefinition, error) {
+	estimates, err := h.service.Estimates(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	hasRecords, err := h.service.AssetHasRecords(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	var refusals []string
+	if len(estimates) > 0 {
+		refusals = append(refusals, isBaseMessage)
+	}
+	if hasRecords {
+		refusals = append(refusals, assetHasRecordsMessage)
+	}
+	return refusals, estimates, nil
+}
+
+// notDeletedMessage names the row with name whose delete was refused.
+func notDeletedMessage(name string) string {
+	return "「" + name + "」を削除できませんでした。"
 }
 
 // isBaseMessage is the reason why an asset definition that an estimate uses
@@ -507,12 +536,8 @@ func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.service.DeleteAsset(r.Context(), id)
-	if errors.Is(err, ErrIsBase) {
-		h.renderAssets(w, r, http.StatusConflict, isBaseMessage)
-		return
-	}
-	if errors.Is(err, ErrHasRecords) {
-		h.renderAssets(w, r, http.StatusConflict, assetHasRecordsMessage)
+	if errors.Is(err, ErrIsBase) || errors.Is(err, ErrHasRecords) {
+		h.refuseDeleteAsset(w, r, id, err)
 		return
 	}
 	if errors.Is(err, ErrNotFound) {
@@ -524,6 +549,31 @@ func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/assets", http.StatusSeeOther)
+}
+
+// refuseDeleteAsset answers 409 with the list, the name of the asset
+// definition with id, and every reason why it cannot be deleted. refusal is
+// the error of the refused delete, whose reason always shows.
+func (h *Handler) refuseDeleteAsset(w http.ResponseWriter, r *http.Request, id int64, refusal error) {
+	d, err := h.service.AssetDefinition(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	refusals, _, err := h.assetRefusals(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	// The rows can change between the delete and the reads.
+	reason := assetHasRecordsMessage
+	if errors.Is(refusal, ErrIsBase) {
+		reason = isBaseMessage
+	}
+	if !slices.Contains(refusals, reason) {
+		refusals = append(refusals, reason)
+	}
+	h.renderAssets(w, r, http.StatusConflict, append([]string{notDeletedMessage(d.Name + "（" + d.Code + "）")}, refusals...))
 }
 
 func assetInput(r *http.Request) AssetInput {

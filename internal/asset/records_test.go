@@ -81,7 +81,7 @@ func TestDeletePages_HoldingRecords(t *testing.T) {
 		path := editPath(account) + "/delete"
 		p.checkRefusedConfirmation(t, path, "<h1>口座を削除できません</h1>", accountHasRecords, ">Recorded Account<",
 			`href="/accounts">口座の一覧に戻る</a>`)
-		p.checkConflict(t, path, accountHasRecords, `role="alert"`, ">Recorded Account<")
+		p.checkConflict(t, path, "<p>「Recorded Account」を削除できませんでした。</p>", "<p>"+accountHasRecords, `role="alert"`, ">Recorded Account<")
 		if _, err := store.Get(t.Context(), account); err != nil {
 			t.Errorf("get the account: %v, want the account to stay", err)
 		}
@@ -94,7 +94,7 @@ func TestDeletePages_HoldingRecords(t *testing.T) {
 		path := assetPath(asset) + "/delete"
 		p.checkRefusedConfirmation(t, path, "<h1>資産の定義を削除できません</h1>", assetHasRecords, ">Recorded Asset<",
 			"<code>RC01</code>", `href="/assets">資産の定義の一覧に戻る</a>`)
-		p.checkConflict(t, path, assetHasRecords, `role="alert"`, ">Recorded Asset<")
+		p.checkConflict(t, path, "<p>「Recorded Asset（RC01）」を削除できませんでした。</p>", "<p>"+assetHasRecords, `role="alert"`, ">Recorded Asset<")
 		if _, err := store.GetAsset(t.Context(), asset); err != nil {
 			t.Errorf("get the asset definition: %v, want the asset definition to stay", err)
 		}
@@ -109,8 +109,9 @@ func TestDeletePages_HoldingRecords(t *testing.T) {
 		p.insertRecord(t, account, base, "2026-01-15")
 
 		path := assetPath(base) + "/delete"
-		p.checkRefusedConfirmation(t, path, baseNotDeleted, assetHasRecords, "Base Estimate（RE01）")
-		p.checkConflict(t, path, ">Recorded Base<")
+		// Each reason is its own paragraph, on the page and after the POST.
+		p.checkRefusedConfirmation(t, path, "<p>"+baseNotDeleted, "<p>"+assetHasRecords, "Base Estimate（RE01）")
+		p.checkConflict(t, path, "<p>「Recorded Base（RB01）」を削除できませんでした。</p>", "<p>"+baseNotDeleted, "<p>"+assetHasRecords, ">Recorded Base<")
 		if _, err := store.GetAsset(t.Context(), base); err != nil {
 			t.Errorf("get the base: %v, want the base to stay", err)
 		}
