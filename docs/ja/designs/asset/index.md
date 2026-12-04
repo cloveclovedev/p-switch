@@ -55,6 +55,10 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 - 理由: `pg_dump` 18は、`\restrict`と`\unrestrict`の行に乱数の鍵を書く。2つ目のテストだけが`--restrict-key`で鍵を決める。バックアップは乱数の鍵のままにする。
 - 意図してデータを消す変更には、その文の前の行に`-- atlas:nolint`とチェックの名前（例: `-- atlas:nolint DS103`）を書き、理由をコメントで添える。
 
+### ローカルの構成では、サービス`migrate`がマイグレーションを適用する
+
+ローカルの構成では、Composeのサービス`migrate`が、`web`と`worker`より先にマイグレーションを適用する。`migrate`は`Dockerfile.migrate`で作るAtlasのイメージで、まだ適用していないマイグレーションを`migrate apply`で1回だけ適用して終わる。`web`と`worker`は、`migrate`が0で終わってから起動する。サービスと`scripts/up.sh`の手順は、[ソースコード全体構成](../../architecture/overview.md)の「ローカルの構成」に書く。
+
 ### 口座の規則は、PostgreSQLの制約でも守る
 
 | 列 | 型 | 制約 |
@@ -229,7 +233,3 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 `databasetest.StartMigrated`は、PostgreSQLを立て、コミットしたマイグレーションのファイルを名前の順に適用する。
 
 - 理由: データベースのテストは、本物のマイグレーションで作ったスキーマを使う。
-
-## 未決事項
-
-- ローカルの構成でマイグレーションを適用するコンテナ。`PSW-DEPLOY-002`の実装のときに決める
