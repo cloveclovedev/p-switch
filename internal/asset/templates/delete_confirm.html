@@ -1,9 +1,15 @@
 {{define "content"}}<h1>{{.Title}}</h1>
-<p class="my-4">次の項目を削除します。削除すると元に戻せません。</p>
-<dl class="my-4 flex flex-col gap-2">
+{{if .Refusal}}<p class="my-4 text-red-700" role="alert">{{.Refusal}}</p>
+{{else}}<p class="my-4">次の項目を削除します。削除すると元に戻せません。</p>
+{{end}}<dl class="my-4 flex flex-col gap-2">
 {{range .Items}}<div><dt class="text-sm">{{.Label}}</dt><dd class="wrap-anywhere">{{if .Code}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd></div>
 {{end}}</dl>
-<form class="my-4 flex flex-wrap items-center gap-4" method="post" action="{{.Action}}">
+{{if .Refusal}}{{with .Blockers}}<h2 class="mt-4 font-bold">{{$.BlockersLabel}}</h2>
+<ul class="my-2 list-disc pl-6">
+{{range .}}<li class="wrap-anywhere">{{.}}</li>
+{{end}}</ul>
+{{end}}<p class="my-4"><a class="underline" href="{{.Back}}">{{.BackLabel}}</a></p>
+{{else}}<form class="my-4 flex flex-wrap items-center gap-4" method="post" action="{{.Action}}">
 <button class="border border-red-700 px-4 py-2 text-red-700" type="submit">削除する</button>
 <a class="underline" href="{{.Back}}">{{.BackLabel}}</a>
-</form>{{end}}
+</form>{{end}}{{end}}

@@ -204,6 +204,22 @@ func checkEstimate(ctx context.Context, st *Store, old, d AssetDefinition) (Fiel
 	return nil, nil
 }
 
+// Estimates returns the asset definitions that estimate their price from the
+// asset definition with id, in the order of registration.
+func (s *Service) Estimates(ctx context.Context, id int64) ([]AssetDefinition, error) {
+	defs, err := s.store.ListAssets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var estimates []AssetDefinition
+	for _, d := range defs {
+		if d.BaseID == id {
+			estimates = append(estimates, d)
+		}
+	}
+	return estimates, nil
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
 // when no asset definition has the id, and ErrIsBase when another asset
 // definition estimates its price from it.

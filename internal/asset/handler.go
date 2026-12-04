@@ -169,6 +169,13 @@ type deleteData struct {
 	Action string
 	// Back is the path of the list, and BackLabel the text of its link.
 	Back, BackLabel string
+	// Refusal is the reason why the row cannot be deleted. When it is set,
+	// the page shows the reason and the rows of Blockers in place of the form.
+	Refusal string
+	// Blockers name the rows that keep the row from the delete, under the
+	// heading BlockersLabel.
+	BlockersLabel string
+	Blockers      []string
 }
 
 // deleteItem is one label and value of what a delete removes.
@@ -406,15 +413,31 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	page.Render(w, h.confirm, deleteData{
+	estimates, err := h.service.Estimates(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	data := deleteData{
 		Title: "資産の定義を削除する",
 		Items: []deleteItem{
 			{Label: "表示用の名前", Value: d.Name},
 			{Label: "コード", Value: d.Code, Code: true},
 		},
 		Action: assetAction(id) + "/delete", Back: "/assets", BackLabel: "資産の定義の一覧に戻る",
-	})
+	}
+	if len(estimates) > 0 {
+		data.Refusal, data.BlockersLabel = isBaseMessage, "この資産の定義を推定に使っている資産"
+		for _, e := range estimates {
+			data.Blockers = append(data.Blockers, e.Name+"（"+e.Code+"）")
+		}
+	}
+	page.Render(w, h.confirm, data)
 }
+
+// isBaseMessage is the reason why an asset definition that an estimate uses
+// cannot be deleted.
+const isBaseMessage = "この資産の定義は、ほかの資産の推定に使われているので削除できません。先に、その資産の価格の取得方法を変えてください。"
 
 // DeleteAsset answers POST /assets/{id}/delete. It removes the asset
 // definition and redirects to the list. It answers 404 when no asset
@@ -427,8 +450,7 @@ func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.service.DeleteAsset(r.Context(), id)
 	if errors.Is(err, ErrIsBase) {
-		h.renderAssets(w, r, http.StatusConflict,
-			"この資産の定義は、ほかの資産の推定に使われているので削除できません。先に、その資産の価格の取得方法を変えてください。")
+		h.renderAssets(w, r, http.StatusConflict, isBaseMessage)
 		return
 	}
 	if errors.Is(err, ErrNotFound) {
