@@ -344,3 +344,55 @@ func assetWriteError(action string, err error) error {
 	}
 	return fmt.Errorf("%s: %w", action, err)
 }
+
+// ListManual returns the accounts that are in use and whose update method is
+// manual entry, in the order of registration.
+func (s *Store) ListManual(ctx context.Context) ([]Account, error) {
+	rows, err := s.q.QueryContext(ctx,
+		`SELECT id, name, update_method, in_use FROM accounts WHERE in_use AND update_method = 'manual' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+	}
+	defer rows.Close()
+	var accounts []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID, &a.Name, &a.UpdateMethod, &a.InUse); err != nil {
+			return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+		}
+		accounts = append(accounts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the accounts of manual entry: %w", err)
+	}
+	return accounts, nil
+}
+
+// Holdings returns the quantity held of each asset of the account with id on
+// the day on, in the order of registration of the asset definitions. An asset
+// without a holding record on or before that day is not in the list.
+func (s *Store) Holdings(ctx context.Context, id int64, on time.Time) ([]Holding, error) {
+	action := fmt.Sprintf("list the holdings of the account %d", id)
+	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.name, d.code, h.quantity
+		FROM (SELECT DISTINCT ON (asset_definition_id) asset_definition_id, quantity
+			FROM holding_records WHERE account_id = $1 AND held_on <= $2
+			ORDER BY asset_definition_id, held_on DESC) h
+		JOIN asset_definitions d ON d.id = h.asset_definition_id
+		ORDER BY d.id`, id, on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var holdings []Holding
+	for rows.Next() {
+		var h Holding
+		if err := rows.Scan(&h.AssetID, &h.Name, &h.Code, &h.Quantity); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		holdings = append(holdings, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return holdings, nil
+}
