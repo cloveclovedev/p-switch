@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker>
+<marker id="r" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#c62828"/></marker>
+</defs>
+<rect width="900" height="420" fill="#fff"/>
+<text x="20" y="28" font-size="16" font-weight="bold">Before</text>
+<text x="380" y="28" font-size="16" font-weight="bold">After</text>
+<line x1="355" y1="10" x2="355" y2="410" stroke="#999" stroke-dasharray="4"/>
+<rect x="20" y="50" width="150" height="40" fill="#fff" stroke="#333"/><text x="95" y="75" text-anchor="middle">GET /accounts</text>
+<rect x="20" y="130" width="150" height="50" fill="#fff" stroke="#333"/><text x="95" y="152" text-anchor="middle">GET /accounts/{id}/</text><text x="95" y="168" text-anchor="middle">holdings (+ save form)</text>
+<rect x="200" y="240" width="140" height="40" fill="#fff" stroke="#333"/><text x="270" y="265" text-anchor="middle">holding_records</text>
+<line x1="95" y1="180" x2="230" y2="240" stroke="#333" marker-end="url(#a)"/>
+<text x="20" y="320" fill="#555">No page lists, edits, or deletes</text>
+<text x="20" y="338" fill="#555">one holding record.</text>
+<rect x="380" y="50" width="150" height="40" fill="#fff" stroke="#333"/><text x="455" y="75" text-anchor="middle">GET /accounts</text>
+<rect x="380" y="130" width="150" height="50" fill="#fff" stroke="#333"/><text x="455" y="152" text-anchor="middle">GET /accounts/{id}/</text><text x="455" y="168" text-anchor="middle">holdings (+ save form)</text>
+<rect x="590" y="90" width="190" height="50" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="685" y="112" text-anchor="middle" fill="#c62828">GET /accounts/{id}/records</text><text x="685" y="128" text-anchor="middle" fill="#c62828">newest date first</text>
+<line x1="530" y1="70" x2="590" y2="105" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<line x1="530" y1="155" x2="590" y2="125" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<rect x="560" y="200" width="150" height="50" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="635" y="222" text-anchor="middle" fill="#c62828">edit: /records/{id}</text><text x="635" y="238" text-anchor="middle" fill="#c62828">quantity only</text>
+<rect x="730" y="200" width="160" height="50" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="810" y="222" text-anchor="middle" fill="#c62828">delete: confirm page,</text><text x="810" y="238" text-anchor="middle" fill="#c62828">then POST</text>
+<line x1="660" y1="140" x2="635" y2="200" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<line x1="710" y1="140" x2="800" y2="200" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<polygon points="725,290 790,320 725,350 660,320" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="725" y="317" text-anchor="middle" fill="#c62828">record</text><text x="725" y="332" text-anchor="middle" fill="#c62828">method?</text>
+<line x1="635" y1="250" x2="690" y2="303" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<line x1="810" y1="250" x2="760" y2="303" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<rect x="400" y="370" width="140" height="40" fill="#fff" stroke="#333"/><text x="470" y="395" text-anchor="middle">holding_records</text>
+<line x1="660" y1="320" x2="540" y2="380" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/><text x="560" y="335" fill="#c62828">manual: write, 303</text>
+<rect x="740" y="370" width="150" height="40" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="815" y="395" text-anchor="middle" fill="#c62828">409, change nothing</text>
+<line x1="760" y1="337" x2="800" y2="370" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/><text x="800" y="355" fill="#c62828">automatic, import</text>
+</svg>
