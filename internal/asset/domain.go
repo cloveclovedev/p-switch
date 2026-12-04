@@ -262,6 +262,10 @@ var errCodeTaken = errors.New("asset: code taken")
 // another asset definition estimates its price from it.
 var ErrIsBase = errors.New("asset: asset definition is used by an estimate")
 
+// ErrHasRecords means that the account or the asset definition cannot be
+// deleted, because holding records refer to it.
+var ErrHasRecords = errors.New("asset: holding records refer to the row")
+
 // errConstraint means that PostgreSQL refused a write for a broken constraint
 // that the checks before the write did not find.
 var errConstraint = errors.New("asset: constraint broken")

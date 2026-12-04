@@ -144,10 +144,30 @@ func (s *Store) SetInUse(ctx context.Context, id int64, inUse bool) error {
 }
 
 // Delete removes the account with id. It returns ErrNotFound when no account
-// has the id.
+// has the id, and ErrHasRecords when holding records refer to it.
 func (s *Store) Delete(ctx context.Context, id int64) error {
 	res, err := s.q.ExecContext(ctx, `DELETE FROM accounts WHERE id = $1`, id)
+	if foreignKeyViolation(err, "holding_records_account_id_fkey") {
+		return ErrHasRecords
+	}
 	return oneRow(fmt.Sprintf("delete the account %d", id), res, err)
+}
+
+// HasRecords reports whether holding records refer to the account with id.
+func (s *Store) HasRecords(ctx context.Context, id int64) (bool, error) {
+	var has bool
+	err := s.q.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM holding_records WHERE account_id = $1)`, id).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find the holding records of the account %d: %w", id, err)
+	}
+	return has, nil
+}
+
+// foreignKeyViolation reports whether err is the violation of the foreign key
+// constraint.
+func foreignKeyViolation(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == constraint
 }
 
 // oneRow returns ErrNotFound when the statement changed no row.
@@ -316,14 +336,28 @@ func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
 	return oneRow(fmt.Sprintf("update the asset definition %d", d.ID), res, nil)
 }
 
+// AssetHasRecords reports whether holding records refer to the asset
+// definition with id.
+func (s *Store) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
+	var has bool
+	err := s.q.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM holding_records WHERE asset_definition_id = $1)`, id).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find the holding records of the asset definition %d: %w", id, err)
+	}
+	return has, nil
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id, and ErrIsBase when another asset
-// definition estimates its price from it.
+// when no asset definition has the id, ErrIsBase when another asset
+// definition estimates its price from it, and ErrHasRecords when holding
+// records refer to it.
 func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
 	res, err := s.q.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "asset_definitions_estimate_base_fkey" {
+	switch {
+	case foreignKeyViolation(err, "asset_definitions_estimate_base_fkey"):
 		return ErrIsBase
+	case foreignKeyViolation(err, "holding_records_asset_definition_id_fkey"):
+		return ErrHasRecords
 	}
 	return oneRow(fmt.Sprintf("delete the asset definition %d", id), res, err)
 }

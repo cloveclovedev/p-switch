@@ -61,9 +61,14 @@ func (s *Service) SetInUse(ctx context.Context, id int64, inUse bool) error {
 }
 
 // Delete removes the account with id. It returns ErrNotFound when no account
-// has the id.
+// has the id, and ErrHasRecords when holding records refer to it.
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	return s.store.Delete(ctx, id)
+}
+
+// HasRecords reports whether holding records refer to the account with id.
+func (s *Service) HasRecords(ctx context.Context, id int64) (bool, error) {
+	return s.store.HasRecords(ctx, id)
 }
 
 // nameTaken turns errNameTaken into the error of the field of the name.
@@ -210,9 +215,16 @@ func (s *Service) Estimates(ctx context.Context, id int64) ([]AssetDefinition, e
 	return s.store.ListEstimates(ctx, id)
 }
 
+// AssetHasRecords reports whether holding records refer to the asset
+// definition with id.
+func (s *Service) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
+	return s.store.AssetHasRecords(ctx, id)
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
-// when no asset definition has the id, and ErrIsBase when another asset
-// definition estimates its price from it.
+// when no asset definition has the id, ErrIsBase when another asset
+// definition estimates its price from it, and ErrHasRecords when holding
+// records refer to it.
 func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
 	return s.store.DeleteAsset(ctx, id)
 }
