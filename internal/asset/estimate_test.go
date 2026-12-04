@@ -165,7 +165,25 @@ func TestAssetPages_Estimate(t *testing.T) {
 	t.Run("delete of a base", func(t *testing.T) {
 		target := p.registerAsset(t, assetForm(FieldName, "Deleted Base", FieldCode, "DB01"))
 		user := p.registerAsset(t, estimateForm(target, "4", FieldName, "Base User", FieldCode, "BU01"))
+		other := p.registerAsset(t, estimateForm(target, "2", FieldName, "Second User", FieldCode, "BU02"))
 		before := p.assetRows(t)
+
+		// The confirmation page says why and names the estimates, with no
+		// form that deletes.
+		page := p.get(t, assetPath(target)+"/delete")
+		body := page.Body.String()
+		if page.Code != http.StatusOK {
+			t.Errorf("GET confirmation = %d, want %d", page.Code, http.StatusOK)
+		}
+		for _, want := range []string{"<h1>資産の定義を削除できません</h1>", baseNotDeleted, ">Deleted Base<", "Base User（BU01）", "Second User（BU02）",
+			`href="/assets">資産の定義の一覧に戻る</a>`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("confirmation = %q, want %q in it", body, want)
+			}
+		}
+		if strings.Contains(body, "<form") {
+			t.Errorf("confirmation = %q, want no form", body)
+		}
 
 		rec := p.act(t, assetPath(target)+"/delete")
 		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), baseNotDeleted) || !strings.Contains(rec.Body.String(), "Deleted Base") {
@@ -179,6 +197,8 @@ func TestAssetPages_Estimate(t *testing.T) {
 		if got := p.assetRow(t, user); got.BaseID != 0 || !got.Coefficient.IsZero() || !got.CoefficientChangedOn.IsZero() {
 			t.Errorf("row = %+v, want no item of the estimate", got)
 		}
+		checkAssetSaved(t, p.postAssetTo(t, assetPath(other), assetForm(FieldName, "Second User", FieldCode, "BU02")))
+		p.checkConfirmation(t, assetPath(target)+"/delete", "/assets", "資産の定義の一覧に戻る", ">Deleted Base<", "<code>DB01</code>")
 		checkAssetSaved(t, p.act(t, assetPath(target)+"/delete"))
 		if _, err := NewStore(p.db).GetAsset(t.Context(), target); !errors.Is(err, ErrNotFound) {
 			t.Errorf("get the deleted base: error = %v, want %v", err, ErrNotFound)

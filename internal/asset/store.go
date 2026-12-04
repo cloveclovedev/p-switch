@@ -211,21 +211,34 @@ func estimateArgs(d AssetDefinition) (base, coefficient, changedOn any) {
 
 // ListAssets returns every asset definition in the order of registration.
 func (s *Store) ListAssets(ctx context.Context) ([]AssetDefinition, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT `+assetColumns+` FROM asset_definitions ORDER BY id`)
+	return s.listAssets(ctx, "list the asset definitions", ``)
+}
+
+// ListEstimates returns the asset definitions that estimate their price from
+// the asset definition with id, in the order of registration.
+func (s *Store) ListEstimates(ctx context.Context, id int64) ([]AssetDefinition, error) {
+	return s.listAssets(ctx, fmt.Sprintf("list the estimates of the asset definition %d", id),
+		` WHERE estimate_base_id = $1`, id)
+}
+
+// listAssets returns the asset definitions that match where, in the order of
+// registration. action names the read in an error.
+func (s *Store) listAssets(ctx context.Context, action, where string, args ...any) ([]AssetDefinition, error) {
+	rows, err := s.q.QueryContext(ctx, `SELECT `+assetColumns+` FROM asset_definitions`+where+` ORDER BY id`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list the asset definitions: %w", err)
+		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	defer rows.Close()
 	var defs []AssetDefinition
 	for rows.Next() {
 		d, err := scanAsset(rows)
 		if err != nil {
-			return nil, fmt.Errorf("list the asset definitions: %w", err)
+			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		defs = append(defs, d)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list the asset definitions: %w", err)
+		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	return defs, nil
 }
