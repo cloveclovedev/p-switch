@@ -56,3 +56,22 @@ CREATE TABLE asset_definitions (
   CONSTRAINT asset_definitions_is_estimate_check CHECK (is_estimate = (price_method = 'estimate')),
   CONSTRAINT asset_definitions_estimate_base_is_estimate_check CHECK (NOT estimate_base_is_estimate)
 );
+
+CREATE TABLE holding_records (
+  id bigint GENERATED ALWAYS AS IDENTITY,
+  account_id bigint NOT NULL,
+  asset_definition_id bigint NOT NULL,
+  held_on date NOT NULL,
+  quantity numeric NOT NULL,
+  record_method text NOT NULL,
+  recorded_at timestamptz NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT holding_records_account_id_asset_definition_id_held_on_key UNIQUE (account_id, asset_definition_id, held_on),
+  -- Both keys refuse the delete of a row that has holding records.
+  CONSTRAINT holding_records_account_id_fkey FOREIGN KEY (account_id) REFERENCES accounts (id),
+  CONSTRAINT holding_records_asset_definition_id_fkey FOREIGN KEY (asset_definition_id) REFERENCES asset_definitions (id),
+  CONSTRAINT holding_records_quantity_not_negative CHECK (quantity >= 0),
+  -- PostgreSQL orders NaN above Infinity, so the check refuses both.
+  CONSTRAINT holding_records_quantity_finite CHECK (quantity < 'Infinity'),
+  CONSTRAINT holding_records_record_method_check CHECK (record_method IN ('automatic', 'manual', 'import'))
+);
