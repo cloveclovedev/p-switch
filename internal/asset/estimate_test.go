@@ -175,7 +175,7 @@ func TestAssetPages_Estimate(t *testing.T) {
 		if page.Code != http.StatusOK {
 			t.Errorf("GET confirmation = %d, want %d", page.Code, http.StatusOK)
 		}
-		for _, want := range []string{baseNotDeleted, ">Deleted Base<", "Base User（BU01）", "Second User（BU02）",
+		for _, want := range []string{"<h1>資産の定義を削除できません</h1>", baseNotDeleted, ">Deleted Base<", "Base User（BU01）", "Second User（BU02）",
 			`href="/assets">資産の定義の一覧に戻る</a>`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("confirmation = %q, want %q in it", body, want)

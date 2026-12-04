@@ -427,6 +427,7 @@ func (h *Handler) ConfirmDeleteAsset(w http.ResponseWriter, r *http.Request) {
 		Action: assetAction(id) + "/delete", Back: "/assets", BackLabel: "資産の定義の一覧に戻る",
 	}
 	if len(estimates) > 0 {
+		data.Title = "資産の定義を削除できません"
 		data.Refusal, data.BlockersLabel = isBaseMessage, "この資産の定義を推定に使っている資産"
 		for _, e := range estimates {
 			data.Blockers = append(data.Blockers, e.Name+"（"+e.Code+"）")
