@@ -192,6 +192,8 @@ func TestHoldingsPages_WrongRequest(t *testing.T) {
 		{future, futureDate},
 		{"2020-02-30", wrongDate},
 		{"yesterday", wrongDate},
+		// time.Parse takes the year 0, and PostgreSQL has no such year.
+		{"0000-01-01", wrongDate},
 	} {
 		rec := p.get(t, path+"?date="+tc.date)
 		checkAssetRefused(t, rec, tc.message, `id="date-error"`, `aria-describedby="date-error"`, `value="`+tc.date+`"`)

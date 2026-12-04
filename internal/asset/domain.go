@@ -432,7 +432,8 @@ func parseDate(s string, today time.Time) (time.Time, string) {
 		return today, ""
 	}
 	d, err := time.Parse(time.DateOnly, s)
-	if err != nil {
+	// PostgreSQL has no year 0.
+	if err != nil || d.Year() < 1 {
 		return time.Time{}, "日付は2026-01-31のような形で入力してください。"
 	}
 	if d.After(today) {
