@@ -137,12 +137,14 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 `(account_id, asset_definition_id, held_on)`は一意である（`holding_records_account_id_asset_definition_id_held_on_key`）。
 
 - 理由: `PSW-ASSET-006`が、1つの口座の1つの資産に1つの日付の保有記録を1つだけ認める。一意の制約なら、同時に保存した2つの保有記録も断る。
+- 同じ日付の2回目の保存は、前の保有記録を置き換える（`PSW-ASSET-006`）。保存は`INSERT ... ON CONFLICT (account_id, asset_definition_id, held_on) DO UPDATE`で書き、`quantity`、`record_method`、`recorded_at`を更新する。保存のコードとそのテストは、保有記録の画面を作るときに足す。
 - 理由: 数量は[技術要素](../../requirements/technology.md)のとおり`NUMERIC`にし、桁数を決めない。小数点以下20桁の数量も、そのまま読み戻せる。
 - 理由: PostgreSQLの`NUMERIC`は`NaN`と`Infinity`も持てる。`NaN`は`Infinity`より大きく並ぶので、`quantity < 'Infinity'`の1つの`CHECK`で両方を断る。`-Infinity`は0以上の制約が断る。
 - 理由: 日付は[技術要素](../../requirements/technology.md)のとおり時刻ではなく`DATE`で持ち、保存した時刻は`TIMESTAMPTZ`で持つ。
 - 理由: 2つの外部キーは既定の`ON DELETE NO ACTION`なので、保有記録のある口座と資産の定義の削除を断る（`PSW-ASSET-002`、`PSW-ASSET-004`）。`CASCADE`にすると、削除が過去の保有記録を消してしまう。
 - 理由: 保有記録は資産の定義を`id`で参照する。コードを変えても`id`は変わらないので、保有記録は同じ資産に結びついたままである（`PSW-ASSET-004`）。
 - 一意の制約の索引は`account_id`から始まるので、口座の削除で保有記録を探すときにも使える。
+- `asset_definition_id`から始まる索引は、まだ置かない。資産の定義の削除と資産ごとにすべての口座を読む問い合わせは、表全体を読む。1人で使い、行は1日に口座と資産の数だけ増えるので、10年でも数十万行ほどである。資産ごとの問い合わせを書くときに、要るかを確かめて索引を足す。
 - 採らなかった案: `record_method`をPostgreSQLの`ENUM`にする。口座の`update_method`と同じ理由で`CHECK`にする。
 
 ### 口座の画面は、POSTのフォームで登録し、編集し、状態を変え、削除する
