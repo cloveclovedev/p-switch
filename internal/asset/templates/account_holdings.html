@@ -36,4 +36,5 @@
 <div><button class="border px-4 py-2" type="submit">{{.Date}}の数量として保存する</button></div>
 </form>
 {{else}}<p class="my-4">資産の定義がありません。先に<a class="underline" href="/assets/new">資産の定義を登録</a>してください。</p>
-{{end}}<p class="my-4"><a class="underline" href="/holdings">手動入力の口座の一覧に戻る</a></p>{{end}}
+{{end}}<p class="my-4"><a class="underline" href="/accounts/{{.Account.ID}}/records">この口座の保有記録を1件ずつ見る</a></p>
+<p class="my-4"><a class="underline" href="/holdings">手動入力の口座の一覧に戻る</a></p>{{end}}

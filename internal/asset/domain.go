@@ -524,3 +524,66 @@ func parseQuantity(s string) (decimal.Decimal, string) {
 	}
 	return q, ""
 }
+
+// RecordMethod says how a holding record was saved.
+type RecordMethod string
+
+// The record methods of a holding record.
+const (
+	RecordAutomatic RecordMethod = "automatic"
+	RecordManual    RecordMethod = "manual"
+	RecordImport    RecordMethod = "import"
+)
+
+// Label is the word of the glossary for m.
+func (m RecordMethod) Label() string {
+	switch m {
+	case RecordAutomatic:
+		return "自動取得"
+	case RecordManual:
+		return "手動入力"
+	case RecordImport:
+		return "インポート"
+	default:
+		return string(m)
+	}
+}
+
+// StoredRecord is one saved holding record, with the names of its account and
+// its asset definition.
+type StoredRecord struct {
+	ID          int64
+	AccountID   int64
+	AccountName string
+	// AssetID, AssetName, and AssetCode are those of the asset definition.
+	AssetID   int64
+	AssetName string
+	AssetCode string
+	// HeldOn is the day in Japan time, at midnight in UTC.
+	HeldOn     time.Time
+	Quantity   decimal.Decimal
+	Method     RecordMethod
+	RecordedAt time.Time
+}
+
+// Editable reports whether a page can edit and delete r: only a holding
+// record of manual entry.
+func (r StoredRecord) Editable() bool {
+	return r.Method == RecordManual
+}
+
+// RecordedAtJapan is the time of saving of r in Japan time, to the minute.
+func (r StoredRecord) RecordedAtJapan() string {
+	return r.RecordedAt.In(japan).Format("2006-01-02 15:04")
+}
+
+// AccountRecords is every holding record of one account.
+type AccountRecords struct {
+	Account Account
+	// Records are in the order of the date, the newest first.
+	Records []StoredRecord
+}
+
+// ErrNotManual means that a page cannot edit or delete the holding record,
+// because it has automatic retrieval or import.
+var ErrNotManual = errors.New("asset: holding record not editable")

@@ -481,3 +481,92 @@ func (s *Store) SaveManual(ctx context.Context, r HoldingRecord) error {
 	}
 	return nil
 }
+
+// recordColumns are the columns that scanRecord reads, in its order, of the
+// holding record h, its account a, and its asset definition d.
+const recordColumns = `h.id, h.account_id, a.name, h.asset_definition_id, d.name, d.code,
+	h.held_on, h.quantity, h.record_method, h.recorded_at`
+
+// recordJoin joins the holding records h to their accounts a and their asset
+// definitions d.
+const recordJoin = ` FROM holding_records h JOIN accounts a ON a.id = h.account_id
+	JOIN asset_definitions d ON d.id = h.asset_definition_id`
+
+// scanRecord reads the columns of recordColumns.
+func scanRecord(row interface{ Scan(dest ...any) error }) (StoredRecord, error) {
+	var r StoredRecord
+	err := row.Scan(&r.ID, &r.AccountID, &r.AccountName, &r.AssetID, &r.AssetName, &r.AssetCode,
+		&r.HeldOn, &r.Quantity, &r.Method, &r.RecordedAt)
+	return r, err
+}
+
+// Records returns every holding record of the account with id, the newest
+// date first. Records on one date are in the order of registration of the
+// asset definitions.
+func (s *Store) Records(ctx context.Context, id int64) ([]StoredRecord, error) {
+	action := fmt.Sprintf("list the holding records of the account %d", id)
+	rows, err := s.q.QueryContext(ctx, `SELECT `+recordColumns+recordJoin+`
+		WHERE h.account_id = $1 ORDER BY h.held_on DESC, h.asset_definition_id, h.id`, id)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var records []StoredRecord
+	for rows.Next() {
+		r, err := scanRecord(rows)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		records = append(records, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return records, nil
+}
+
+// GetRecord returns the holding record with id, or ErrNotFound.
+func (s *Store) GetRecord(ctx context.Context, id int64) (StoredRecord, error) {
+	return s.getRecord(ctx, id, "")
+}
+
+// LockRecord is GetRecord, and also locks the holding record FOR UPDATE until
+// the end of the transaction, so that no other transaction changes or deletes
+// it.
+func (s *Store) LockRecord(ctx context.Context, id int64) (StoredRecord, error) {
+	return s.getRecord(ctx, id, " FOR UPDATE OF h")
+}
+
+func (s *Store) getRecord(ctx context.Context, id int64, lock string) (StoredRecord, error) {
+	r, err := scanRecord(s.q.QueryRowContext(ctx, `SELECT `+recordColumns+recordJoin+` WHERE h.id = $1`+lock, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return StoredRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return StoredRecord{}, fmt.Errorf("get the holding record %d: %w", id, err)
+	}
+	return r, nil
+}
+
+// UpdateQuantity saves the quantity q and the time of saving over the holding
+// record with id. It returns ErrNotFound when no holding record has the id,
+// and errConstraint when PostgreSQL refuses q.
+func (s *Store) UpdateQuantity(ctx context.Context, id int64, q decimal.Decimal) error {
+	action := fmt.Sprintf("update the holding record %d", id)
+	res, err := s.q.ExecContext(ctx,
+		`UPDATE holding_records SET quantity = $2, recorded_at = now() WHERE id = $1`, id, q)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")) {
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	}
+	return oneRow(action, res, err)
+}
+
+// DeleteRecord removes the holding record with id. It returns ErrNotFound
+// when no holding record has the id.
+func (s *Store) DeleteRecord(ctx context.Context, id int64) error {
+	res, err := s.q.ExecContext(ctx, `DELETE FROM holding_records WHERE id = $1`, id)
+	return oneRow(fmt.Sprintf("delete the holding record %d", id), res, err)
+}

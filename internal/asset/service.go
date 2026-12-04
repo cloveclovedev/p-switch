@@ -329,3 +329,82 @@ func (s *Service) SaveHolding(ctx context.Context, id int64, in HoldingInput) (t
 	}
 	return r.HeldOn, nil, nil
 }
+
+// Records returns the account with id and every holding record of it, the
+// newest date first. It also serves an account that is not in use. It returns
+// ErrNotFound when no account has the id.
+func (s *Service) Records(ctx context.Context, id int64) (AccountRecords, error) {
+	a, err := s.store.Get(ctx, id)
+	if err != nil {
+		return AccountRecords{}, err
+	}
+	records, err := s.store.Records(ctx, id)
+	if err != nil {
+		return AccountRecords{}, err
+	}
+	return AccountRecords{Account: a, Records: records}, nil
+}
+
+// Record returns the holding record with id, or ErrNotFound.
+func (s *Service) Record(ctx context.Context, id int64) (StoredRecord, error) {
+	return s.store.GetRecord(ctx, id)
+}
+
+// EditRecord saves the quantity of in over the holding record of manual entry
+// with id, with a new time of saving. The account, the asset, and the date
+// stay. It returns the holding record as it was before the save. When the
+// quantity is wrong, it saves nothing and returns the wrong field. It returns
+// ErrNotFound when no holding record has the id, and ErrNotManual when the
+// holding record has automatic retrieval or import, also with a wrong
+// quantity.
+func (s *Service) EditRecord(ctx context.Context, id int64, quantity string) (StoredRecord, FieldErrors, error) {
+	var (
+		r         StoredRecord
+		fieldErrs FieldErrors
+	)
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var err error
+		if r, err = st.LockRecord(ctx, id); err != nil {
+			return err
+		}
+		if !r.Editable() {
+			return ErrNotManual
+		}
+		q, msg := parseQuantity(quantity)
+		if msg != "" {
+			fieldErrs = FieldErrors{FieldQuantity: msg}
+			return errRefused
+		}
+		return st.UpdateQuantity(ctx, id, q)
+	})
+	switch {
+	case errors.Is(err, errRefused):
+		return r, fieldErrs, nil
+	case errors.Is(err, errConflict):
+		slog.Warn("holding record stopped by another transaction", "error", err)
+		return r, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+	case errors.Is(err, errConstraint):
+		slog.Warn("holding record refused by PostgreSQL", "error", err)
+		return r, FieldErrors{FieldQuantity: "この数量は保存できませんでした。数量を確かめて、もう一度入力してください。"}, nil
+	}
+	return r, nil, err
+}
+
+// DeleteRecord removes the holding record of manual entry with id, and
+// returns it as it was. It returns ErrNotFound when no holding record has the
+// id, and ErrNotManual when the holding record has automatic retrieval or
+// import.
+func (s *Service) DeleteRecord(ctx context.Context, id int64) (StoredRecord, error) {
+	var r StoredRecord
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var err error
+		if r, err = st.LockRecord(ctx, id); err != nil {
+			return err
+		}
+		if !r.Editable() {
+			return ErrNotManual
+		}
+		return st.DeleteRecord(ctx, id)
+	})
+	return r, err
+}

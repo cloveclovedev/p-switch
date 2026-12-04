@@ -30,6 +30,8 @@ type Handler struct {
 	confirm   *template.Template
 	manual    *template.Template
 	holdings  *template.Template
+	records   *template.Template
+	record    *template.Template
 }
 
 // NewHandler parses the templates of the account pages, the asset definition
@@ -45,6 +47,8 @@ func NewHandler(db *sql.DB) *Handler {
 		confirm:   page.MustParse(templates, "templates/delete_confirm.html"),
 		manual:    page.MustParse(templates, "templates/manual_entry.html"),
 		holdings:  page.MustParse(templates, "templates/account_holdings.html"),
+		records:   page.MustParse(templates, "templates/account_records.html"),
+		record:    page.MustParse(templates, "templates/record_form.html"),
 	}
 }
 
@@ -70,6 +74,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /holdings", h.ManualEntry)
 	mux.HandleFunc("GET /accounts/{id}/holdings", h.Holdings)
 	mux.HandleFunc("POST /accounts/{id}/holdings", h.SaveHolding)
+	mux.HandleFunc("GET /accounts/{id}/records", h.Records)
+	mux.HandleFunc("GET /records/{id}/edit", h.EditRecord)
+	mux.HandleFunc("POST /records/{id}", h.UpdateRecord)
+	mux.HandleFunc("GET /records/{id}/delete", h.ConfirmDeleteRecord)
+	mux.HandleFunc("POST /records/{id}/delete", h.DeleteRecord)
 }
 
 // formData is the data of the template of the account form.
@@ -707,6 +716,164 @@ func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status 
 
 func holdingsPath(id int64) string {
 	return editAction(id) + "/holdings"
+}
+
+func recordsPath(id int64) string {
+	return editAction(id) + "/records"
+}
+
+func recordAction(id int64) string {
+	return "/records/" + strconv.FormatInt(id, 10)
+}
+
+// Records answers GET /accounts/{id}/records with every holding record of
+// the account, the newest date first. It also answers for an account that is
+// not in use, and 404 when the account is unknown.
+func (h *Handler) Records(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ar, err := h.service.Records(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.Render(w, h.records, ar)
+}
+
+// recordFormData is the data of the template of the form of a holding
+// record.
+type recordFormData struct {
+	Record StoredRecord
+	// Quantity is the value of the quantity field.
+	Quantity string
+	Errors   FieldErrors
+}
+
+// EditRecord answers GET /records/{id}/edit with the form of the quantity of
+// a holding record of manual entry. It answers 404 when the holding record is
+// unknown, and 409 when it has automatic retrieval or import.
+func (h *Handler) EditRecord(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.service.Record(r.Context(), id)
+	if err == nil && !rec.Editable() {
+		err = ErrNotManual
+	}
+	if h.recordError(w, r, rec, err, notEditableTitle) {
+		return
+	}
+	page.Render(w, h.record, recordFormData{Record: rec, Quantity: rec.Quantity.String()})
+}
+
+// UpdateRecord answers POST /records/{id}. It saves the quantity of the
+// holding record of manual entry and redirects to the holding records of its
+// account, or answers 422 with the form, the entered quantity, and the wrong
+// field. It answers 404 when the holding record is unknown, and 409 when it
+// has automatic retrieval or import.
+func (h *Handler) UpdateRecord(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	quantity := r.PostFormValue(FieldQuantity)
+	rec, errs, err := h.service.EditRecord(r.Context(), id, quantity)
+	if h.recordError(w, r, rec, err, notEditableTitle) {
+		return
+	}
+	if errs != nil {
+		page.RenderStatus(w, h.record, http.StatusUnprocessableEntity, recordFormData{Record: rec, Quantity: quantity, Errors: errs})
+		return
+	}
+	http.Redirect(w, r, recordsPath(rec.AccountID), http.StatusSeeOther)
+}
+
+// ConfirmDeleteRecord answers GET /records/{id}/delete with the confirmation
+// page of the delete of a holding record of manual entry. It deletes nothing.
+// It answers 404 when the holding record is unknown, and 409 when it has
+// automatic retrieval or import.
+func (h *Handler) ConfirmDeleteRecord(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.service.Record(r.Context(), id)
+	if err == nil && !rec.Editable() {
+		err = ErrNotManual
+	}
+	if h.recordError(w, r, rec, err, notDeletableTitle) {
+		return
+	}
+	page.Render(w, h.confirm, deleteData{
+		Title:  "保有記録を削除する",
+		Items:  recordItems(rec),
+		Action: recordAction(id) + "/delete", Back: recordsPath(rec.AccountID), BackLabel: recordsBackLabel,
+	})
+}
+
+// DeleteRecord answers POST /records/{id}/delete. It removes the holding
+// record of manual entry and redirects to the holding records of its account.
+// It answers 404 when the holding record is unknown, and 409 when it has
+// automatic retrieval or import.
+func (h *Handler) DeleteRecord(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	rec, err := h.service.DeleteRecord(r.Context(), id)
+	if h.recordError(w, r, rec, err, notDeletableTitle) {
+		return
+	}
+	http.Redirect(w, r, recordsPath(rec.AccountID), http.StatusSeeOther)
+}
+
+const (
+	notEditableTitle  = "保有記録を編集できません"
+	notDeletableTitle = "保有記録を削除できません"
+	recordsBackLabel  = "保有記録の一覧に戻る"
+)
+
+// notManualMessage is the reason why a page cannot edit or delete a holding
+// record of automatic retrieval or import.
+const notManualMessage = "この保有記録は記録方法が自動取得かインポートなので、画面から編集も削除もできません。手動入力の保有記録だけを編集し、削除できます。"
+
+// recordError answers err of the holding record rec and reports whether it
+// answered: 404 for ErrNotFound, 409 with the page title, the holding record,
+// and the reason for ErrNotManual, and 500 for another error.
+func (h *Handler) recordError(w http.ResponseWriter, r *http.Request, rec StoredRecord, err error, title string) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, ErrNotManual):
+		page.RenderStatus(w, h.confirm, http.StatusConflict, deleteData{
+			Title: title, Items: recordItems(rec), Refusals: []string{notManualMessage},
+			Back: recordsPath(rec.AccountID), BackLabel: recordsBackLabel,
+		})
+	default:
+		serverError(w, err)
+	}
+	return true
+}
+
+// recordItems name the account, the asset, the date, the quantity, and the
+// record method of rec.
+func recordItems(rec StoredRecord) []deleteItem {
+	return []deleteItem{
+		{Label: "口座", Value: rec.AccountName},
+		{Label: "資産", Value: rec.AssetName + "（" + rec.AssetCode + "）"},
+		{Label: "日付", Value: rec.HeldOn.Format(time.DateOnly)},
+		{Label: "数量", Value: rec.Quantity.String()},
+		{Label: "記録方法", Value: rec.Method.Label()},
+	}
 }
 
 func serverError(w http.ResponseWriter, err error) {
