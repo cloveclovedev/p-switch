@@ -4,6 +4,7 @@ package asset
 
 import (
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -459,49 +460,99 @@ type HoldingRecord struct {
 	Quantity decimal.Decimal
 }
 
-// The names of the fields of a holding record form, beside FieldDate.
+// The names of the fields of the asset to add on the holdings form, beside
+// FieldDate. QuantityField and ShownField name the fields of a listed asset.
 const (
 	FieldAsset    = "asset"
 	FieldQuantity = "quantity"
+	// FieldShown is the start of the name of the hidden field that holds
+	// the quantity that the page showed for a listed asset.
+	FieldShown = "shown"
 )
 
 // MaxQuantityLength is the most characters of a quantity. It keeps the value
 // far inside the range of NUMERIC.
 const MaxQuantityLength = 100
 
-// HoldingInput is a holding record as the user entered it.
-type HoldingInput struct {
+// QuantityField returns the name of the quantity field of a listed asset
+// with the id of its asset definition.
+func QuantityField(assetID int64) string {
+	return FieldQuantity + "-" + strconv.FormatInt(assetID, 10)
+}
+
+// ShownField returns the name of the hidden field that holds the quantity
+// that the page showed for a listed asset with the id of its asset
+// definition.
+func ShownField(assetID int64) string {
+	return FieldShown + "-" + strconv.FormatInt(assetID, 10)
+}
+
+// HoldingsInput is the form of the holdings of an account as the user
+// entered it.
+type HoldingsInput struct {
+	Date string
+	// Shown is the quantity that the page showed for each listed asset, by
+	// the id of its asset definition. An asset in Shown is a listed asset.
+	Shown map[int64]string
+	// Quantities is the entered quantity of each listed asset, by the id of
+	// its asset definition.
+	Quantities map[int64]string
+	// Asset and Quantity are the asset to add and its quantity.
 	Asset    string
-	Date     string
 	Quantity string
 }
 
-// Record returns the holding record of the account with id that in
-// describes. The asset is one of assets. The date is not after today, and an
-// empty date is today. The quantity is a decimal number of 0 or more. Every
-// wrong field has an entry in the errors.
-func (in HoldingInput) Record(id int64, today time.Time, assets []AssetDefinition) (HoldingRecord, FieldErrors) {
+// Records returns the holding records of the account with id on the day on
+// that in describes. A listed asset gets a record only when its entered
+// quantity differs as a number from the quantity that the page showed. The
+// added asset gets a record when its asset or quantity is not empty. It is
+// one of assets, and is neither listed nor in held, the quantity held of
+// each asset on that day. A quantity is a decimal number of 0 or more. Every
+// wrong field has an entry in the errors. Records does not check the date.
+// The records of the listed assets come first, in the order of their ids.
+func (in HoldingsInput) Records(id int64, on time.Time, held []Holding, assets []AssetDefinition) ([]HoldingRecord, FieldErrors) {
 	errs := FieldErrors{}
-	r := HoldingRecord{AccountID: id}
-	assetID, err := strconv.ParseInt(strings.TrimSpace(in.Asset), 10, 64)
-	if err != nil || !slices.ContainsFunc(assets, func(d AssetDefinition) bool { return d.ID == assetID }) {
-		errs[FieldAsset] = "資産を一覧から選んでください。"
+	var records []HoldingRecord
+	known := func(assetID int64) bool {
+		return slices.ContainsFunc(assets, func(d AssetDefinition) bool { return d.ID == assetID })
 	}
-	r.AssetID = assetID
-	on, msg := parseDate(in.Date, today)
-	if msg != "" {
-		errs[FieldDate] = msg
+	for _, assetID := range slices.Sorted(maps.Keys(in.Shown)) {
+		field := QuantityField(assetID)
+		q, msg := parseQuantity(in.Quantities[assetID])
+		if msg != "" {
+			errs[field] = msg
+			continue
+		}
+		shown, msg := parseQuantity(in.Shown[assetID])
+		if msg != "" || !known(assetID) {
+			// Only a changed request sends such a listed asset.
+			errs[field] = "この資産の保有数量を読めませんでした。画面を開き直してから、もう一度入力してください。"
+			continue
+		}
+		if !q.Equal(shown) {
+			records = append(records, HoldingRecord{AccountID: id, AssetID: assetID, HeldOn: on, Quantity: q})
+		}
 	}
-	r.HeldOn = on
-	q, msg := parseQuantity(in.Quantity)
-	if msg != "" {
-		errs[FieldQuantity] = msg
+	asset := strings.TrimSpace(in.Asset)
+	if asset != "" || strings.TrimSpace(in.Quantity) != "" {
+		assetID, err := strconv.ParseInt(asset, 10, 64)
+		_, listed := in.Shown[assetID]
+		switch {
+		case err != nil || !known(assetID):
+			errs[FieldAsset] = "資産を一覧から選んでください。"
+		case listed || slices.ContainsFunc(held, func(h Holding) bool { return h.AssetID == assetID }):
+			errs[FieldAsset] = "この資産は上の表にあります。表の数量を変えてください。"
+		}
+		q, msg := parseQuantity(in.Quantity)
+		if msg != "" {
+			errs[FieldQuantity] = msg
+		}
+		records = append(records, HoldingRecord{AccountID: id, AssetID: assetID, HeldOn: on, Quantity: q})
 	}
-	r.Quantity = q
 	if len(errs) > 0 {
-		return HoldingRecord{}, errs
+		return nil, errs
 	}
-	return r, nil
+	return records, nil
 }
 
 // parseQuantity returns the quantity in s, or the message for a wrong one.

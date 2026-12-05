@@ -26,8 +26,9 @@ func (p *accountPages) insertHolding(t *testing.T, account, asset int64, heldOn,
 	}
 }
 
-// holdingRow finds the name and the quantity of one row of the holdings.
-var holdingRow = regexp.MustCompile(`<tr class="border-b"><td[^>]*>([^<]*)<br>.*?</td><td[^>]*>([^<]*)</td></tr>`)
+// holdingRow finds the name and the value of the quantity field of one row of
+// the holdings.
+var holdingRow = regexp.MustCompile(`<tr class="border-b"><td[^>]*>([^<]*)<br>.*?</td><td[^>]*><input[^>]* value="([^"]*)"`)
 
 // holdings returns the quantity of each asset name on the page at path, which
 // must answer 200.

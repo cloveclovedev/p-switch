@@ -73,7 +73,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /assets/{id}/delete", h.DeleteAsset)
 	mux.HandleFunc("GET /holdings", h.ManualEntry)
 	mux.HandleFunc("GET /accounts/{id}/holdings", h.Holdings)
-	mux.HandleFunc("POST /accounts/{id}/holdings", h.SaveHolding)
+	mux.HandleFunc("POST /accounts/{id}/holdings", h.SaveHoldings)
 	mux.HandleFunc("GET /accounts/{id}/records", h.Records)
 	mux.HandleFunc("GET /records/{id}/edit", h.EditRecord)
 	mux.HandleFunc("POST /records/{id}", h.UpdateRecord)
@@ -625,48 +625,81 @@ func (h *Handler) ManualEntry(w http.ResponseWriter, r *http.Request) {
 // holdingsData is the data of the template of the holdings of an account.
 type holdingsData struct {
 	AccountHoldings
-	// Date is the date of the date field, which the form of a holding record
-	// also sends.
+	// Date is the date of the date field, which the holdings form also
+	// sends.
 	Date string
-	// Assets are every asset definition, for the form of a holding record.
+	// Rows are the listed assets with their quantity fields.
+	Rows []quantityRow
+	// Assets are every asset definition, for the asset to add.
 	Assets []AssetDefinition
-	// Input is the asset and the quantity of the form of a holding record.
-	Input HoldingInput
+	// Input is the entered values of the holdings form.
+	Input HoldingsInput
 	// Posted is true on the answer to a refused save.
 	Posted bool
 	Errors FieldErrors
 }
 
+// quantityRow is one listed asset with its quantity field.
+type quantityRow struct {
+	Holding
+	// Field is the name of the quantity field, and Value its value.
+	Field string
+	Value string
+	// ShownField is the name of the hidden field of the quantity that the
+	// page showed, and Shown its value.
+	ShownField string
+	Shown      string
+	// Error is the message of a wrong quantity.
+	Error string
+}
+
 // Holdings answers GET /accounts/{id}/holdings with the quantity held of each
 // asset of the account on the date of the query, which is today when it is
-// empty, and the form of a holding record. It answers 422 with the date field
-// when the date is wrong, and 404 when the account is unknown, not in use, or
-// has automatic retrieval.
+// empty, and the holdings form. It answers 422 with the date field when the
+// date is wrong, and 404 when the account is unknown, not in use, or has
+// automatic retrieval.
 func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	h.renderHoldings(w, r, http.StatusOK, id, HoldingInput{Date: r.URL.Query().Get(FieldDate)}, nil)
+	h.renderHoldings(w, r, http.StatusOK, id, HoldingsInput{Date: r.URL.Query().Get(FieldDate)}, nil)
 }
 
-// SaveHolding answers POST /accounts/{id}/holdings. It saves one holding
-// record of manual entry and redirects to the holdings on its date, or answers
-// 422 with the holdings page, the entered values, and the wrong fields. It
+// SaveHoldings answers POST /accounts/{id}/holdings. It saves the changed
+// quantities and the added asset as holding records of manual entry in one
+// transaction, and redirects to the holdings on their date. It answers 422
+// with the holdings page, the entered values, and the wrong fields. It
 // answers 404 when the account is unknown, not in use, or has automatic
 // retrieval.
-func (h *Handler) SaveHolding(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) SaveHoldings(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	in := HoldingInput{
-		// Record trims the asset too; the trimmed value selects the option.
-		Asset:    strings.TrimSpace(r.PostFormValue(FieldAsset)),
-		Date:     r.PostFormValue(FieldDate),
-		Quantity: r.PostFormValue(FieldQuantity),
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	on, errs, err := h.service.SaveHolding(r.Context(), id, in)
+	in := HoldingsInput{
+		// Records trims the asset too; the trimmed value selects the option.
+		Asset:      strings.TrimSpace(r.PostForm.Get(FieldAsset)),
+		Date:       r.PostForm.Get(FieldDate),
+		Quantity:   r.PostForm.Get(FieldQuantity),
+		Shown:      map[int64]string{},
+		Quantities: map[int64]string{},
+	}
+	for name, values := range r.PostForm {
+		text, ok := strings.CutPrefix(name, FieldShown+"-")
+		if !ok {
+			continue
+		}
+		if assetID, err := strconv.ParseInt(text, 10, 64); err == nil && ShownField(assetID) == name {
+			in.Shown[assetID] = values[0]
+			in.Quantities[assetID] = r.PostForm.Get(QuantityField(assetID))
+		}
+	}
+	on, errs, err := h.service.SaveHoldings(r.Context(), id, in)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -683,9 +716,10 @@ func (h *Handler) SaveHolding(w http.ResponseWriter, r *http.Request) {
 }
 
 // renderHoldings answers status with the holdings of the account with id on
-// the date of in, the form of a holding record with the values of in, and
-// errs. A wrong date answers 422 with the date field.
-func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status int, id int64, in HoldingInput, errs FieldErrors) {
+// the date of in, the holdings form with the values of in, and errs. On a
+// GET, each quantity field holds the quantity held. A wrong date answers 422
+// with the date field.
+func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status int, id int64, in HoldingsInput, errs FieldErrors) {
 	ah, dateErrs, err := h.service.Holdings(r.Context(), id, in.Date)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
@@ -710,6 +744,18 @@ func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status 
 	data := holdingsData{AccountHoldings: ah, Date: in.Date, Assets: assets, Input: in, Posted: r.Method == http.MethodPost, Errors: errs}
 	if dateErrs == nil {
 		data.Date = ah.On.Format(time.DateOnly)
+	}
+	for _, held := range ah.Holdings {
+		row := quantityRow{Holding: held, Field: QuantityField(held.AssetID), Value: held.Quantity.String(),
+			ShownField: ShownField(held.AssetID), Shown: held.Quantity.String()}
+		// A refused save keeps the entered quantity and the quantity that
+		// the page showed. An asset that the post did not list starts anew.
+		if shown, ok := in.Shown[held.AssetID]; ok {
+			row.Value = in.Quantities[held.AssetID]
+			row.Shown = shown
+		}
+		row.Error = errs[row.Field]
+		data.Rows = append(data.Rows, row)
 	}
 	page.RenderStatus(w, h.holdings, status, data)
 }
