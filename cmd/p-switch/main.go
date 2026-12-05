@@ -23,6 +23,7 @@ import (
 	"github.com/mkuri/p-switch/internal/core/httpserver"
 	"github.com/mkuri/p-switch/internal/core/page"
 	"github.com/mkuri/p-switch/internal/dashboard"
+	"github.com/mkuri/p-switch/internal/monitor"
 )
 
 const usage = `Usage: p-switch <subcommand> [flags]
@@ -156,6 +157,7 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
 	asset.NewHandler(db).Routes(mux)
+	monitor.NewHandler(db).Routes(mux)
 	mux.Handle("GET /static/", page.Static())
 	mux.HandleFunc("GET /livez", health.Livez)
 	mux.HandleFunc("GET /readyz", health.Readyz(db.PingContext))

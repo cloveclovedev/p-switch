@@ -29,6 +29,13 @@ package "internal/asset/" {
   [templates/accounts.html, account_form.html\ntemplates/assets.html, asset_form.html\ntemplates/manual_entry.html, account_holdings.html\ntemplates/account_records.html, record_form.html\ntemplates/delete_confirm.html] as assetTemplates
 }
 
+package "internal/monitor/" {
+  [handler.go\nGET /job-runs, adds its route] as monitorHandler
+  [domain.go\nrun, result label,\ntimes in Japan time] as monitorDomain
+  [store.go\nSQL of job_runs:\nlast run of each job] as monitorStore
+  [templates/job_runs.html] as monitorTemplates
+}
+
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
 }
@@ -53,6 +60,7 @@ cloud "External services" as ext
 web --> handler : wires
 web --> dashboard : wires
 web --> assetHandler : wires with the database
+web --> monitorHandler : wires with the database
 worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
@@ -82,6 +90,11 @@ assetHandler --> page : renders with
 assetService --> assetDomain
 assetService --> assetStore
 assetStore --> db
+monitorHandler --> monitorStore
+monitorHandler --> monitorTemplates : embeds
+monitorHandler --> page : renders with
+monitorStore --> monitorDomain
+monitorStore --> db
 handler --> page
 page --> css : embeds
 tailwind --> input : reads
