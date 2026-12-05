@@ -470,6 +470,10 @@ const (
 	FieldShown = "shown"
 )
 
+// staleRowMessage is the message of a listed asset whose shown quantity or
+// asset definition the save cannot use.
+const staleRowMessage = "この資産の保有数量を読めませんでした。画面を開き直してから、もう一度入力してください。"
+
 // MaxQuantityLength is the most characters of a quantity. It keeps the value
 // far inside the range of NUMERIC.
 const MaxQuantityLength = 100
@@ -504,7 +508,8 @@ type HoldingsInput struct {
 
 // Records returns the holding records of the account with id on the day on
 // that in describes. A listed asset gets a record only when its entered
-// quantity differs as a number from the quantity that the page showed. The
+// quantity differs as a number from the quantity that the page showed, and
+// then it is one of assets. The
 // added asset gets a record when its asset or quantity is not empty. It is
 // one of assets, and is neither listed nor in held, the quantity held of
 // each asset on that day. A quantity is a decimal number of 0 or more. Every
@@ -524,9 +529,11 @@ func (in HoldingsInput) Records(id int64, on time.Time, held []Holding, assets [
 			continue
 		}
 		shown, msg := parseQuantity(in.Shown[assetID])
-		if msg != "" || !known(assetID) {
-			// Only a changed request sends such a listed asset.
-			errs[field] = "この資産の保有数量を読めませんでした。画面を開き直してから、もう一度入力してください。"
+		// Only a changed request sends a wrong shown quantity. The asset
+		// definition of a listed asset can be gone after a delete of its last
+		// holding record; an unchanged quantity of it saves nothing.
+		if msg != "" || (!q.Equal(shown) && !known(assetID)) {
+			errs[field] = staleRowMessage
 			continue
 		}
 		if !q.Equal(shown) {
@@ -575,3 +582,66 @@ func parseQuantity(s string) (decimal.Decimal, string) {
 	}
 	return q, ""
 }
+
+// RecordMethod says how a holding record was saved.
+type RecordMethod string
+
+// The record methods of a holding record.
+const (
+	RecordAutomatic RecordMethod = "automatic"
+	RecordManual    RecordMethod = "manual"
+	RecordImport    RecordMethod = "import"
+)
+
+// Label is the word of the glossary for m.
+func (m RecordMethod) Label() string {
+	switch m {
+	case RecordAutomatic:
+		return "自動取得"
+	case RecordManual:
+		return "手動入力"
+	case RecordImport:
+		return "インポート"
+	default:
+		return string(m)
+	}
+}
+
+// StoredRecord is one saved holding record, with the names of its account and
+// its asset definition.
+type StoredRecord struct {
+	ID          int64
+	AccountID   int64
+	AccountName string
+	// AssetID, AssetName, and AssetCode are those of the asset definition.
+	AssetID   int64
+	AssetName string
+	AssetCode string
+	// HeldOn is the day in Japan time, at midnight in UTC.
+	HeldOn     time.Time
+	Quantity   decimal.Decimal
+	Method     RecordMethod
+	RecordedAt time.Time
+}
+
+// Editable reports whether a page can edit and delete r: only a holding
+// record of manual entry.
+func (r StoredRecord) Editable() bool {
+	return r.Method == RecordManual
+}
+
+// RecordedAtJapan is the time of saving of r in Japan time, to the minute.
+func (r StoredRecord) RecordedAtJapan() string {
+	return r.RecordedAt.In(japan).Format("2006-01-02 15:04")
+}
+
+// AccountRecords is every holding record of one account.
+type AccountRecords struct {
+	Account Account
+	// Records are in the order of the date, the newest first.
+	Records []StoredRecord
+}
+
+// ErrNotEditable means that a page cannot edit or delete the holding record,
+// because it has automatic retrieval or import.
+var ErrNotEditable = errors.New("asset: holding record not editable")
