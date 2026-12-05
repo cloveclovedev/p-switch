@@ -237,26 +237,29 @@ func TestHoldingsSave_UnreadableBody(t *testing.T) {
 	p.insertHolding(t, account, fund, "2020-01-10", "1")
 	p.insertHolding(t, old, fund, "2020-01-10", "1")
 	checkSaved(t, p.act(t, "/accounts/"+idText(old)+"/not-in-use"))
+	p.insertHolding(t, auto, fund, "2020-01-10", "1")
 	before := p.records(t, account)
+	beforeAuto := p.records(t, auto)
 	beforeOld := p.records(t, old)
 
-	post := func(account int64) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, holdingsPath(account), strings.NewReader(FieldQuantity+"=%zz"))
+	post := func(id int64) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, holdingsPath(id), strings.NewReader(FieldQuantity+"=%zz"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
 		p.mux.ServeHTTP(rec, req)
 		return rec
 	}
 	// The account comes before the body.
-	for _, account := range []int64{999999, auto, old} {
-		if rec := post(account); rec.Code != http.StatusNotFound {
-			t.Errorf("POST an unreadable body to the account %d = %d, want %d", account, rec.Code, http.StatusNotFound)
+	for _, notManual := range []int64{999999, auto, old} {
+		if rec := post(notManual); rec.Code != http.StatusNotFound {
+			t.Errorf("POST an unreadable body to the account %d = %d, want %d", notManual, rec.Code, http.StatusNotFound)
 		}
 	}
 	if rec := post(account); rec.Code != http.StatusBadRequest {
 		t.Errorf("POST an unreadable body = %d, want %d", rec.Code, http.StatusBadRequest)
 	}
 	p.checkNoNewRecords(t, account, before)
+	p.checkNoNewRecords(t, auto, beforeAuto)
 	p.checkNoNewRecords(t, old, beforeOld)
 }
 
