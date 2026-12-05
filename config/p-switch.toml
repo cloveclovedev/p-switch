@@ -14,3 +14,18 @@ ssl_mode = "disable"
 # The file that holds the password. P_SWITCH_DATABASE_PASSWORD_FILE overrides
 # the path.
 password_file = "/run/secrets/postgres_password"
+
+[worker]
+# The IANA name of the time zone of the times of the jobs.
+time_zone = "Asia/Tokyo"
+# Each job has its own table with the times of day of its runs, HH:MM in 24
+# hours, in the time zone above:
+#
+# [worker.jobs.<job name>]
+# times = ["06:00", "18:00"]
+
+[healthchecks]
+# The base address of the pings of the job results.
+ping_url = "https://hc-ping.com"
+# The file that holds the ping key. Without it, worker sends no ping.
+# P_SWITCH_HEALTHCHECKS_PING_KEY_FILE sets the path.
