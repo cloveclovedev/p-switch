@@ -48,7 +48,8 @@ package "internal/core/" {
   [page\nlayout.html, render a page, /static/] as page
   [page/static/app.css\nnot in git] as css
   [database\nopen PostgreSQL] as database
-  [other provider-neutral foundations\n(logging, jobs; not written yet)] as core
+  [job\nmatch the jobs with the settings,\nrun each job at its set times] as job
+  [other provider-neutral foundations\n(logging; not written yet)] as core
 }
 
 file "config/p-switch.toml" as settings
@@ -70,6 +71,8 @@ web --> page : wires /static/
 web --> database : opens
 worker --> config : loads
 worker --> database : opens and pings
+worker --> job : runs the list of jobs
+job --> config : takes the times\nand the time zone
 web ..> platform : wires
 worker ..> platform : wires
 
