@@ -164,14 +164,14 @@ func TestRun_MissedJobRunsOnceAtTheStart(t *testing.T) {
 	tokyo := loadLocation(t, "Asia/Tokyo")
 	synctest.Test(t, func(t *testing.T) {
 		// The fake clock starts at 2000-01-01 09:00 in Tokyo. The last run of
-		// the job is before the set times 18:00 and 06:00 of two days, and
-		// before 06:00 of the start day: three passed set times.
+		// the job is at 1999-12-31 00:00, before three passed set times:
+		// 12-31 06:00, 12-31 18:00, and 01-01 06:00.
 		began := time.Now()
 		var r recorder
 		s := Schedule{Location: tokyo, Jobs: []Scheduled{
 			{r.job("prices", nil), times("06:00", "18:00")},
 		}}
-		runFrom(t, s, map[string]time.Time{"prices": time.Date(1999, 12, 30, 12, 0, 0, 0, tokyo)}, 48*time.Hour)
+		runFrom(t, s, map[string]time.Time{"prices": time.Date(1999, 12, 31, 0, 0, 0, 0, tokyo)}, 48*time.Hour)
 		at := func(day, hour int) start { return start{"prices", time.Date(2000, 1, day, hour, 0, 0, 0, tokyo)} }
 		checkStarts(t, r.got(), []start{{"prices", began}, at(1, 18), at(2, 6), at(2, 18), at(3, 6)})
 	})
