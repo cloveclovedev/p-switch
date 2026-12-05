@@ -14,9 +14,9 @@ endif
 while (The termination signal has not come?) is (yes)
   #FFE0E0:Take the job with the earliest set time,\nthe first in the list when times are equal;
   repeat
-    #FFE0E0:Wait with a timer of the standard library;
+    #FFE0E0:Wait with a timer of the standard library,\nat most one minute;
   repeat while (time.Now() is before the set time?) is (yes, early)
-  #FFE0E0:Note now, and run the job;\nlog the start, and the end or the error;
+  #FFE0E0:Note now, and run the job;\nlog the start, and the end or the error;\na panic of the job is a failure;
   #FFE0E0:Next set time of the job:\nthe first one after the noted now;
 endwhile (no)
 :Close the database and stop;
