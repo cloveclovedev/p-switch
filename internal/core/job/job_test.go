@@ -246,9 +246,14 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 
 func TestRun_WaitsAtMostAMinuteAtATime(t *testing.T) {
 	var buf bytes.Buffer
-	old := slog.Default()
+	// slog.SetDefault also changes the output and the flags of the log package.
+	old, oldWriter, oldFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		log.SetOutput(oldWriter)
+		log.SetFlags(oldFlags)
+	})
 	setTime := time.Date(2000, 1, 1, 3, 0, 0, 0, time.UTC)
 	synctest.Test(t, func(t *testing.T) {
 		var r recorder
@@ -298,6 +303,27 @@ func TestRun_PanicIsAFailure(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("log does not hold %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestCall_PanicKeepsAnError(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"error", context.DeadlineExceeded, "panic: context deadline exceeded"},
+		{"text", "made-up panic", "panic: made-up panic"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stack, err := call(t.Context(), Job{Name: "panics", Run: func(context.Context) error { panic(tt.value) }})
+			if stack == nil || err == nil || err.Error() != tt.want {
+				t.Fatalf("call = %d bytes of stack, %v, want a stack and %q", len(stack), err, tt.want)
+			}
+			if e, ok := tt.value.(error); ok && !errors.Is(err, e) {
+				t.Errorf("errors.Is(%v, %v) = false, want true", err, e)
+			}
+		})
 	}
 }
 

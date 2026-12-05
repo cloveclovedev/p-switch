@@ -170,11 +170,19 @@ func run(ctx context.Context, j Job) {
 }
 
 // call calls j.Run and recovers a panic of it. After a panic, it returns the
-// stack, and the panic as an error.
+// stack, and the panic as an error that wraps a panic value of type error.
 func call(ctx context.Context, j Job) (stack []byte, err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			stack, err = debug.Stack(), fmt.Errorf("panic: %v", r)
+		r := recover()
+		if r == nil {
+			return
+		}
+		stack = debug.Stack()
+		// A panic with an error keeps that error for errors.Is and errors.As.
+		if e, ok := r.(error); ok {
+			err = fmt.Errorf("panic: %w", e)
+		} else {
+			err = fmt.Errorf("panic: %v", r)
 		}
 	}()
 	return nil, j.Run(ctx)
