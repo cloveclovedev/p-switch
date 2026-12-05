@@ -67,6 +67,8 @@ func TestNext(t *testing.T) {
 			time.Date(2026, 1, 31, 12, 0, 0, 0, tokyo), time.Date(2026, 2, 1, 0, 0, 0, 0, tokyo)},
 		{"across a change of daylight saving time", times("12:00"), newYork,
 			time.Date(2026, 3, 7, 13, 0, 0, 0, newYork), time.Date(2026, 3, 8, 12, 0, 0, 0, newYork)},
+		{"no times", nil, tokyo,
+			time.Date(2026, 1, 10, 6, 0, 0, 0, tokyo), time.Time{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Next(tt.times, tt.loc, tt.after); !got.Equal(tt.want) {
@@ -243,6 +245,18 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 func TestRun_NoJobWaitsForTheEnd(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		runFor(t, Schedule{Location: time.UTC}, 24*time.Hour)
+	})
+}
+
+func TestRun_JobWithNoTimesNeverRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("no-times", nil), nil},
+			{r.job("daily", nil), times("10:00")},
+		}}
+		runFor(t, s, 24*time.Hour)
+		checkStarts(t, r.got(), []start{{"daily", time.Date(2000, 1, 1, 10, 0, 0, 0, time.UTC)}})
 	})
 }
 

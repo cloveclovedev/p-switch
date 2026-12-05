@@ -57,7 +57,8 @@ func Plan(jobs []Job, settings config.Worker) (Schedule, error) {
 
 // Next returns the first set time after the moment after. times are times of
 // day in loc. For a time of day that a change of daylight saving time skips or
-// repeats, time.Date picks the moment.
+// repeats, time.Date picks the moment. For an empty times, Next returns the
+// zero time.
 func Next(times []config.TimeOfDay, loc *time.Location, after time.Time) time.Time {
 	local := after.In(loc)
 	var next time.Time
@@ -80,7 +81,7 @@ func Next(times []config.TimeOfDay, loc *time.Location, after time.Time) time.Ti
 // Run runs each job at its set times, one job at a time, until ctx ends. It
 // waits for the earliest set time with a timer, and waits again when the timer
 // fires early. A set time that passes during a run starts the job once, right
-// after the run. A failed job does not stop Run. When ctx ends during a run,
+// after the run. A job with no times never runs. A failed job does not stop Run. When ctx ends during a run,
 // Run returns after the job returns.
 func (s Schedule) Run(ctx context.Context) {
 	start := time.Now()
@@ -102,10 +103,14 @@ func (s Schedule) Run(ctx context.Context) {
 }
 
 // earliest returns the index of the earliest time of next, the first one of
-// equal times. It returns -1 when next is empty.
+// equal times. It leaves out the zero time of a job with no times. It returns
+// -1 when no time is left.
 func earliest(next []time.Time) int {
 	found := -1
 	for i, t := range next {
+		if t.IsZero() {
+			continue
+		}
 		if found < 0 || t.Before(next[found]) {
 			found = i
 		}
