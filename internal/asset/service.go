@@ -261,10 +261,19 @@ func (s *Service) ManualAccount(ctx context.Context, id int64) (Account, error) 
 	if err != nil {
 		return Account{}, err
 	}
-	if !a.InUse || a.UpdateMethod != UpdateManual {
-		return Account{}, ErrNotFound
+	if err := manualEntry(a); err != nil {
+		return Account{}, err
 	}
 	return a, nil
+}
+
+// manualEntry returns ErrNotFound when the account a is not in use or has
+// automatic retrieval.
+func manualEntry(a Account) error {
+	if !a.InUse || a.UpdateMethod != UpdateManual {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Holdings returns the quantity held of each asset of the account with id on
@@ -314,8 +323,8 @@ func (s *Service) SaveHoldings(ctx context.Context, id int64, in HoldingsInput) 
 		if err != nil {
 			return err
 		}
-		if !a.InUse || a.UpdateMethod != UpdateManual {
-			return ErrNotFound
+		if err := manualEntry(a); err != nil {
+			return err
 		}
 		assets, err := st.ListAssets(ctx)
 		if err != nil {
