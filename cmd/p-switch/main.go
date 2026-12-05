@@ -176,8 +176,8 @@ func workerJobs() []job.Job {
 }
 
 // worker connects to PostgreSQL and runs the jobs of schedule until ctx ends or
-// the process gets SIGTERM or SIGINT. It fails when PostgreSQL does not answer
-// within limit.
+// the process gets SIGTERM or SIGINT. It records each run in PostgreSQL. It
+// fails when PostgreSQL does not answer within limit.
 func worker(ctx context.Context, cfg config.Database, limit time.Duration, schedule job.Schedule) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -196,7 +196,7 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration, sched
 		return err
 	}
 	slog.Info("worker started", "database_host", cfg.Host)
-	schedule.Run(ctx)
+	schedule.Run(ctx, job.NewStore(db))
 	if err := db.Close(); err != nil {
 		return fmt.Errorf("close the database: %w", err)
 	}

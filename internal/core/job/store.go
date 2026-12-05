@@ -1,0 +1,57 @@
+package job
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// recordLimit limits the write of one run record, so that a database that
+// does not answer keeps the next job waiting for at most this time.
+const recordLimit = 10 * time.Second
+
+// emptyReason is the reason of a failure whose error has only white space as
+// its text. job_runs refuses an empty reason.
+const emptyReason = "error with no text"
+
+// result returns the result of r for job_runs, and the reason of a failure.
+// The reason is NULL for a success.
+func (r Run) result() (result string, reason sql.NullString) {
+	if r.Err == nil {
+		return "success", sql.NullString{}
+	}
+	text := r.Err.Error()
+	// strings.TrimSpace removes the characters of unicode.White_Space, the
+	// same list as the constraint job_runs_failure_reason_not_empty.
+	if strings.TrimSpace(text) == "" {
+		text = emptyReason
+	}
+	return "failure", sql.NullString{String: text, Valid: true}
+}
+
+// Store writes the run records in PostgreSQL.
+type Store struct {
+	db *sql.DB
+}
+
+// NewStore returns a store on db.
+func NewStore(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+
+// Record adds r to job_runs as one row.
+func (s *Store) Record(ctx context.Context, r Run) error {
+	ctx, cancel := context.WithTimeout(ctx, recordLimit)
+	defer cancel()
+	result, reason := r.result()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO job_runs
+		(job_name, started_at, ended_at, result, failure_reason)
+		VALUES ($1, $2, $3, $4, $5)`,
+		r.JobName, r.StartedAt, r.EndedAt, result, reason)
+	if err != nil {
+		return fmt.Errorf("record the run of job %q: %w", r.JobName, err)
+	}
+	return nil
+}
