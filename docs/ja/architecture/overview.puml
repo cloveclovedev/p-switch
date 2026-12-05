@@ -24,7 +24,7 @@ package "internal/dashboard/" {
 package "internal/asset/" {
   [handler.go\n/accounts, /assets, /holdings,\nand /records pages, adds its routes] as assetHandler
   [service.go\nregister, edit, read the quantity held,\nsave the changed quantities together,\nedit and delete a manual holding record] as assetService
-  [domain.go\naccount, asset definition, holding,\ncheck the fields and the date] as assetDomain
+  [domain.go\naccount, asset definition, holding,\nstored record and whether it is editable,\ncheck the fields and the date] as assetDomain
   [store.go\nSQL of accounts, asset_definitions,\nand holding_records] as assetStore
   [templates/accounts.html, account_form.html\ntemplates/assets.html, asset_form.html\ntemplates/manual_entry.html, account_holdings.html\ntemplates/account_records.html, record_form.html\ntemplates/delete_confirm.html] as assetTemplates
 }
