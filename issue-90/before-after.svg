@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="540" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="360" y1="12" x2="360" y2="288" stroke="#999999" stroke-dasharray="4 4"/>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C62828"/></marker></defs>
+  <!-- Before -->
+  <rect x="120" y="48" width="120" height="36" rx="4" fill="#F1F1F1" stroke="#333333"/>
+  <text x="180" y="71" text-anchor="middle">worker</text>
+  <line x1="180" y1="84" x2="180" y2="118" stroke="#333333" marker-end="url(#a)"/>
+  <text x="188" y="106" font-size="12">connects, waits</text>
+  <rect x="30" y="122" width="300" height="160" rx="6" fill="#FAFAFA" stroke="#333333"/>
+  <text x="180" y="142" text-anchor="middle" font-size="13">PostgreSQL</text>
+  <rect x="60" y="154" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="180" y="172" text-anchor="middle">accounts</text>
+  <rect x="60" y="186" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="180" y="204" text-anchor="middle">asset_definitions</text>
+  <rect x="60" y="218" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="180" y="236" text-anchor="middle">holding_records</text>
+  <text x="180" y="268" text-anchor="middle" font-size="12" fill="#666666">no table holds a run of a job</text>
+  <!-- After -->
+  <rect x="480" y="48" width="120" height="36" rx="4" fill="#F1F1F1" stroke="#333333"/>
+  <text x="540" y="71" text-anchor="middle">worker</text>
+  <line x1="540" y1="84" x2="540" y2="118" stroke="#C62828" stroke-dasharray="5 3" marker-end="url(#r)"/>
+  <text x="548" y="106" font-size="12" fill="#C62828">later: one row per run</text>
+  <rect x="390" y="122" width="300" height="160" rx="6" fill="#FAFAFA" stroke="#333333"/>
+  <text x="540" y="142" text-anchor="middle" font-size="13">PostgreSQL</text>
+  <rect x="420" y="154" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="540" y="172" text-anchor="middle">accounts</text>
+  <rect x="420" y="186" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="540" y="204" text-anchor="middle">asset_definitions</text>
+  <rect x="420" y="218" width="240" height="26" fill="#FFFFFF" stroke="#666666"/><text x="540" y="236" text-anchor="middle">holding_records</text>
+  <rect x="420" y="250" width="240" height="26" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/><text x="540" y="268" text-anchor="middle" fill="#C62828">job_runs (new, with CHECKs, index)</text>
+</svg>
