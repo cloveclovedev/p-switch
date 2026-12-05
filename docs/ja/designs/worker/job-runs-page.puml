@@ -8,6 +8,7 @@ actor "user" as user
 package "web" {
   [core/page/layout.html\nlink to /job-runs] as layout
   [monitor/handler.go\nGET /job-runs] as handler #FFE0E0
+  [monitor/service.go\nread the last run of each job] as service #FFE0E0
   [monitor/store.go\nlast run of each job] as store #FFE0E0
   [monitor/templates/job_runs.html\ntimes in Japan time,\nresult, reason of a failure] as template #FFE0E0
 }
@@ -20,7 +21,8 @@ database "PostgreSQL" {
 
 user --> layout : follows the link
 user --> handler : GET /job-runs
-handler --> store
+handler --> service
+service --> store
 store --> runs : SELECT DISTINCT ON (job_name)\nORDER BY job_name, started_at DESC, id DESC
 handler --> template : renders
 worker --> runs : inserts one row\nafter the run ends

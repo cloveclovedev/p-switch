@@ -15,7 +15,7 @@ var templates embed.FS
 
 // Handler answers the requests for the page of the run records.
 type Handler struct {
-	store   *Store
+	service *Service
 	jobRuns *template.Template
 }
 
@@ -24,7 +24,7 @@ type Handler struct {
 // the page calls it.
 func NewHandler(db *sql.DB) *Handler {
 	return &Handler{
-		store:   NewStore(db),
+		service: NewService(NewStore(db)),
 		jobRuns: page.MustParse(templates, "templates/job_runs.html"),
 	}
 }
@@ -41,7 +41,7 @@ type jobRunsData struct {
 
 // JobRuns answers GET /job-runs with the last run of each job.
 func (h *Handler) JobRuns(w http.ResponseWriter, r *http.Request) {
-	runs, err := h.store.LastRuns(r.Context())
+	runs, err := h.service.LastRuns(r.Context())
 	if err != nil {
 		slog.Error("serve the page of the run records", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)

@@ -31,6 +31,7 @@ package "internal/asset/" {
 
 package "internal/monitor/" {
   [handler.go\nGET /job-runs, adds its route] as monitorHandler
+  [service.go\nread the last run of each job] as monitorService
   [domain.go\nrun, result label,\ntimes in Japan time] as monitorDomain
   [store.go\nSQL of job_runs:\nlast run of each job] as monitorStore
   [templates/job_runs.html] as monitorTemplates
@@ -90,7 +91,8 @@ assetHandler --> page : renders with
 assetService --> assetDomain
 assetService --> assetStore
 assetStore --> db
-monitorHandler --> monitorStore
+monitorHandler --> monitorService
+monitorService --> monitorStore
 monitorHandler --> monitorTemplates : embeds
 monitorHandler --> page : renders with
 monitorStore --> monitorDomain
