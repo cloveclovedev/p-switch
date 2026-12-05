@@ -171,6 +171,14 @@ func TestWebRoutes_AccountPages(t *testing.T) {
 	}
 }
 
+func TestWebRoutes_JobRunsPage(t *testing.T) {
+	mux := webRoutes(nil)
+	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/job-runs", nil))
+	if want := "GET /job-runs"; pattern != want {
+		t.Errorf("pattern = %q, want %q", pattern, want)
+	}
+}
+
 func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), timeout)
 	if err != nil {
