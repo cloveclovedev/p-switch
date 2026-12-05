@@ -2,6 +2,7 @@ package asset
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -225,6 +226,38 @@ func TestHoldingsSave_AddedAsset(t *testing.T) {
 	if rec := p.save(t, 999999, "2020-02-01", map[int64]string{fund: "2"}, "", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("POST holdings of an unknown account = %d, want %d", rec.Code, http.StatusNotFound)
 	}
+}
+
+func TestHoldingsSave_UnreadableBody(t *testing.T) {
+	p := newAccountPages(t)
+	account := p.register(t, "Example Bank", UpdateManual)
+	auto := p.register(t, "Auto Exchange", UpdateAutomatic)
+	old := p.register(t, "Old Bank", UpdateManual)
+	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
+	p.insertHolding(t, account, fund, "2020-01-10", "1")
+	p.insertHolding(t, old, fund, "2020-01-10", "1")
+	checkSaved(t, p.act(t, "/accounts/"+idText(old)+"/not-in-use"))
+	before := p.records(t, account)
+	beforeOld := p.records(t, old)
+
+	post := func(account int64) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, holdingsPath(account), strings.NewReader(FieldQuantity+"=%zz"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		p.mux.ServeHTTP(rec, req)
+		return rec
+	}
+	// The account comes before the body.
+	for _, account := range []int64{999999, auto, old} {
+		if rec := post(account); rec.Code != http.StatusNotFound {
+			t.Errorf("POST an unreadable body to the account %d = %d, want %d", account, rec.Code, http.StatusNotFound)
+		}
+	}
+	if rec := post(account); rec.Code != http.StatusBadRequest {
+		t.Errorf("POST an unreadable body = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+	p.checkNoNewRecords(t, account, before)
+	p.checkNoNewRecords(t, old, beforeOld)
 }
 
 func TestHoldingsSave_SaveBetweenPageAndPost(t *testing.T) {
