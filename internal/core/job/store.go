@@ -22,7 +22,9 @@ func (r Run) result() (result string, reason sql.NullString) {
 	if r.Err == nil {
 		return "success", sql.NullString{}
 	}
-	text := r.Err.Error()
+	// PostgreSQL text refuses a NUL byte and invalid UTF-8, so both become
+	// U+FFFD.
+	text := strings.ToValidUTF8(strings.ReplaceAll(r.Err.Error(), "\x00", "\uFFFD"), "\uFFFD")
 	// strings.TrimSpace removes the characters of unicode.White_Space, the
 	// same list as the constraint job_runs_failure_reason_not_empty.
 	if strings.TrimSpace(text) == "" {

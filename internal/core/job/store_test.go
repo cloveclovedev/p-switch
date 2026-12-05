@@ -59,6 +59,7 @@ func TestRun_RecordsEachRun(t *testing.T) {
 		{"succeeds", nil, "success", sql.NullString{}},
 		{"fails", errors.New("made-up failure"), "failure", sql.NullString{String: "made-up failure", Valid: true}},
 		{"fails-with-blank-error", errors.New(" \n"), "failure", sql.NullString{String: emptyReason, Valid: true}},
+		{"fails-with-binary-error", errors.New("bad\x00response\xff"), "failure", sql.NullString{String: "bad\uFFFDresponse\uFFFD", Valid: true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			before := recordedRuns(t, db)
@@ -87,9 +88,12 @@ func TestRun_RecordsEachRun(t *testing.T) {
 			if got.startedAt.After(jobStart) {
 				t.Errorf("started_at = %v, after the start of the job at %v", got.startedAt, jobStart)
 			}
-			// PostgreSQL keeps microseconds.
-			if got.endedAt.Before(jobReturn.Truncate(time.Microsecond)) {
-				t.Errorf("ended_at = %v, before the job returned at %v", got.endedAt, jobReturn)
+			// ended_at follows the monotonic clock from started_at, so it may
+			// differ from time.Now() by some microseconds. The run in the row
+			// covers the job when it lasts as long as the job, in the
+			// microseconds that PostgreSQL keeps.
+			if run, job := got.endedAt.Sub(got.startedAt), jobReturn.Sub(jobStart); run < job-time.Microsecond {
+				t.Errorf("ended_at = %v, %v after started_at, shorter than the job of %v", got.endedAt, run, job)
 			}
 		})
 	}
@@ -107,6 +111,9 @@ func TestRunResult(t *testing.T) {
 		{"failure in spaces", errors.New(" made-up failure\n"), "failure", sql.NullString{String: " made-up failure\n", Valid: true}},
 		{"empty error", errors.New(""), "failure", sql.NullString{String: emptyReason, Valid: true}},
 		{"error of white space", errors.New("\t　\n"), "failure", sql.NullString{String: emptyReason, Valid: true}},
+		{"NUL byte", errors.New("bad\x00response"), "failure", sql.NullString{String: "bad\uFFFDresponse", Valid: true}},
+		{"invalid UTF-8", errors.New("bad response \xff\xfe"), "failure", sql.NullString{String: "bad response \uFFFD", Valid: true}},
+		{"only a NUL byte", errors.New("\x00"), "failure", sql.NullString{String: "\uFFFD", Valid: true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			result, reason := Run{JobName: "example", Err: tt.err}.result()
