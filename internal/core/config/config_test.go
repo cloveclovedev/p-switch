@@ -206,6 +206,9 @@ func TestLoad_RejectsWrongWorker(t *testing.T) {
 		{"empty time zone", "[worker]\ntime_zone = \"\"\n", "worker.time_zone is empty"},
 		{"local time zone", "[worker]\ntime_zone = \"Local\"\n", `worker.time_zone is "Local"`},
 		{"unknown time zone", "[worker]\ntime_zone = \"Test/Nowhere\"\n", "worker.time_zone: unknown time zone Test/Nowhere"},
+		{"time zone in lower case", "[worker]\ntime_zone = \"asia/tokyo\"\n", "worker.time_zone: unknown time zone asia/tokyo"},
+		{"time zone with one part in lower case", "[worker]\ntime_zone = \"America/new_york\"\n", "worker.time_zone: unknown time zone America/new_york"},
+		{"UTC in lower case", "[worker]\ntime_zone = \"utc\"\n", "worker.time_zone: unknown time zone utc"},
 		{"unknown key", workerTable + "zone = \"UTC\"\n", "unknown key: worker.zone"},
 		{"key in other case", "[worker]\nTime_zone = \"UTC\"\n", "unknown key: worker.Time_zone"},
 		{"empty times", job("[]"), "worker.jobs.test-job.times is empty"},
@@ -245,7 +248,13 @@ func TestLoad_RejectsWrongHealthchecks(t *testing.T) {
 		{"address with another scheme", "[healthchecks]\nping_url = \"ftp://ping.example\"\n", `healthchecks.ping_url is "ftp://ping.example"`},
 		{"address with no scheme", "[healthchecks]\nping_url = \"ping.example\"\n", `healthchecks.ping_url is "ping.example"`},
 		{"address with no host", "[healthchecks]\nping_url = \"https://\"\n", `healthchecks.ping_url is "https://"`},
-		{"address that does not parse", "[healthchecks]\nping_url = \"https://ping.example:port\"\n", "healthchecks.ping_url: "},
+		{"address that does not parse", "[healthchecks]\nping_url = \"https://ping.example:port\"\n", "healthchecks.ping_url: invalid port"},
+		{"address with a port and no host name", "[healthchecks]\nping_url = \"https://:443\"\n", `healthchecks.ping_url is "https://:443"`},
+		{"address with user information", "[healthchecks]\nping_url = \"https://test-user@ping.example\"\n", "healthchecks.ping_url holds user information"},
+		{"address with a query", "[healthchecks]\nping_url = \"https://ping.example/?x=1\"\n", "want no query and no fragment"},
+		{"address with an empty query", "[healthchecks]\nping_url = \"https://ping.example/?\"\n", "want no query and no fragment"},
+		{"address with a fragment", "[healthchecks]\nping_url = \"https://ping.example/#f\"\n", "want no query and no fragment"},
+		{"address with an empty fragment", "[healthchecks]\nping_url = \"https://ping.example/#\"\n", "want no query and no fragment"},
 		{"unknown key", "[healthchecks]\nping_key = \"test\"\n", "unknown key: healthchecks.ping_key"},
 		{"key in other case", "[healthchecks]\nPing_url = \"https://ping.example\"\n", "unknown key: healthchecks.Ping_url"},
 	} {
@@ -255,6 +264,16 @@ func TestLoad_RejectsWrongHealthchecks(t *testing.T) {
 			checkError(t, err, path, tt.problem)
 		})
 	}
+	t.Run("credential stays out of the error", func(t *testing.T) {
+		for _, address := range []string{"https://test-user:test-secret@ping.example", "https://test-user:test-secret@ping.example:port"} {
+			path := writeFile(t, validTables+"[healthchecks]\nping_url = \""+address+"\"\n")
+			_, err := Load(path)
+			checkError(t, err, path, "healthchecks.ping_url")
+			if err != nil && strings.Contains(err.Error(), "test-secret") {
+				t.Errorf("error = %q, want no credential", err)
+			}
+		}
+	})
 	t.Run("key file from the environment without address", func(t *testing.T) {
 		path := writeFile(t, validTables)
 		t.Setenv("P_SWITCH_HEALTHCHECKS_PING_KEY_FILE", "/other/ping_key")

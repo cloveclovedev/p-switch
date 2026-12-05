@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -226,6 +227,10 @@ func (w *Worker) validate() error {
 	if err != nil {
 		return fmt.Errorf("worker.time_zone: %w", err)
 	}
+	if !exactZoneName(w.TimeZone) {
+		// The same text as the error of LoadLocation on Linux.
+		return fmt.Errorf("worker.time_zone: unknown time zone %s", w.TimeZone)
+	}
 	w.Location = location
 	names := slices.Sorted(maps.Keys(w.Jobs))
 	for _, name := range names {
@@ -236,6 +241,35 @@ func (w *Worker) validate() error {
 		w.Jobs[name] = job
 	}
 	return nil
+}
+
+// zoneDirs holds the directories of the zone files that time.LoadLocation
+// reads on Unix, in its order.
+var zoneDirs = []string{"/usr/share/zoneinfo", "/usr/share/lib/zoneinfo", "/usr/lib/locale/TZ", "/etc/zoneinfo"}
+
+// exactZoneName reports whether name matches the name of its zone file in
+// case. A file system that ignores case, such as the one of macOS, opens
+// "asia/tokyo", but Linux refuses it. The data that the time package holds
+// itself compares names exactly, so a name outside zoneDirs is exact.
+func exactZoneName(name string) bool {
+	if name == "UTC" {
+		// LoadLocation knows UTC without a file.
+		return true
+	}
+	for _, dir := range zoneDirs {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			continue
+		}
+		for _, part := range strings.Split(name, "/") {
+			entries, err := os.ReadDir(dir)
+			if err != nil || !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == part }) {
+				return false
+			}
+			dir = filepath.Join(dir, part)
+		}
+		return true
+	}
+	return true
 }
 
 func (j *Job) validate(name string) error {
@@ -307,10 +341,24 @@ func (h Healthchecks) validate() error {
 	}
 	u, err := url.Parse(h.PingURL)
 	if err != nil {
+		// The error of Parse repeats the address, which can hold a credential.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return fmt.Errorf("healthchecks.ping_url: %w", err)
 	}
-	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+	if u.User != nil {
+		// The value is not in the error, because it holds a credential.
+		return errors.New("healthchecks.ping_url holds user information, want no credential in the settings file")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" {
 		return fmt.Errorf("healthchecks.ping_url is %q, want an http or https address", h.PingURL)
+	}
+	// The ping key and the slug follow the base address, so a query or a
+	// fragment would hold them.
+	if strings.ContainsAny(h.PingURL, "?#") {
+		return fmt.Errorf("healthchecks.ping_url is %q, want no query and no fragment", h.PingURL)
 	}
 	return nil
 }
