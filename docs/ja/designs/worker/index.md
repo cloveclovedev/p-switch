@@ -143,10 +143,11 @@ Status: Draft
 | `started_at` | ジョブを呼ぶ前の`time.Now()` |
 | `ended_at` | ジョブが返ったあとの`startedAt.Add(time.Since(startedAt))` |
 | `result` | ジョブが`nil`を返したら`success`、エラーを返したかpanicしたら`failure` |
-| `failure_reason` | `failure`のときだけ、エラーの文字列。panicは`panic: `で始まる |
+| `failure_reason` | `failure`のときだけ、エラーの文字列。panicは`panic: `で始まる。NULの文字と正しくないUTF-8は`U+FFFD`に置き換える |
 
 - 理由: 行を足すのはジョブが返ってからなので、動いている途中の実行には行がない（上の「1行は、終わった1回の実行を表す」）。
-- エラーの文字列が空か、`unicode.White_Space`の文字だけのときは、`failure_reason`に`error with no text`を書く。制約`job_runs_failure_reason_not_empty`が空の理由を断り、失敗した実行の行が残らなくなるのを防ぐ。
+- エラーの文字列のNULの文字（`0x00`）と、UTF-8として正しくないバイト列は、それぞれ`U+FFFD`に置き換える。PostgreSQLの`text`は両方を断るので、そのままでは失敗した実行の行が残らない。外部のサービスの応答をそのまま含むエラーでも、行が残る。
+- 置き換えたあとのエラーの文字列が空か、`unicode.White_Space`の文字だけのときは、`failure_reason`に`error with no text`を書く。制約`job_runs_failure_reason_not_empty`が空の理由を断り、失敗した実行の行が残らなくなるのを防ぐ。
 - `INSERT`が失敗したら、ログの`job run not recorded`にジョブの名前とエラーを残し、次のジョブを待つ。記録の失敗で`worker`は止まらない。その実行の行は残らない。
 - 1回の`INSERT`は長くても10秒で打ち切る。PostgreSQLが応答しなくても、次のジョブが待ち続けない。
 - `INSERT`はジョブと同じ`context`で動く。ジョブの途中で終了の合図を受けると、`INSERT`は失敗し、行は残らない。この実行の扱いは、まだ決めない（`PSW-DEPLOY-003`）。
