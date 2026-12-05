@@ -4,18 +4,24 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
 
 // Config holds the settings of p-switch.
 type Config struct {
-	HTTP     HTTP     `toml:"http"`
-	Database Database `toml:"database"`
+	HTTP         HTTP         `toml:"http"`
+	Database     Database     `toml:"database"`
+	Worker       Worker       `toml:"worker"`
+	Healthchecks Healthchecks `toml:"healthchecks"`
 }
 
 // HTTP holds the settings of the HTTP server.
@@ -36,18 +42,65 @@ type Database struct {
 	PasswordFile string `toml:"password_file"`
 }
 
+// Worker holds the settings of the schedule of worker.
+type Worker struct {
+	// TimeZone is the IANA name of the time zone of the times of the jobs.
+	TimeZone string `toml:"time_zone"`
+	// Jobs holds the settings of each job by the name of the job.
+	Jobs map[string]Job `toml:"jobs"`
+	// Location is the checked TimeZone.
+	Location *time.Location `toml:"-"`
+}
+
+// Job holds the settings of one job of worker.
+type Job struct {
+	// Times holds the times of day of the runs, as HH:MM in 24 hours.
+	Times []string `toml:"times"`
+	// TimesOfDay holds the checked Times in the same order.
+	TimesOfDay []TimeOfDay `toml:"-"`
+}
+
+// TimeOfDay is a time of day in the time zone of worker.
+type TimeOfDay struct {
+	Hour   int
+	Minute int
+}
+
+// Healthchecks holds the settings of the pings to Healthchecks.io. The ping key
+// itself is never a setting.
+type Healthchecks struct {
+	// PingURL is the base address of the pings.
+	PingURL string `toml:"ping_url"`
+	// PingKeyFile is the path of the file that holds the ping key. Without it,
+	// worker sends no ping.
+	PingKeyFile string `toml:"ping_key_file"`
+}
+
 // The environment variables that override a setting, for the values that
 // change by deployment.
 const (
-	envDatabaseHost         = "P_SWITCH_DATABASE_HOST"
-	envDatabasePasswordFile = "P_SWITCH_DATABASE_PASSWORD_FILE"
+	envDatabaseHost            = "P_SWITCH_DATABASE_HOST"
+	envDatabasePasswordFile    = "P_SWITCH_DATABASE_PASSWORD_FILE"
+	envHealthchecksPingKeyFile = "P_SWITCH_HEALTHCHECKS_PING_KEY_FILE"
 )
 
-// knownKeys holds the exact name of each table and key of Config.
+// knownKeys holds the exact name of each table and key of Config, except the
+// tables and keys below worker.jobs. isJobKey checks those.
 var knownKeys = []string{
 	"http", "http.address",
 	"database", "database.host", "database.port", "database.name",
 	"database.user", "database.ssl_mode", "database.password_file",
+	"worker", "worker.time_zone", "worker.jobs",
+	"healthchecks", "healthchecks.ping_url", "healthchecks.ping_key_file",
+}
+
+// isJobKey reports whether key is the table of a job or its times. The name of
+// a job is free here, and validate checks it.
+func isJobKey(key toml.Key) bool {
+	if len(key) < 3 || key[0] != "worker" || key[1] != "jobs" {
+		return false
+	}
+	return len(key) == 3 || len(key) == 4 && key[3] == "times"
 }
 
 var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
@@ -81,6 +134,7 @@ func (c *Config) override() error {
 	}{
 		{envDatabaseHost, &c.Database.Host},
 		{envDatabasePasswordFile, &c.Database.PasswordFile},
+		{envHealthchecksPingKeyFile, &c.Healthchecks.PingKeyFile},
 	} {
 		value, ok := os.LookupEnv(o.name)
 		if !ok {
@@ -104,17 +158,24 @@ func parse(data string) (Config, error) {
 	// a known key only in case.
 	var unknown []string
 	for _, key := range meta.Keys() {
-		if name := key.String(); !slices.Contains(knownKeys, name) {
+		if name := key.String(); !slices.Contains(knownKeys, name) && !isJobKey(key) {
 			unknown = append(unknown, name)
 		}
 	}
 	if len(unknown) > 0 {
 		return Config{}, fmt.Errorf("unknown key: %s", strings.Join(unknown, ", "))
 	}
+	// Decode ignores a value of another type for a map. An implicit table has no
+	// type.
+	if t := meta.Type("worker", "jobs"); t != "" && t != "Hash" {
+		return Config{}, errors.New("worker.jobs is not a table")
+	}
 	return cfg, nil
 }
 
-func (c Config) validate() error {
+// validate checks the settings, and fills the checked values of Worker and of
+// each Job.
+func (c *Config) validate() error {
 	if c.HTTP.Address == "" {
 		return errors.New("http.address is empty")
 	}
@@ -125,7 +186,13 @@ func (c Config) validate() error {
 	if port == "" {
 		return fmt.Errorf("http.address %q has no port", c.HTTP.Address)
 	}
-	return c.Database.validate()
+	if err := c.Database.validate(); err != nil {
+		return err
+	}
+	if err := c.Worker.validate(); err != nil {
+		return err
+	}
+	return c.Healthchecks.validate()
 }
 
 func (d Database) validate() error {
@@ -144,6 +211,106 @@ func (d Database) validate() error {
 	}
 	if !slices.Contains(sslModes, d.SSLMode) {
 		return fmt.Errorf("database.ssl_mode is %q, want one of: %s", d.SSLMode, strings.Join(sslModes, ", "))
+	}
+	return nil
+}
+
+func (w *Worker) validate() error {
+	switch w.TimeZone {
+	case "":
+		return errors.New("worker.time_zone is empty")
+	case "Local":
+		return errors.New(`worker.time_zone is "Local", want an IANA name such as "Asia/Tokyo"`)
+	}
+	location, err := time.LoadLocation(w.TimeZone)
+	if err != nil {
+		return fmt.Errorf("worker.time_zone: %w", err)
+	}
+	w.Location = location
+	names := slices.Sorted(maps.Keys(w.Jobs))
+	for _, name := range names {
+		job := w.Jobs[name]
+		if err := job.validate(name); err != nil {
+			return err
+		}
+		w.Jobs[name] = job
+	}
+	return nil
+}
+
+func (j *Job) validate(name string) error {
+	if !validJobName(name) {
+		return fmt.Errorf("worker.jobs: job name %q, want only a-z, 0-9, and -", name)
+	}
+	key := "worker.jobs." + name + ".times"
+	if len(j.Times) == 0 {
+		return fmt.Errorf("%s is empty", key)
+	}
+	j.TimesOfDay = make([]TimeOfDay, 0, len(j.Times))
+	for i, value := range j.Times {
+		t, ok := parseTimeOfDay(value)
+		if !ok {
+			return fmt.Errorf("%s[%d] is %q, want HH:MM in 24 hours", key, i, value)
+		}
+		if slices.Contains(j.TimesOfDay, t) {
+			return fmt.Errorf("%s holds %q twice", key, value)
+		}
+		j.TimesOfDay = append(j.TimesOfDay, t)
+	}
+	return nil
+}
+
+func validJobName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		if !('a' <= r && r <= 'z' || '0' <= r && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// parseTimeOfDay reads value as HH:MM in 24 hours, with two digits each.
+func parseTimeOfDay(value string) (TimeOfDay, bool) {
+	hh, mm, ok := strings.Cut(value, ":")
+	if !ok || len(hh) != 2 || len(mm) != 2 {
+		return TimeOfDay{}, false
+	}
+	hour, hourOK := parseDigits(hh)
+	minute, minuteOK := parseDigits(mm)
+	if !hourOK || !minuteOK || hour > 23 || minute > 59 {
+		return TimeOfDay{}, false
+	}
+	return TimeOfDay{Hour: hour, Minute: minute}, true
+}
+
+// parseDigits reads s as a number of ASCII digits only. strconv.Atoi alone
+// also accepts a sign.
+func parseDigits(s string) (int, bool) {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil
+}
+
+func (h Healthchecks) validate() error {
+	if h.PingURL == "" {
+		if h.PingKeyFile != "" {
+			return errors.New("healthchecks.ping_url is empty, want it with healthchecks.ping_key_file")
+		}
+		return nil
+	}
+	u, err := url.Parse(h.PingURL)
+	if err != nil {
+		return fmt.Errorf("healthchecks.ping_url: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("healthchecks.ping_url is %q, want an http or https address", h.PingURL)
 	}
 	return nil
 }

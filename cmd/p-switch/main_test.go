@@ -19,8 +19,8 @@ import (
 // timeout only bounds a test that would otherwise hang.
 const timeout = 8 * time.Second
 
-// databaseConfig holds valid database settings for the tests that connect to
-// no database.
+// databaseConfig holds valid database and worker settings for the tests that
+// connect to no database.
 const databaseConfig = `
 [database]
 host = "127.0.0.1"
@@ -29,6 +29,9 @@ name = "p_switch"
 user = "p_switch"
 ssl_mode = "disable"
 password_file = "postgres_password"
+
+[worker]
+time_zone = "UTC"
 `
 
 func listenLoopback(t *testing.T) net.Listener {

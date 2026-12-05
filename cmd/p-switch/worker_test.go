@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -30,6 +31,7 @@ func TestMain(m *testing.M) {
 	// The tests do not use the overrides of the developer.
 	os.Unsetenv("P_SWITCH_DATABASE_HOST")
 	os.Unsetenv("P_SWITCH_DATABASE_PASSWORD_FILE")
+	os.Unsetenv("P_SWITCH_HEALTHCHECKS_PING_KEY_FILE")
 	os.Exit(m.Run())
 }
 
@@ -46,6 +48,9 @@ name = %q
 user = %q
 ssl_mode = %q
 password_file = %q
+
+[worker]
+time_zone = "UTC"
 `, db.Host, db.Port, db.Name, db.User, db.SSLMode, db.PasswordFile))
 }
 
@@ -203,6 +208,23 @@ func TestWorker_ConnectsAndStopsOnSignal(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	// The password file of the committed settings is only in the container.
+	t.Setenv("P_SWITCH_DATABASE_PASSWORD_FILE", databasetest.WritePasswordFile(t, rand.Text()))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	// The context ends before the ping, so worker stops cleanly after it read
+	// the settings.
+	if err := run(ctx, []string{"worker"}, io.Discard, nil); err != nil {
+		t.Errorf("run = %v, want nil", err)
+	}
 }
 
 func TestWorker_RejectsPasswordFile(t *testing.T) {
