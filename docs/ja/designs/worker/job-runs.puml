@@ -1,0 +1,25 @@
+@startuml job-runs
+title worker and the table of the run records
+skinparam shadowing false
+hide circle
+hide methods
+allowmixing
+
+rectangle "worker" as worker
+rectangle "job" as job
+
+entity "job_runs" as runs #FFE0E0 {
+  * id : bigint, identity, primary key
+  --
+  * job_name : text, not empty
+  * started_at : timestamptz, finite
+  * ended_at : timestamptz, finite,\n  not before started_at
+  * result : text,\n  'success' or 'failure'
+  failure_reason : text,\n  only for a failure,\n  not only white space
+  --
+  index (job_name, started_at)
+}
+
+worker --> job : "runs"
+worker --> runs : "inserts one row\nafter the run ends"
+@enduml
