@@ -253,18 +253,38 @@ func (s *Service) ManualAccounts(ctx context.Context) ([]Account, error) {
 	return s.store.ListManual(ctx)
 }
 
+// ManualAccount returns the account with id. It returns ErrNotFound when no
+// account has the id, and when the account is not in use or has automatic
+// retrieval.
+func (s *Service) ManualAccount(ctx context.Context, id int64) (Account, error) {
+	a, err := s.store.Get(ctx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	if err := manualEntry(a); err != nil {
+		return Account{}, err
+	}
+	return a, nil
+}
+
+// manualEntry returns ErrNotFound when the account a is not in use or has
+// automatic retrieval.
+func manualEntry(a Account) error {
+	if !a.InUse || a.UpdateMethod != UpdateManual {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // Holdings returns the quantity held of each asset of the account with id on
 // the day of date. An empty date is today in Japan time. It returns
 // ErrNotFound when no account has the id, and when the account is not in use
 // or has automatic retrieval. When the date is wrong, it returns only the
 // account, today, and the wrong field.
 func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountHoldings, FieldErrors, error) {
-	a, err := s.store.Get(ctx, id)
+	a, err := s.ManualAccount(ctx, id)
 	if err != nil {
 		return AccountHoldings{}, nil, err
-	}
-	if !a.InUse || a.UpdateMethod != UpdateManual {
-		return AccountHoldings{}, nil, ErrNotFound
 	}
 	now := today()
 	on, msg := parseDate(date, now)
@@ -303,8 +323,8 @@ func (s *Service) SaveHoldings(ctx context.Context, id int64, in HoldingsInput) 
 		if err != nil {
 			return err
 		}
-		if !a.InUse || a.UpdateMethod != UpdateManual {
-			return ErrNotFound
+		if err := manualEntry(a); err != nil {
+			return err
 		}
 		assets, err := st.ListAssets(ctx)
 		if err != nil {

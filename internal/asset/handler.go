@@ -673,10 +673,20 @@ func (h *Handler) Holdings(w http.ResponseWriter, r *http.Request) {
 // transaction, and redirects to the holdings on their date. It answers 422
 // with the holdings page, the entered values, and the wrong fields. It
 // answers 404 when the account is unknown, not in use, or has automatic
-// retrieval.
+// retrieval, before it reads the body, and 400 when the body cannot be read.
 func (h *Handler) SaveHoldings(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	// The save checks the account again under a lock.
+	_, err := h.service.ManualAccount(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
