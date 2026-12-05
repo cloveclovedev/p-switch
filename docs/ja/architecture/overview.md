@@ -30,7 +30,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認を関数で受け取り、`internal/core/database`を知らない | なし |
 | `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | なし |
 | `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る | なし |
-| `internal/core/database/schema` | PostgreSQLのスキーマ。`schema.sql`を正とし、Atlasで作ったマイグレーションのファイルと`atlas.sum`を`migrations/`に置く。どちらも`embed`で持つ | [口座と資産の定義](../designs/asset/index.md) |
+| `internal/core/database/schema` | PostgreSQLのスキーマ。`schema.sql`を正とし、Atlasで作ったマイグレーションのファイルと`atlas.sum`を`migrations/`に置く。どちらも`embed`で持つ | [口座と資産の定義](../designs/asset/index.md)、[workerの共通の動作](../designs/worker/index.md) |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる。コミットしたマイグレーションを適用したPostgreSQLも立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
 
