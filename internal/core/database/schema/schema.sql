@@ -88,9 +88,11 @@ CREATE TABLE job_runs (
   CONSTRAINT job_runs_job_name_not_empty CHECK (job_name <> ''),
   CONSTRAINT job_runs_result_check CHECK (result IN ('success', 'failure')),
   CONSTRAINT job_runs_ended_at_not_before_started_at CHECK (ended_at >= started_at),
-  -- Only a failure has a reason, and the reason is not empty.
+  CONSTRAINT job_runs_times_finite CHECK (isfinite(started_at) AND isfinite(ended_at)),
+  -- Only a failure has a reason, and the reason is not only white space.
+  -- The same list as accounts_name_trimmed.
   CONSTRAINT job_runs_failure_reason_items CHECK ((failure_reason IS NOT NULL) = (result = 'failure')),
-  CONSTRAINT job_runs_failure_reason_not_empty CHECK (failure_reason <> '')
+  CONSTRAINT job_runs_failure_reason_not_empty CHECK (btrim(failure_reason, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000') <> '')
 );
 
 -- For the last run of each job.

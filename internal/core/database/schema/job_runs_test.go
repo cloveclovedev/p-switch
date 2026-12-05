@@ -44,6 +44,7 @@ func TestJobRuns_AcceptsValidRows(t *testing.T) {
 	}{
 		{"success", func(r *jobRunRow) {}},
 		{"failure with a reason", func(r *jobRunRow) { r.result, r.failureReason = "failure", "example error" }},
+		{"failure with a reason in spaces", func(r *jobRunRow) { r.result, r.failureReason = "failure", " example error\n" }},
 		{"same start and end", func(r *jobRunRow) { r.endedAt = r.startedAt }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,6 +73,12 @@ func TestJobRuns_RefusesWrongRows(t *testing.T) {
 		{"success with a reason", func(r *jobRunRow) { r.failureReason = "example error" }, "job_runs_failure_reason_items"},
 		{"failure without a reason", func(r *jobRunRow) { r.result = "failure" }, "job_runs_failure_reason_items"},
 		{"failure with an empty reason", func(r *jobRunRow) { r.result, r.failureReason = "failure", "" }, "job_runs_failure_reason_not_empty"},
+		{"failure with a reason of spaces", func(r *jobRunRow) { r.result, r.failureReason = "failure", "   " }, "job_runs_failure_reason_not_empty"},
+		{"failure with a reason of a newline", func(r *jobRunRow) { r.result, r.failureReason = "failure", "\n" }, "job_runs_failure_reason_not_empty"},
+		{"failure with a reason of an ideographic space", func(r *jobRunRow) { r.result, r.failureReason = "failure", "\u3000" }, "job_runs_failure_reason_not_empty"},
+		{"start at minus infinity", func(r *jobRunRow) { r.startedAt = "-infinity" }, "job_runs_times_finite"},
+		{"end at infinity", func(r *jobRunRow) { r.endedAt = "infinity" }, "job_runs_times_finite"},
+		{"start and end at infinity", func(r *jobRunRow) { r.startedAt, r.endedAt = "infinity", "infinity" }, "job_runs_times_finite"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := validJobRun()
