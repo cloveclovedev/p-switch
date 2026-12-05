@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,11 +66,14 @@ var rowPattern = regexp.MustCompile(`(?s)<tr role="row" class="border-b max-sm:f
 var tagPattern = regexp.MustCompile(`<[^>]*>`)
 
 // rows returns the cells of each row of the table on body, without the tags.
+// A row can have fewer cells than the table, so that a test reports it.
 func rows(body string) [][]string {
 	var rows [][]string
 	for _, row := range rowPattern.FindAllString(body, -1) {
+		// The cells end with </td>, and the end of the row follows them.
+		parts := strings.Split(row, "</td>")
 		var cells []string
-		for _, cell := range strings.Split(row, "</td>")[:5] {
+		for _, cell := range parts[:len(parts)-1] {
 			cells = append(cells, tagPattern.ReplaceAllString(cell, ""))
 		}
 		rows = append(rows, cells)
@@ -105,11 +109,21 @@ func TestJobRunsPage_ShowsLastRunOfEachJob(t *testing.T) {
 		t.Fatalf("rows = %q, want %q", got, want)
 	}
 	for i := range want {
-		for j := range want[i] {
-			if got[i][j] != want[i][j] {
-				t.Errorf("rows = %q, want %q", got, want)
-			}
+		if !slices.Equal(got[i], want[i]) {
+			t.Errorf("row %d = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+func TestJobRunsPage_SameStartShowsRunSavedLast(t *testing.T) {
+	p := newJobRunsPage(t)
+	p.insert(t, Run{JobName: "example-prices", StartedAt: at(1, 0, 0), EndedAt: at(1, 0, 1), Result: ResultSuccess})
+	p.insert(t, Run{JobName: "example-prices", StartedAt: at(1, 0, 0), EndedAt: at(1, 0, 2),
+		Result: ResultFailure, FailureReason: "example saved last"})
+
+	got := rows(p.show(t))
+	if len(got) != 1 || len(got[0]) != 5 || got[0][3] != "失敗" || got[0][4] != "example saved last" {
+		t.Errorf("rows = %q, want one row of the run saved last", got)
 	}
 }
 
@@ -127,7 +141,7 @@ func TestJobRunsPage_ShowsReasonOfFailure(t *testing.T) {
 		t.Errorf("body = %q, want %q in it", body, want)
 	}
 	got := rows(body)
-	if len(got) != 1 || got[0][3] != "失敗" {
+	if len(got) != 1 || len(got[0]) != 5 || got[0][3] != "失敗" {
 		t.Errorf("rows = %q, want one row with the result 失敗", got)
 	}
 }
@@ -137,7 +151,7 @@ func TestJobRunsPage_TimesInJapan(t *testing.T) {
 	p.insert(t, Run{JobName: "example-prices", StartedAt: at(15, 30, 0), EndedAt: at(15, 31, 5), Result: ResultSuccess})
 
 	got := rows(p.show(t))
-	if len(got) != 1 || got[0][1] != "2026-03-11 00:30:00" || got[0][2] != "2026-03-11 00:31:05" {
+	if len(got) != 1 || len(got[0]) != 5 || got[0][1] != "2026-03-11 00:30:00" || got[0][2] != "2026-03-11 00:31:05" {
 		t.Errorf("rows = %q, want the start 2026-03-11 00:30:00 and the end 2026-03-11 00:31:05", got)
 	}
 }
