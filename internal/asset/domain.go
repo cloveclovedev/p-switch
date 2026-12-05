@@ -470,6 +470,10 @@ const (
 	FieldShown = "shown"
 )
 
+// staleRowMessage is the message of a listed asset whose shown quantity or
+// asset definition the save cannot use.
+const staleRowMessage = "この資産の保有数量を読めませんでした。画面を開き直してから、もう一度入力してください。"
+
 // MaxQuantityLength is the most characters of a quantity. It keeps the value
 // far inside the range of NUMERIC.
 const MaxQuantityLength = 100
@@ -504,7 +508,8 @@ type HoldingsInput struct {
 
 // Records returns the holding records of the account with id on the day on
 // that in describes. A listed asset gets a record only when its entered
-// quantity differs as a number from the quantity that the page showed. The
+// quantity differs as a number from the quantity that the page showed, and
+// then it is one of assets. The
 // added asset gets a record when its asset or quantity is not empty. It is
 // one of assets, and is neither listed nor in held, the quantity held of
 // each asset on that day. A quantity is a decimal number of 0 or more. Every
@@ -524,9 +529,11 @@ func (in HoldingsInput) Records(id int64, on time.Time, held []Holding, assets [
 			continue
 		}
 		shown, msg := parseQuantity(in.Shown[assetID])
-		if msg != "" || !known(assetID) {
-			// Only a changed request sends such a listed asset.
-			errs[field] = "この資産の保有数量を読めませんでした。画面を開き直してから、もう一度入力してください。"
+		// Only a changed request sends a wrong shown quantity. The asset
+		// definition of a listed asset can be gone after a delete of its last
+		// holding record; an unchanged quantity of it saves nothing.
+		if msg != "" || (!q.Equal(shown) && !known(assetID)) {
+			errs[field] = staleRowMessage
 			continue
 		}
 		if !q.Equal(shown) {

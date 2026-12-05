@@ -248,3 +248,35 @@ func TestRecordPages_OtherRecordMethods(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordPages_StaleHoldingsPageAfterDelete(t *testing.T) {
+	p := newAccountPages(t)
+	account := p.register(t, "Example Bank", UpdateManual)
+	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
+	coin := p.registerAsset(t, assetForm(FieldName, "Coin B", FieldCode, "CB01"))
+	last := p.insertMethodRecord(t, account, fund, "2020-01-10", "5", "manual")
+	p.insertMethodRecord(t, account, coin, "2020-01-10", "1", "manual")
+	// The holdings page in another tab still lists Fund A after the delete.
+	checkToRecords(t, p.act(t, recordAction(last)+"/delete"), account)
+	shown := map[int64]string{fund: "5", coin: "1"}
+
+	rec := p.saveShown(t, account, "2020-01-10", shown, map[int64]string{fund: "abc", coin: "2"}, "", "")
+	checkAssetRefused(t, rec, "数量は半角の数字と小数点で入力してください。",
+		`id="`+QuantityField(fund)+`-error"`, `id="`+QuantityField(fund)+`" name="`+QuantityField(fund)+`" type="text" inputmode="decimal" value="abc"`,
+		`value="2"`, "Fund A")
+	if got := p.holdings(t, holdingsPath(account)+"?date=2020-01-10"); len(got) != 1 || got["Coin B"] != "1" {
+		t.Errorf("holdings = %v, want only Coin B with 1", got)
+	}
+
+	// With the asset definition gone too, an unchanged quantity saves the rest.
+	checkAssetSaved(t, p.act(t, assetPath(fund)+"/delete"))
+	checkEntered(t, p.saveShown(t, account, "2020-01-10", shown, map[int64]string{fund: "5", coin: "2"}, "", ""), account, "2020-01-10")
+	p.checkHoldings(t, holdingsPath(account)+"?date=2020-01-10", map[string]string{"Coin B": "2"})
+
+	// A changed quantity of the gone asset shows its error on top of the form.
+	rec = p.saveShown(t, account, "2020-01-10", shown, map[int64]string{fund: "6", coin: "2"}, "", "")
+	checkAssetRefused(t, rec, `role="alert">`+staleRowMessage)
+	if n := len(p.records(t, account)); n != 1 {
+		t.Errorf("records = %d, want 1", n)
+	}
+}

@@ -1,12 +1,14 @@
 package asset
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"embed"
 	"errors"
 	"html/template"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -757,7 +759,37 @@ func (h *Handler) renderHoldings(w http.ResponseWriter, r *http.Request, status 
 		row.Error = errs[row.Field]
 		data.Rows = append(data.Rows, row)
 	}
+	data.Rows, data.Errors = staleRows(data.Rows, in, assets, errs)
 	page.RenderStatus(w, h.holdings, status, data)
+}
+
+// staleRows adds to rows a row for each asset that the post listed but that
+// has no quantity held now, because a delete removed its last holding record.
+// The row keeps the entered quantity and its error. When the asset definition
+// is gone too, no row can name the asset, so its error goes to the top of the
+// form. The rows stay in the order of the ids of the asset definitions.
+func staleRows(rows []quantityRow, in HoldingsInput, assets []AssetDefinition, errs FieldErrors) ([]quantityRow, FieldErrors) {
+	for _, assetID := range slices.Sorted(maps.Keys(in.Shown)) {
+		if slices.ContainsFunc(rows, func(row quantityRow) bool { return row.AssetID == assetID }) {
+			continue
+		}
+		field := QuantityField(assetID)
+		i := slices.IndexFunc(assets, func(d AssetDefinition) bool { return d.ID == assetID })
+		if i < 0 {
+			if msg := errs[field]; msg != "" && errs[FieldForm] == "" {
+				errs[FieldForm] = msg
+			}
+			continue
+		}
+		d := assets[i]
+		rows = append(rows, quantityRow{
+			Holding: Holding{AssetID: assetID, Name: d.Name, Code: d.Code},
+			Field:   field, Value: in.Quantities[assetID],
+			ShownField: ShownField(assetID), Shown: in.Shown[assetID], Error: errs[field],
+		})
+	}
+	slices.SortFunc(rows, func(a, b quantityRow) int { return cmp.Compare(a.AssetID, b.AssetID) })
+	return rows, errs
 }
 
 func holdingsPath(id int64) string {

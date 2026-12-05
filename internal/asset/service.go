@@ -347,8 +347,12 @@ func (s *Service) SaveHoldings(ctx context.Context, id int64, in HoldingsInput) 
 	case errors.Is(err, errNotManual):
 		return time.Time{}, FieldErrors{field: "この日付のこの資産には、自動取得かインポートの保有記録があります。手動入力では置き換えられません。"}, nil
 	case errors.Is(err, errAssetGone):
-		// Another request deleted the asset definition after the read. Only
-		// the added asset can be gone, because a listed asset has records.
+		// Another request deleted the asset definition after the read. A
+		// listed asset can be gone too, after a delete of its last holding
+		// record, so the error goes to the field of the gone asset.
+		if field != FieldQuantity {
+			return time.Time{}, FieldErrors{field: staleRowMessage}, nil
+		}
 		return time.Time{}, FieldErrors{FieldAsset: "資産を一覧から選んでください。"}, nil
 	case errors.Is(err, errConflict):
 		// A deadlock or a serialization failure is temporary.
