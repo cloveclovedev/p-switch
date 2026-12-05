@@ -60,9 +60,9 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 
 | 設定 | 値 | 確かめること |
 |---|---|---|
-| `[worker]`の`time_zone` | ジョブの時刻のタイムゾーン。IANAの名前（`Asia/Tokyo`など） | 必須。空、`Local`、`time.LoadLocation`が読めない名前はエラー |
+| `[worker]`の`time_zone` | ジョブの時刻のタイムゾーン。IANAの名前（`Asia/Tokyo`など） | 必須。空、`Local`、`time.LoadLocation`が読めない名前、大文字と小文字がゾーンのファイルの名前と違う名前（`asia/tokyo`など）はエラー |
 | `[worker.jobs.<ジョブの名前>]`の`times` | ジョブを動かす時刻の一覧。24時間制の`HH:MM` | ジョブの名前は`a-z`、`0-9`、`-`だけ。空の一覧、形の違う時刻、同じ時刻の重なりはエラー |
-| `[healthchecks]`の`ping_url` | 通知の送り先の基のアドレス | 省略できる。`http`か`https`のアドレス。`ping_key_file`があれば必須 |
+| `[healthchecks]`の`ping_url` | 通知の送り先の基のアドレス | 省略できる。ホスト名を持つ`http`か`https`のアドレス。ユーザー情報、クエリ、フラグメントはエラー。`ping_key_file`があれば必須 |
 | `[healthchecks]`の`ping_key_file` | pingキーを持つファイルのパス。pingキーそのものは設定に持たない | 省略できる。ないとき、`worker`は通知を送らない |
 
 `[worker.jobs]`の下には、ジョブの表と、その`times`だけを置ける。ほかのキーは、知らないキーとしてエラーにする。`config.Load`は、確かめたタイムゾーンを`*time.Location`で、各時刻を時と分で返す。
