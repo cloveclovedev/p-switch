@@ -1,5 +1,5 @@
 @startuml schedule
-title worker runs each job at its set times
+title worker runs each job at its set times, and the missed jobs at the start
 skinparam shadowing false
 
 start
@@ -10,14 +10,20 @@ if (A job of the settings is not in the list?) then (yes)
 endif
 :Log each job of the list\nwith no times, and leave it out;
 :Ping PostgreSQL;
-:For each job, find the first set time\nafter now, in the time zone of the settings;
+#FFE0E0:Read the latest start of each job from job_runs;
+if (The read failed?) then (yes)
+  #FFE0E0:End with an error;
+  stop
+endif
+#FFE0E0:For each job, take the last set time at or before now.\nA job with no run at or after it missed it:\nits next set time is now, so it runs once at the start.\nA failed run counts as a run;
+:For each other job, find the first set time\nafter now, in the time zone of the settings;
 while (The termination signal has not come?) is (yes)
   :Take the job with the earliest set time,\nthe first in the list when times are equal;
   repeat
     :Wait with a timer of the standard library,\nat most one minute;
   repeat while (time.Now() is before the set time?) is (yes, early)
   :Note now, and run the job;\nlog the start, and the end or the error;\na panic of the job is a failure;
-  #FFE0E0:After the job returns, insert one row into job_runs:\nname, start, end, result, reason of a failure;\nlog a failed insert and go on;
+  :After the job returns, insert one row into job_runs:\nname, start, end, result, reason of a failure;\nlog a failed insert and go on;
   :Next set time of the job:\nthe first one after the noted now;
 endwhile (no)
 :Close the database and stop;
