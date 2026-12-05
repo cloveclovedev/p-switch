@@ -3,8 +3,10 @@ package job
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -240,6 +242,63 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 		}
 		checkStarts(t, r.got(), []start{{"stops-worker", time.Date(2000, 1, 1, 1, 0, 0, 0, time.UTC)}})
 	})
+}
+
+func TestRun_WaitsAtMostAMinuteAtATime(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	setTime := time.Date(2000, 1, 1, 3, 0, 0, 0, time.UTC)
+	synctest.Test(t, func(t *testing.T) {
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{{r.job("three-hours-later", nil), times("03:00")}}}
+		runFor(t, s, 4*time.Hour)
+		checkStarts(t, r.got(), []start{{"three-hours-later", setTime}})
+	})
+	// One timer for the whole gap would fire late by the time that the host
+	// sleeps, so each wait is at most one minute.
+	waits := 0
+	for line := range bytes.Lines(buf.Bytes()) {
+		var entry struct {
+			Msg     string        `json:"msg"`
+			SetTime time.Time     `json:"set_time"`
+			Wait    time.Duration `json:"wait"`
+		}
+		if err := json.Unmarshal(line, &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry.Msg != "waiting for the set time" || !entry.SetTime.Equal(setTime) {
+			continue
+		}
+		waits++
+		if entry.Wait <= 0 || entry.Wait > time.Minute {
+			t.Errorf("a wait of %v, want at most one minute", entry.Wait)
+		}
+	}
+	if want := 3 * 60; waits != want {
+		t.Errorf("%d waits, want %d of one minute each", waits, want)
+	}
+}
+
+func TestRun_PanicIsAFailure(t *testing.T) {
+	logged := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("panics", func(context.Context) error { panic("made-up panic") }), times("07:00", "19:00")},
+			{r.job("succeeds", nil), times("12:00")},
+		}}
+		runFor(t, s, 24*time.Hour)
+		at := func(name string, hour int) start { return start{name, time.Date(2000, 1, 1, hour, 0, 0, 0, time.UTC)} }
+		checkStarts(t, r.got(), []start{at("panics", 7), at("succeeds", 12), at("panics", 19)})
+	})
+	out := logged.String()
+	for _, want := range []string{`job failed job=panics error="panic: made-up panic" stack=`, "job ended job=succeeds"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log does not hold %q:\n%s", want, out)
+		}
+	}
 }
 
 func TestRun_NoJobWaitsForTheEnd(t *testing.T) {

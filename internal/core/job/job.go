@@ -6,11 +6,18 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"time"
 
 	"github.com/mkuri/p-switch/internal/core/config"
 )
+
+// maxWait is the longest wait of one timer. A timer runs on the monotonic
+// clock, which stops while the host sleeps and does not follow a step of the
+// wall clock. Each wake compares the wall clock with the set time again, so a
+// job starts at most maxWait late after such a change.
+const maxWait = time.Minute
 
 // Job is one job of worker.
 type Job struct {
@@ -79,9 +86,10 @@ func Next(times []config.TimeOfDay, loc *time.Location, after time.Time) time.Ti
 }
 
 // Run runs each job at its set times, one job at a time, until ctx ends. It
-// waits for the earliest set time with a timer, and waits again when the timer
-// fires early. A set time that passes during a run starts the job once, right
-// after the run. A job with no times never runs. A failed job does not stop Run. When ctx ends during a run,
+// waits for the earliest set time with timers of at most maxWait, and compares
+// the clock with the set time after each wake. A set time that passes during a run starts the job once, right
+// after the run. A job with no times never runs. A failed job, or a job that
+// panics, does not stop Run. When ctx ends during a run,
 // Run returns after the job returns.
 func (s Schedule) Run(ctx context.Context) {
 	start := time.Now()
@@ -91,7 +99,11 @@ func (s Schedule) Run(ctx context.Context) {
 	}
 	for {
 		i := earliest(next)
-		if !waitUntil(ctx, i, next) {
+		if i < 0 {
+			<-ctx.Done()
+			return
+		}
+		if !waitUntil(ctx, s.Jobs[i].Job.Name, next[i]) {
 			return
 		}
 		now := time.Now()
@@ -118,21 +130,19 @@ func earliest(next []time.Time) int {
 	return found
 }
 
-// waitUntil waits until next[i]. With no job (i < 0), it waits until ctx ends.
-// It reports false when ctx ends first.
-func waitUntil(ctx context.Context, i int, next []time.Time) bool {
-	if i < 0 {
-		<-ctx.Done()
-		return false
-	}
+// waitUntil waits until the set time at of the job name. It reports false when
+// ctx ends first.
+func waitUntil(ctx context.Context, name string, at time.Time) bool {
 	for {
 		if ctx.Err() != nil {
 			return false
 		}
-		wait := time.Until(next[i])
+		wait := time.Until(at)
 		if wait <= 0 {
 			return true
 		}
+		wait = min(wait, maxWait)
+		slog.Debug("waiting for the set time", "job", name, "set_time", at, "wait", wait)
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -144,12 +154,28 @@ func waitUntil(ctx context.Context, i int, next []time.Time) bool {
 	}
 }
 
-// run runs j once and logs the start and the end.
+// run runs j once and logs the start and the end. A panic of j is a failure
+// of the run, and the log holds its stack.
 func run(ctx context.Context, j Job) {
 	slog.Info("job started", "job", j.Name)
-	if err := j.Run(ctx); err != nil {
+	stack, err := call(ctx, j)
+	switch {
+	case stack != nil:
+		slog.Error("job failed", "job", j.Name, "error", err, "stack", string(stack))
+	case err != nil:
 		slog.Error("job failed", "job", j.Name, "error", err)
-		return
+	default:
+		slog.Info("job ended", "job", j.Name)
 	}
-	slog.Info("job ended", "job", j.Name)
+}
+
+// call calls j.Run and recovers a panic of it. After a panic, it returns the
+// stack, and the panic as an error.
+func call(ctx context.Context, j Job) (stack []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			stack, err = debug.Stack(), fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return nil, j.Run(ctx)
 }
