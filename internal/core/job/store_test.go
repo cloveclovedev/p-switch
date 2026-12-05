@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
 )
@@ -96,6 +98,103 @@ func TestRun_RecordsEachRun(t *testing.T) {
 				t.Errorf("ended_at = %v, %v after started_at, shorter than the job of %v", got.endedAt, run, job)
 			}
 		})
+	}
+}
+
+func TestRun_CatchesUpFromTheRecords(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := NewStore(db)
+
+	// The set time is about two hours ago, so the last set time is then, and
+	// the next one is about 22 hours later, after the end of the test.
+	setTime := time.Now().UTC().Add(-2 * time.Hour)
+	tod := config.TimeOfDay{Hour: setTime.Hour(), Minute: setTime.Minute()}
+	old := time.Now().Add(-48 * time.Hour)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO job_runs
+		(job_name, started_at, ended_at, result, failure_reason)
+		VALUES ('prices', $1, $1, 'failure', 'made-up failure'), ('other', $2, $2, 'success', NULL)`,
+		old, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// startOnce runs worker once with the records, and returns the number of
+	// starts of the job prices. It stops worker after the row of the run
+	// appears, or after a short time when the job does not run.
+	startOnce := func(t *testing.T) int {
+		t.Helper()
+		var mu sync.Mutex
+		starts := 0
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{{Job{Name: "prices", Run: func(context.Context) error {
+			mu.Lock()
+			starts++
+			mu.Unlock()
+			return nil
+		}}, []config.TimeOfDay{tod}}}}
+		before := len(recordedRuns(t, db))
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- s.Run(ctx, store) }()
+		for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if len(recordedRuns(t, db)) > before {
+				break
+			}
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return starts
+	}
+
+	if got := startOnce(t); got != 1 {
+		t.Errorf("first start: %d runs of the job, want 1", got)
+	}
+	runs := recordedRuns(t, db)
+	if last := runs[len(runs)-1]; len(runs) != 3 || last.jobName != "prices" || last.result != "success" {
+		t.Errorf("rows after the first start: %v, want one more row of prices", runs)
+	}
+	if got := startOnce(t); got != 0 {
+		t.Errorf("second start: %d runs of the job, want 0", got)
+	}
+	if got := len(recordedRuns(t, db)); got != 3 {
+		t.Errorf("%d rows after the second start, want 3", got)
+	}
+}
+
+func TestStore_LastStarts(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := NewStore(db)
+
+	got, err := store.LastStarts(t.Context())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("LastStarts = %v, %v, want an empty map with no rows", got, err)
+	}
+	first := time.Date(2026, 1, 10, 6, 0, 0, 0, time.UTC)
+	later := time.Date(2026, 1, 10, 18, 0, 0, 0, time.UTC)
+	// The later run of prices is the failed one, and it is saved first.
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO job_runs
+		(job_name, started_at, ended_at, result, failure_reason) VALUES
+		('prices', $2, $2, 'failure', 'made-up failure'),
+		('prices', $1, $1, 'success', NULL),
+		('backup', $1, $1, 'success', NULL)`, first, later); err != nil {
+		t.Fatal(err)
+	}
+	got, err = store.LastStarts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !got["prices"].Equal(later) || !got["backup"].Equal(first) {
+		t.Errorf("LastStarts = %v, want prices at %v and backup at %v", got, later, first)
 	}
 }
 

@@ -153,7 +153,8 @@ func (p *process) signal(t *testing.T, sig os.Signal) {
 
 func TestWorker_ConnectsAndStopsOnSignal(t *testing.T) {
 	password := rand.Text()
-	db := databasetest.Start(t, password)
+	// worker reads job_runs when it starts.
+	db := databasetest.StartMigrated(t, password)
 
 	overridden := db
 	overridden.Host = "host.invalid"
@@ -209,6 +210,18 @@ func TestWorker_ConnectsAndStopsOnSignal(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestWorker_FailsWhenTheRunRecordsCannotBeRead(t *testing.T) {
+	// The database has no migrations, so job_runs is missing.
+	db := databasetest.Start(t, rand.Text())
+	code, output := startWorker(t, writeDatabaseConfig(t, db)).end(t)
+	if code != 1 || !strings.Contains(output, "read the last runs of the jobs") || !strings.Contains(output, "job_runs") {
+		t.Errorf("worker ended with code %d, want 1 and an error of the read:\n%s", code, output)
+	}
+	if strings.Contains(output, "worker stopped") {
+		t.Errorf("worker logged a clean stop:\n%s", output)
+	}
 }
 
 func TestRun_WorkerReadsDefaultConfig(t *testing.T) {

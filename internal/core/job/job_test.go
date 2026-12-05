@@ -97,6 +97,154 @@ func TestNext(t *testing.T) {
 	}
 }
 
+func TestPrevious(t *testing.T) {
+	tokyo := loadLocation(t, "Asia/Tokyo")
+	newYork := loadLocation(t, "America/New_York")
+	for _, tt := range []struct {
+		name  string
+		times []config.TimeOfDay
+		loc   *time.Location
+		at    time.Time
+		want  time.Time
+	}{
+		{"after the first time", times("06:00", "18:00"), tokyo,
+			time.Date(2026, 1, 10, 6, 1, 0, 0, tokyo), time.Date(2026, 1, 10, 6, 0, 0, 0, tokyo)},
+		{"at a set time, that one", times("06:00", "18:00"), tokyo,
+			time.Date(2026, 1, 10, 18, 0, 0, 0, tokyo), time.Date(2026, 1, 10, 18, 0, 0, 0, tokyo)},
+		{"before the first time, the day before", times("18:00", "06:00"), tokyo,
+			time.Date(2026, 1, 10, 5, 59, 0, 0, tokyo), time.Date(2026, 1, 9, 18, 0, 0, 0, tokyo)},
+		{"in the time zone, not in UTC", times("08:00"), tokyo,
+			time.Date(2026, 1, 9, 23, 30, 0, 0, time.UTC), time.Date(2026, 1, 10, 8, 0, 0, 0, tokyo)},
+		{"at the start of a month", times("23:00"), tokyo,
+			time.Date(2026, 2, 1, 12, 0, 0, 0, tokyo), time.Date(2026, 1, 31, 23, 0, 0, 0, tokyo)},
+		{"across a change of daylight saving time", times("12:00"), newYork,
+			time.Date(2026, 3, 8, 11, 0, 0, 0, newYork), time.Date(2026, 3, 7, 12, 0, 0, 0, newYork)},
+		{"no times", nil, tokyo,
+			time.Date(2026, 1, 10, 6, 0, 0, 0, tokyo), time.Time{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := previous(tt.times, tt.loc, tt.at); !got.Equal(tt.want) {
+				t.Errorf("previous = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMissed(t *testing.T) {
+	tokyo := loadLocation(t, "Asia/Tokyo")
+	now := time.Date(2026, 1, 10, 12, 0, 0, 0, tokyo)
+	setTime := time.Date(2026, 1, 10, 6, 0, 0, 0, tokyo)
+	for _, tt := range []struct {
+		name      string
+		times     []config.TimeOfDay
+		lastStart time.Time
+		want      bool
+	}{
+		{"last run before the last set time", times("06:00", "18:00"), setTime.Add(-time.Second), true},
+		{"last run days before", times("06:00", "18:00"), setTime.AddDate(0, 0, -3), true},
+		{"last run at the last set time", times("06:00", "18:00"), setTime, false},
+		{"last run after the last set time", times("06:00", "18:00"), setTime.Add(time.Hour), false},
+		{"no run", times("06:00", "18:00"), time.Time{}, true},
+		{"no times", nil, time.Time{}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := missed(tt.times, tokyo, now, tt.lastStart)
+			if ok != tt.want {
+				t.Errorf("missed = %v, want %v", ok, tt.want)
+			}
+			if ok && !got.Equal(setTime) {
+				t.Errorf("missed set time = %v, want %v", got, setTime)
+			}
+		})
+	}
+}
+
+func TestRun_MissedJobRunsOnceAtTheStart(t *testing.T) {
+	logged := captureLog(t)
+	tokyo := loadLocation(t, "Asia/Tokyo")
+	synctest.Test(t, func(t *testing.T) {
+		// The fake clock starts at 2000-01-01 09:00 in Tokyo. The last run of
+		// the job is before the set times 18:00 and 06:00 of two days, and
+		// before 06:00 of the start day: three passed set times.
+		began := time.Now()
+		var r recorder
+		s := Schedule{Location: tokyo, Jobs: []Scheduled{
+			{r.job("prices", nil), times("06:00", "18:00")},
+		}}
+		runFrom(t, s, map[string]time.Time{"prices": time.Date(1999, 12, 30, 12, 0, 0, 0, tokyo)}, 48*time.Hour)
+		at := func(day, hour int) start { return start{"prices", time.Date(2000, 1, day, hour, 0, 0, 0, tokyo)} }
+		checkStarts(t, r.got(), []start{{"prices", began}, at(1, 18), at(2, 6), at(2, 18), at(3, 6)})
+	})
+	if out := logged.String(); !strings.Contains(out, "job missed a set time, so it runs now job=prices set_time=2000-01-01T06:00:00.000+09:00") {
+		t.Errorf("log does not hold the missed set time:\n%s", out)
+	}
+}
+
+func TestRun_JobThatRanAfterItsLastSetTimeWaits(t *testing.T) {
+	tokyo := loadLocation(t, "Asia/Tokyo")
+	for _, tt := range []struct {
+		name string
+		work func(context.Context) error
+	}{
+		{"success", nil},
+		{"failure", func(context.Context) error { return errors.New("made-up failure") }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var r recorder
+				s := Schedule{Location: tokyo, Jobs: []Scheduled{
+					{r.job("prices", tt.work), times("06:00", "18:00")},
+				}}
+				// The last run started at the last set time, 06:00, and its
+				// result is not in the records that loop gets.
+				lastStart := time.Date(2000, 1, 1, 6, 0, 0, 0, tokyo)
+				runFrom(t, s, map[string]time.Time{"prices": lastStart}, 24*time.Hour)
+				at := func(day, hour int) start { return start{"prices", time.Date(2000, 1, day, hour, 0, 0, 0, tokyo)} }
+				checkStarts(t, r.got(), []start{at(1, 18), at(2, 6)})
+			})
+		})
+	}
+}
+
+func TestRun_JobWithNoRunRunsOnceAtTheStart(t *testing.T) {
+	tokyo := loadLocation(t, "Asia/Tokyo")
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		var r recorder
+		s := Schedule{Location: tokyo, Jobs: []Scheduled{
+			{r.job("new-job", nil), times("06:00", "18:00")},
+			{r.job("ran", nil), times("12:00")},
+			{r.job("no-times", nil), nil},
+		}}
+		runFrom(t, s, map[string]time.Time{"ran": began}, 12*time.Hour)
+		at := func(name string, hour int) start { return start{name, time.Date(2000, 1, 1, hour, 0, 0, 0, tokyo)} }
+		checkStarts(t, r.got(), []start{{"new-job", began}, at("ran", 12), at("new-job", 18)})
+	})
+}
+
+func TestRun_MissedJobsRunInListOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("second-name", nil), times("12:00")},
+			{r.job("first-name", nil), times("18:00")},
+		}}
+		runFrom(t, s, nil, time.Hour)
+		checkStarts(t, r.got(), []start{{"second-name", began}, {"first-name", began}})
+	})
+}
+
+func TestRun_FailsWhenTheRecordsCannotBeRead(t *testing.T) {
+	var r recorder
+	s := Schedule{Location: time.UTC, Jobs: []Scheduled{{r.job("never-runs", nil), times("00:00")}}}
+	err := s.Run(t.Context(), closedStore(t))
+	if err == nil || !strings.Contains(err.Error(), "read the last runs of the jobs") {
+		t.Errorf("Run = %v, want an error of the read", err)
+	}
+	checkStarts(t, r.got(), nil)
+}
+
 // start is one start of a job.
 type start struct {
 	job string
@@ -129,14 +277,33 @@ func (r *recorder) got() []start {
 	return slices.Clone(r.starts)
 }
 
+// startedAt returns the last starts for loop in which each job of s last
+// started at the moment at.
+func startedAt(s Schedule, at time.Time) map[string]time.Time {
+	lastStarts := make(map[string]time.Time)
+	for _, j := range s.Jobs {
+		lastStarts[j.Job.Name] = at
+	}
+	return lastStarts
+}
+
 // runFor runs s for d of the fake clock, then stops it, and waits for the end.
+// Each job last started at the start of the fake clock, so no job missed a
+// set time.
 func runFor(t *testing.T, s Schedule, d time.Duration) {
+	t.Helper()
+	runFrom(t, s, startedAt(s, time.Now()), d)
+}
+
+// runFrom runs the loop of s with lastStarts for d of the fake clock, then
+// stops it, and waits for the end.
+func runFrom(t *testing.T, s Schedule, lastStarts map[string]time.Time, d time.Duration) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	store := closedStore(t)
 	go func() {
-		s.Run(ctx, store)
+		s.loop(ctx, store, lastStarts)
 		close(done)
 	}()
 	time.Sleep(d)
@@ -277,9 +444,9 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 			}), times("01:00")},
 			{r.job("never-runs", nil), times("01:00")},
 		}}
-		s.Run(ctx, closedStore(t))
+		s.loop(ctx, closedStore(t), startedAt(s, time.Now()))
 		if got, want := time.Now(), time.Date(2000, 1, 1, 1, 1, 0, 0, time.UTC); !got.Equal(want) {
-			t.Errorf("Run returned at %v, want %v, after the running job", got, want)
+			t.Errorf("loop returned at %v, want %v, after the running job", got, want)
 		}
 		checkStarts(t, r.got(), []start{{"stops-worker", time.Date(2000, 1, 1, 1, 0, 0, 0, time.UTC)}})
 	})

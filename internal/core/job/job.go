@@ -94,17 +94,73 @@ func Next(times []config.TimeOfDay, loc *time.Location, after time.Time) time.Ti
 	return next
 }
 
-// Run runs each job at its set times, one job at a time, until ctx ends. It
-// waits for the earliest set time with timers of at most maxWait, and compares
-// the clock with the set time after each wake. A set time that passes during a run starts the job once, right
+// previous returns the last set time at or before the moment at. It is the
+// mirror of Next. For an empty times, previous returns the zero time.
+func previous(times []config.TimeOfDay, loc *time.Location, at time.Time) time.Time {
+	local := at.In(loc)
+	var prev time.Time
+	// Two days back cover a set time on the day before, also when a day of loc
+	// is shorter than 24 hours.
+	for day := 0; day >= -2; day-- {
+		for _, t := range times {
+			setTime := time.Date(local.Year(), local.Month(), local.Day()+day, t.Hour, t.Minute, 0, 0, loc)
+			if !setTime.After(at) && (prev.IsZero() || setTime.After(prev)) {
+				prev = setTime
+			}
+		}
+		if !prev.IsZero() {
+			return prev
+		}
+	}
+	return prev
+}
+
+// missed returns the last set time at or before now, and reports whether the
+// job missed it. lastStart is the start of the last run of the job, and the
+// zero time for a job with no run. The job missed the set time when no run
+// started at or after it. A failed run counts as a run. A job with no times
+// never misses a set time.
+func missed(times []config.TimeOfDay, loc *time.Location, now, lastStart time.Time) (time.Time, bool) {
+	setTime := previous(times, loc, now)
+	if setTime.IsZero() {
+		return time.Time{}, false
+	}
+	return setTime, lastStart.Before(setTime)
+}
+
+// Run reads the start of the last run of each job from store, and then runs
+// the jobs as loop does. It returns an error, and runs no job, when it cannot
+// read the run records. Otherwise it returns nil when ctx ends.
+func (s Schedule) Run(ctx context.Context, store *Store) error {
+	lastStarts, err := store.LastStarts(ctx)
+	if err != nil {
+		return err
+	}
+	s.loop(ctx, store, lastStarts)
+	return nil
+}
+
+// loop runs each job at its set times, one job at a time, until ctx ends.
+// lastStarts holds the start of the last run of each job by its name. First,
+// loop runs once each job that missed a set time while worker was stopped,
+// in the order of the list. Then it waits for the earliest set time with
+// timers of at most maxWait, and compares the clock with the set time after
+// each wake. A set time that passes during a run starts the job once, right
 // after the run. A job with no times never runs. A failed job, or a job that
-// panics, does not stop Run. Each run that ends adds one row to store. A
-// failed write of the row does not stop Run either. When ctx ends during a
-// run, Run returns after the job returns.
-func (s Schedule) Run(ctx context.Context, store *Store) {
+// panics, does not stop loop. Each run that ends adds one row to store. A
+// failed write of the row does not stop loop either. When ctx ends during a
+// run, loop returns after the job returns.
+func (s Schedule) loop(ctx context.Context, store *Store, lastStarts map[string]time.Time) {
 	start := time.Now()
 	next := make([]time.Time, len(s.Jobs))
 	for i, j := range s.Jobs {
+		if setTime, ok := missed(j.Times, s.Location, start, lastStarts[j.Job.Name]); ok {
+			slog.Info("job missed a set time, so it runs now", "job", j.Job.Name, "set_time", setTime)
+			// The start has passed, so the job runs without a wait. Jobs with
+			// the same start run in the order of the list.
+			next[i] = start
+			continue
+		}
 		next[i] = Next(j.Times, s.Location, start)
 	}
 	for {
