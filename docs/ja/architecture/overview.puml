@@ -48,7 +48,7 @@ package "internal/core/" {
   [page\nlayout.html, render a page, /static/] as page
   [page/static/app.css\nnot in git] as css
   [database\nopen PostgreSQL] as database
-  [job\nmatch the jobs with the settings,\nrun each job at its set times] as job
+  [job\nmatch the jobs with the settings,\nrun each job at its set times,\nstore.go: insert each run into job_runs] as job
   [other provider-neutral foundations\n(logging; not written yet)] as core
 }
 
@@ -71,8 +71,9 @@ web --> page : wires /static/
 web --> database : opens
 worker --> config : loads
 worker --> database : opens and pings
-worker --> job : runs the list of jobs
+worker --> job : runs the list of jobs\nwith the database
 job --> config : takes the times\nand the time zone
+job --> db : inserts one row\nafter each run
 web ..> platform : wires
 worker ..> platform : wires
 

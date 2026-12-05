@@ -27,6 +27,15 @@ type Job struct {
 	Run func(context.Context) error
 }
 
+// Run is one finished run of a job.
+type Run struct {
+	JobName   string
+	StartedAt time.Time
+	EndedAt   time.Time
+	// Err is the error of a failed run, and nil for a successful run.
+	Err error
+}
+
 // Scheduled is a job with its times of day.
 type Scheduled struct {
 	Job   Job
@@ -89,9 +98,10 @@ func Next(times []config.TimeOfDay, loc *time.Location, after time.Time) time.Ti
 // waits for the earliest set time with timers of at most maxWait, and compares
 // the clock with the set time after each wake. A set time that passes during a run starts the job once, right
 // after the run. A job with no times never runs. A failed job, or a job that
-// panics, does not stop Run. When ctx ends during a run,
-// Run returns after the job returns.
-func (s Schedule) Run(ctx context.Context) {
+// panics, does not stop Run. Each run that ends adds one row to store. A
+// failed write of the row does not stop Run either. When ctx ends during a
+// run, Run returns after the job returns.
+func (s Schedule) Run(ctx context.Context, store *Store) {
 	start := time.Now()
 	next := make([]time.Time, len(s.Jobs))
 	for i, j := range s.Jobs {
@@ -107,7 +117,7 @@ func (s Schedule) Run(ctx context.Context) {
 			return
 		}
 		now := time.Now()
-		run(ctx, s.Jobs[i].Job)
+		run(ctx, store, s.Jobs[i].Job)
 		// The set times up to now are covered by this run. The set times that
 		// passed during the run start the job once more.
 		next[i] = Next(s.Jobs[i].Times, s.Location, now)
@@ -154,11 +164,16 @@ func waitUntil(ctx context.Context, name string, at time.Time) bool {
 	}
 }
 
-// run runs j once and logs the start and the end. A panic of j is a failure
-// of the run, and the log holds its stack.
-func run(ctx context.Context, j Job) {
+// run runs j once, logs the start and the end, and then adds the run to
+// store. A panic of j is a failure of the run, and the log holds its stack.
+// run logs a failed write of the run and returns.
+func run(ctx context.Context, store *Store, j Job) {
+	startedAt := time.Now()
 	slog.Info("job started", "job", j.Name)
 	stack, err := call(ctx, j)
+	// time.Since uses the monotonic clock, so the end stays after the start
+	// also when the wall clock goes back during the run.
+	endedAt := startedAt.Add(time.Since(startedAt))
 	switch {
 	case stack != nil:
 		slog.Error("job failed", "job", j.Name, "error", err, "stack", string(stack))
@@ -166,6 +181,10 @@ func run(ctx context.Context, j Job) {
 		slog.Error("job failed", "job", j.Name, "error", err)
 	default:
 		slog.Info("job ended", "job", j.Name)
+	}
+	r := Run{JobName: j.Name, StartedAt: startedAt, EndedAt: endedAt, Err: err}
+	if err := store.Record(ctx, r); err != nil {
+		slog.Error("job run not recorded", "job", j.Name, "error", err)
 	}
 }
 

@@ -3,6 +3,7 @@ package job
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log"
@@ -14,8 +15,24 @@ import (
 	"testing/synctest"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/mkuri/p-switch/internal/core/config"
 )
+
+// closedStore returns a store whose every write fails at once, so that the
+// tests with the fake clock need no database.
+func closedStore(t *testing.T) *Store {
+	t.Helper()
+	db, err := sql.Open("pgx", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return NewStore(db)
+}
 
 // captureLog returns a buffer that gets the log until the test ends.
 func captureLog(t *testing.T) *bytes.Buffer {
@@ -117,8 +134,9 @@ func runFor(t *testing.T, s Schedule, d time.Duration) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
+	store := closedStore(t)
 	go func() {
-		s.Run(ctx)
+		s.Run(ctx, store)
 		close(done)
 	}()
 	time.Sleep(d)
@@ -180,6 +198,29 @@ func TestRun_JobsRunAtTheirOwnTimes(t *testing.T) {
 	}
 }
 
+func TestRun_FailedRecordDoesNotStopTheLoop(t *testing.T) {
+	logged := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("first", nil), times("01:00")},
+			{r.job("second", nil), times("02:00")},
+		}}
+		runFor(t, s, 24*time.Hour)
+		at := func(name string, hour int) start { return start{name, time.Date(2000, 1, 1, hour, 0, 0, 0, time.UTC)} }
+		checkStarts(t, r.got(), []start{at("first", 1), at("second", 2)})
+	})
+	out := logged.String()
+	for _, want := range []string{
+		`job run not recorded job=first error="record the run of job \"first\": sql: database is closed"`,
+		"job run not recorded job=second",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log does not hold %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestRun_SameTimeInListOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var r recorder
@@ -236,7 +277,7 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 			}), times("01:00")},
 			{r.job("never-runs", nil), times("01:00")},
 		}}
-		s.Run(ctx)
+		s.Run(ctx, closedStore(t))
 		if got, want := time.Now(), time.Date(2000, 1, 1, 1, 1, 0, 0, time.UTC); !got.Equal(want) {
 			t.Errorf("Run returned at %v, want %v, after the running job", got, want)
 		}
