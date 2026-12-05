@@ -18,6 +18,7 @@ import (
 
 	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+	"github.com/mkuri/p-switch/internal/core/job"
 )
 
 // envRunMain makes the test binary run main instead of the tests.
@@ -227,6 +228,32 @@ func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 	}
 }
 
+func TestRun_WorkerRejectsUnknownJob(t *testing.T) {
+	path := writeConfig(t, `
+[http]
+address = "127.0.0.1:0"
+
+[database]
+host = "host.invalid"
+port = 5432
+name = "p_switch"
+user = "p_switch"
+ssl_mode = "disable"
+password_file = "missing"
+
+[worker]
+time_zone = "Asia/Tokyo"
+
+[worker.jobs.made-up-job]
+times = ["06:00"]
+`)
+	// The database is not reachable, so the error comes before worker connects.
+	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, nil)
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "made-up-job") {
+		t.Errorf("run = %v, want an error that names %s and the job", err, path)
+	}
+}
+
 func TestWorker_RejectsPasswordFile(t *testing.T) {
 	for _, tt := range []struct {
 		name, path string
@@ -283,7 +310,7 @@ func TestWorker_StopsOnSignalDuringPing(t *testing.T) {
 func TestWorker_PingOverTheLimitFails(t *testing.T) {
 	db := silentDatabase(t, make(chan struct{}, 1))
 	done := make(chan error, 1)
-	go func() { done <- worker(t.Context(), db, 100*time.Millisecond) }()
+	go func() { done <- worker(t.Context(), db, 100*time.Millisecond, job.Schedule{}) }()
 	if err := wait(t, done, "worker did not return"); err == nil {
 		t.Error("worker = nil, want an error")
 	}
