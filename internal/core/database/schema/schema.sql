@@ -75,3 +75,23 @@ CREATE TABLE holding_records (
   CONSTRAINT holding_records_quantity_finite CHECK (quantity < 'Infinity'),
   CONSTRAINT holding_records_record_method_check CHECK (record_method IN ('automatic', 'manual', 'import'))
 );
+
+-- One row is one finished run of a job. A run in progress has no row.
+CREATE TABLE job_runs (
+  id bigint GENERATED ALWAYS AS IDENTITY,
+  job_name text NOT NULL,
+  started_at timestamptz NOT NULL,
+  ended_at timestamptz NOT NULL,
+  result text NOT NULL,
+  failure_reason text,
+  PRIMARY KEY (id),
+  CONSTRAINT job_runs_job_name_not_empty CHECK (job_name <> ''),
+  CONSTRAINT job_runs_result_check CHECK (result IN ('success', 'failure')),
+  CONSTRAINT job_runs_ended_at_not_before_started_at CHECK (ended_at >= started_at),
+  -- Only a failure has a reason, and the reason is not empty.
+  CONSTRAINT job_runs_failure_reason_items CHECK ((failure_reason IS NOT NULL) = (result = 'failure')),
+  CONSTRAINT job_runs_failure_reason_not_empty CHECK (failure_reason <> '')
+);
+
+-- For the last run of each job.
+CREATE INDEX job_runs_job_name_started_at_idx ON job_runs (job_name, started_at);

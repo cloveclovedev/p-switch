@@ -1,0 +1,4 @@
+-- Create "job_runs" table
+CREATE TABLE "public"."job_runs" ("id" bigint NOT NULL GENERATED ALWAYS AS IDENTITY, "job_name" text NOT NULL, "started_at" timestamptz NOT NULL, "ended_at" timestamptz NOT NULL, "result" text NOT NULL, "failure_reason" text NULL, PRIMARY KEY ("id"), CONSTRAINT "job_runs_ended_at_not_before_started_at" CHECK (ended_at >= started_at), CONSTRAINT "job_runs_failure_reason_items" CHECK ((failure_reason IS NOT NULL) = (result = 'failure'::text)), CONSTRAINT "job_runs_failure_reason_not_empty" CHECK (failure_reason <> ''::text), CONSTRAINT "job_runs_job_name_not_empty" CHECK (job_name <> ''::text), CONSTRAINT "job_runs_result_check" CHECK (result = ANY (ARRAY['success'::text, 'failure'::text])));
+-- Create index "job_runs_job_name_started_at_idx" to table: "job_runs"
+CREATE INDEX "job_runs_job_name_started_at_idx" ON "public"."job_runs" ("job_name", "started_at");
