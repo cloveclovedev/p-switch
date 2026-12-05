@@ -2,13 +2,13 @@
 
 Status: Draft
 
-`worker`がすべてのジョブに共通して行うことを決める。今は、実行の記録を保存するテーブル`job_runs`、実行の記録の画面、予定の時刻にジョブを動かすことを書く。記録を書くコード、止まっていた間のジョブ、ジョブの途中の終了の合図、Healthchecks.ioへの通知はまだ書かない。
+`worker`がすべてのジョブに共通して行うことを決める。今は、実行の記録を保存するテーブル`job_runs`、実行の記録の画面、予定の時刻にジョブを動かすこと、実行の記録を書くことを書く。止まっていた間のジョブ、ジョブの途中の終了の合図、Healthchecks.ioへの通知はまだ書かない。
 
 ## 要件
 
 - [workerの共通の動作](../../requirements/worker/index.md)
   - `PSW-WORKER-001` 予定の時刻にジョブを動かす
-  - `PSW-WORKER-003` 実行の記録（テーブルと制約）
+  - `PSW-WORKER-003` 実行の記録（テーブル、制約、記録を書くこと）
 - [監視](../../requirements/monitor/index.md)
   - `PSW-MONITOR-001` 実行の記録を画面で見る
 
@@ -36,7 +36,7 @@ Status: Draft
 
 図の元ファイル: [schedule.puml](schedule.puml)
 
-赤い箱が`internal/core/job`の待つ部分と動かす部分である。
+図の箱は`internal/core/job`の待つ部分と動かす部分である。赤い箱が、この変更で加えた、ジョブが返ってから`job_runs`に1行を足す部分である。
 
 ## 決めたこと
 
@@ -122,6 +122,7 @@ Status: Draft
 - ジョブが動いている間に、ほかのジョブの予定の時刻が過ぎたら、そのジョブは今のジョブの直後に1回だけ動く。同じジョブの予定の時刻が過ぎたときも、直後に1回だけ動く。いくつ過ぎても1回である。
 - ログに、ジョブの名前とともに、開始（`job started`）と、成功の終了（`job ended`）か失敗とそのエラー（`job failed`）を残す。失敗したジョブも、次の予定の時刻にまた動く。失敗で`worker`は止まらない。
 - ジョブのpanicは`recover`で受け、失敗として扱う。ログの`job failed`に、`panic: `で始まるエラーとスタックを残し、スケジュールを続ける。
+- ジョブが返ったら、`job_runs`に1行を足す（下の「ジョブが返ってから、`job_runs`に1行を足す」）。
 - 終了の合図を受けたら、待つのをやめて返る。ジョブが動いていれば、ジョブが返るのを待つ。ジョブの`context`も終わる。ジョブの途中で止めることと、その実行の扱いは、まだ決めない（`PSW-DEPLOY-003`）。
 
 - 理由: [技術要素](../../requirements/technology.md)のとおり、`worker`は1つだけ動き、ジョブは1日に数回なので、ジョブキューも外のcronも使わない。
@@ -131,3 +132,22 @@ Status: Draft
 - 理由: 時刻にはインターフェースを置かない（[技術要素](../../requirements/technology.md)）。テストは`testing/synctest`のフェイクの時計で3日を進め、各予定の時刻に1回だけ動くことを確かめる。フェイクの時計は実時間の時計とタイマーを分けられないので、1回の待ちが1分以下であることは、デバッグのログで確かめる。テストのタイムゾーンはUTCでない`Asia/Tokyo`である。
 - 夏時間の切り替えで、ない時刻と2回ある時刻は、`time.Date`が選ぶ時刻に動く。`Asia/Tokyo`には夏時間がない。
 - 採らなかった案: 起動した時刻ちょうどの予定も動かす。起動したときの扱いは、止まっていた間のジョブ（`PSW-WORKER-002`）で決める。
+
+### ジョブが返ってから、`job_runs`に1行を足す
+
+`cmd/p-switch`の`worker`は、接続したデータベースの`job.Store`を`Schedule.Run`に渡す。`Schedule.Run`は、ジョブが返るたびに`Store.Record`で1行を足す。`INSERT`は1つで、トランザクションは使わない。
+
+| 列 | 書く値 |
+|---|---|
+| `job_name` | ジョブの名前 |
+| `started_at` | ジョブを呼ぶ前の`time.Now()` |
+| `ended_at` | ジョブが返ったあとの`startedAt.Add(time.Since(startedAt))` |
+| `result` | ジョブが`nil`を返したら`success`、エラーを返したかpanicしたら`failure` |
+| `failure_reason` | `failure`のときだけ、エラーの文字列。panicは`panic: `で始まる |
+
+- 理由: 行を足すのはジョブが返ってからなので、動いている途中の実行には行がない（上の「1行は、終わった1回の実行を表す」）。
+- エラーの文字列が空か、`unicode.White_Space`の文字だけのときは、`failure_reason`に`error with no text`を書く。制約`job_runs_failure_reason_not_empty`が空の理由を断り、失敗した実行の行が残らなくなるのを防ぐ。
+- `INSERT`が失敗したら、ログの`job run not recorded`にジョブの名前とエラーを残し、次のジョブを待つ。記録の失敗で`worker`は止まらない。その実行の行は残らない。
+- 1回の`INSERT`は長くても10秒で打ち切る。PostgreSQLが応答しなくても、次のジョブが待ち続けない。
+- `INSERT`はジョブと同じ`context`で動く。ジョブの途中で終了の合図を受けると、`INSERT`は失敗し、行は残らない。この実行の扱いは、まだ決めない（`PSW-DEPLOY-003`）。
+- 理由: テストは2つに分ける。行の中身は、Testcontainersの本物のPostgreSQLで、1回の実行と記録をする関数を呼んで確かめる。`testing/synctest`のフェイクの時計の中ではPostgreSQLにつなげないので、閉じたデータベースで`INSERT`を必ず失敗させ、次のジョブが動くことを確かめる。データベースにはインターフェースを置かない（[技術要素](../../requirements/technology.md)）。
