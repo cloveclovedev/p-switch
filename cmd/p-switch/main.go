@@ -21,6 +21,7 @@ import (
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/health"
 	"github.com/mkuri/p-switch/internal/core/httpserver"
+	"github.com/mkuri/p-switch/internal/core/job"
 	"github.com/mkuri/p-switch/internal/core/page"
 	"github.com/mkuri/p-switch/internal/dashboard"
 	"github.com/mkuri/p-switch/internal/monitor"
@@ -30,7 +31,7 @@ const usage = `Usage: p-switch <subcommand> [flags]
 
 Subcommands:
   web      serve the dashboard
-  worker   connect to PostgreSQL and wait for a signal to stop
+  worker   connect to PostgreSQL and run each job at its set times
 
 Flags of each subcommand:
   -config <path>   the settings file (default "` + defaultConfig + `")
@@ -103,7 +104,11 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		return err
 	}
 	if args[0] == "worker" {
-		return worker(ctx, cfg.Database, pingLimit)
+		schedule, err := job.Plan(workerJobs(), cfg.Worker)
+		if err != nil {
+			return fmt.Errorf("settings file %s: %w", *configPath, err)
+		}
+		return worker(ctx, cfg.Database, pingLimit, schedule)
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
@@ -164,9 +169,16 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 	return mux
 }
 
-// worker connects to PostgreSQL and waits until ctx ends or the process gets
-// SIGTERM or SIGINT. It fails when PostgreSQL does not answer within limit.
-func worker(ctx context.Context, cfg config.Database, limit time.Duration) error {
+// workerJobs is the list of the jobs that worker knows. The settings give each
+// job its times.
+func workerJobs() []job.Job {
+	return nil
+}
+
+// worker connects to PostgreSQL and runs the jobs of schedule until ctx ends or
+// the process gets SIGTERM or SIGINT. It fails when PostgreSQL does not answer
+// within limit.
+func worker(ctx context.Context, cfg config.Database, limit time.Duration, schedule job.Schedule) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
@@ -184,7 +196,7 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration) error
 		return err
 	}
 	slog.Info("worker started", "database_host", cfg.Host)
-	<-ctx.Done()
+	schedule.Run(ctx)
 	if err := db.Close(); err != nil {
 		return fmt.Errorf("close the database: %w", err)
 	}
