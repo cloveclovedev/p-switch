@@ -178,7 +178,11 @@ func TestPriceEntry_CurrencyOfDefinition(t *testing.T) {
 		if body := p.show(t, pricesPath(tc.asset)); !strings.Contains(body, "値（"+tc.currency+"）") {
 			t.Errorf("form of %d = %q, want the currency %s", tc.asset, body, tc.currency)
 		}
-		checkEntered(t, p.enter(tc.asset, "2026-02-02", "12.5"), tc.asset)
+		if rec := p.enter(tc.asset, "2026-02-02", "12.5"); tc.asset == estimate {
+			p.checkEnteredEstimate(t, rec, tc.asset, "2026-02-02")
+		} else {
+			checkEntered(t, rec, tc.asset)
+		}
 		p.checkPrices(t, tc.asset, []savedPrice{
 			{Asset: tc.asset, PricedOn: "2026-02-02", Value: dec("12.5"), Currency: tc.currency, Method: "manual"},
 		})
@@ -190,9 +194,9 @@ func TestPriceEntry_ReplacesPriceOnSameDate(t *testing.T) {
 	base := p.insertAsset(t, "Example Index Fund", "EXIDX", PriceSource, 0)
 	asset := p.insertAsset(t, "Example Estimated Fund", "EXEST", PriceEstimate, base)
 
-	checkEntered(t, p.enter(asset, "2026-02-02", "100"), asset)
+	p.checkEnteredEstimate(t, p.enter(asset, "2026-02-02", "100"), asset, "2026-02-02")
 	first := p.prices(t, asset)[0].RecordedAt
-	checkEntered(t, p.enter(asset, "2026-02-02", "200.5"), asset)
+	p.checkEnteredEstimate(t, p.enter(asset, "2026-02-02", "200.5"), asset, "2026-02-02")
 	got := p.prices(t, asset)
 	p.checkPrices(t, asset, []savedPrice{
 		{Asset: asset, PricedOn: "2026-02-02", Value: dec("200.5"), Currency: "JPY", Method: "manual"},
@@ -205,7 +209,7 @@ func TestPriceEntry_ReplacesPriceOnSameDate(t *testing.T) {
 	p.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method,
 		estimate_base_id, estimate_coefficient, recorded_at)
 		VALUES ($1, '2026-02-03', 50, 'JPY', 'automatic', $2, 0.5, '2026-02-03 01:00:00Z')`, asset, base)
-	checkEntered(t, p.enter(asset, "2026-02-03", "60"), asset)
+	p.checkEnteredEstimate(t, p.enter(asset, "2026-02-03", "60"), asset, "2026-02-03")
 	p.checkPrices(t, asset, []savedPrice{
 		{Asset: asset, PricedOn: "2026-02-02", Value: dec("200.5"), Currency: "JPY", Method: "manual"},
 		{Asset: asset, PricedOn: "2026-02-03", Value: dec("60"), Currency: "JPY", Method: "manual"},

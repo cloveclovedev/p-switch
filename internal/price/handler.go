@@ -23,6 +23,7 @@ type Handler struct {
 	assetPrices *template.Template
 	priceForm   *template.Template
 	confirm     *template.Template
+	coefficient *template.Template
 }
 
 // NewHandler parses the templates of the price pages, which read db. It
@@ -35,6 +36,7 @@ func NewHandler(db *sql.DB) *Handler {
 		assetPrices: page.MustParse(templates, "templates/asset_prices.html"),
 		priceForm:   page.MustParse(templates, "templates/price_form.html"),
 		confirm:     page.MustParse(templates, "templates/delete_confirm.html"),
+		coefficient: page.MustParse(templates, "templates/coefficient.html"),
 	}
 }
 
@@ -47,6 +49,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /prices/{id}", h.UpdatePrice)
 	mux.HandleFunc("GET /prices/{id}/delete", h.ConfirmDeletePrice)
 	mux.HandleFunc("POST /prices/{id}/delete", h.DeletePrice)
+	mux.HandleFunc("GET /prices/{id}/coefficient", h.Coefficient)
+	mux.HandleFunc("POST /prices/{id}/coefficient", h.ApplyCoefficient)
 }
 
 // assetsData is the data of the template of the list of the assets.
@@ -112,7 +116,7 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 	in := PriceInput{Date: r.PostForm.Get(FieldDate), Value: r.PostForm.Get(FieldValue)}
 	// One day for the check and the form, also at the change of the day.
 	now := today()
-	errs, err := h.service.SaveManual(r.Context(), id, in, now)
+	saved, errs, err := h.service.SaveManual(r.Context(), id, in, now)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -125,7 +129,87 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 		h.renderPrices(w, r, http.StatusUnprocessableEntity, id, now, in, errs)
 		return
 	}
+	if saved.Asset.PriceMethod == PriceEstimate {
+		http.Redirect(w, r, coefficientPath(saved.Price.ID), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, pricesPath(id), http.StatusSeeOther)
+}
+
+// coefficientPath is the path of the new coefficient from the price with id.
+func coefficientPath(id int64) string {
+	return pricePath(id) + "/coefficient"
+}
+
+// coefficientData is the data of the template of the new coefficient.
+type coefficientData struct {
+	Proposal
+	Errors FieldErrors
+}
+
+// Coefficient answers GET /prices/{id}/coefficient with the new coefficient
+// from a price of manual entry of an asset with the price method estimate,
+// beside the current one. It changes nothing. It answers 404 when no such
+// price has the id.
+func (h *Handler) Coefficient(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	h.renderCoefficient(w, r, http.StatusOK, id, nil)
+}
+
+// ApplyCoefficient answers POST /prices/{id}/coefficient. It saves the posted
+// coefficient on the asset definition with the date of today in Japan time,
+// and redirects to the prices of the asset. It answers 404 when no price of
+// manual entry of an asset with the price method estimate has the id, 400
+// for an unreadable body, and 422 for a value that is not a plain number
+// greater than 0.
+func (h *Handler) ApplyCoefficient(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		_, err := h.service.Proposal(r.Context(), id)
+		if errors.Is(err, ErrNotFound) {
+			http.NotFound(w, r)
+		} else if err != nil {
+			serverError(w, err)
+		} else {
+			http.Error(w, "bad request", http.StatusBadRequest)
+		}
+		return
+	}
+	e, errs, err := h.service.ApplyCoefficient(r.Context(), id, r.PostForm.Get(FieldCoefficient), today())
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if errs != nil {
+		h.renderCoefficient(w, r, http.StatusUnprocessableEntity, id, errs)
+		return
+	}
+	http.Redirect(w, r, pricesPath(e.Asset.ID), http.StatusSeeOther)
+}
+
+// renderCoefficient answers status with the new coefficient from the price
+// with id, and the errors errs.
+func (h *Handler) renderCoefficient(w http.ResponseWriter, r *http.Request, status int, id int64, errs FieldErrors) {
+	p, err := h.service.Proposal(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	page.RenderStatus(w, h.coefficient, status, coefficientData{Proposal: p, Errors: errs})
 }
 
 // pricesPath is the path of the prices of the asset with id.

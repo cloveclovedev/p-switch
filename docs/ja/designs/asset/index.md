@@ -271,6 +271,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 | 編集で価格の取得方法を推定に変える | 今日にする |
 | ほかの編集（名前、コード、推定に使う資産） | 変えない |
 | 推定でない価格の取得方法に変える | `NULL`にする |
+| 価格の画面で新しい係数を適用する | 今日にする（[価格の設計](../price/index.md)の「手動入力した基準価額から新しい係数を出す」） |
 
 - 理由: 日本には夏時間がないので、固定のタイムゾーンで足りる。コンテナにタイムゾーンのデータベースが要らない。
 - 理由: 係数は`shopspring/decimal`の`decimal.Decimal`で持つ。`database.Open`が接続ごとに`jackc/pgx-shopspring-decimal`の型を登録するので、`NUMERIC`を浮動小数点を通さずに読み書きする。
