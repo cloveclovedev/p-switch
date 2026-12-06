@@ -291,8 +291,9 @@ func TestWebHandler_RefusesFraming(t *testing.T) {
 		wantBody   string // empty: the body is not checked
 	}{
 		{"dashboard", http.MethodGet, "/", nil, http.StatusOK, ""},
-		// A fresh clone lacks app.css, so the status is not checked.
-		{"static file", http.MethodGet, "/static/app.css", nil, 0, ""},
+		// The image build adds app.css, which a fresh clone lacks. The status
+		// is 200 or 404, so only the headers are checked.
+		{"static path", http.MethodGet, "/static/app.css", nil, 0, ""},
 		{"liveness", http.MethodGet, "/livez", nil, http.StatusOK, "ok\n"},
 		{"readiness", http.MethodGet, "/readyz", nil, http.StatusServiceUnavailable, "not ready\n"},
 		{"unknown path", http.MethodGet, "/unknown", nil, http.StatusNotFound, "404 page not found\n"},
@@ -316,7 +317,7 @@ func TestWebHandler_RefusesFraming(t *testing.T) {
 				"Content-Security-Policy": "frame-ancestors 'none'",
 				"X-Frame-Options":         "DENY",
 			} {
-				if got := rec.Header().Values(key); len(got) != 1 || got[0] != want {
+				if got := rec.Result().Header.Values(key); len(got) != 1 || got[0] != want {
 					t.Errorf("%s %s: %s = %q, want %q", tt.method, tt.path, key, got, want)
 				}
 			}

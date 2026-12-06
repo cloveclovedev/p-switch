@@ -85,7 +85,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 - ブラウザは`Sec-Fetch-Site`を安全なオリジン（HTTPSか`localhost`）にだけ送る。そのため、HTTPで受けるリバースプロキシは、ブラウザが送った`Host`をそのまま`web`に渡す。`Host`を書き換えると、p-switchの画面からの書き込みも403になる
 - 信頼するオリジンと、確かめないパスは足さない
 
-`web`のすべての応答は、ほかのサイトの画面の中での表示を断る2つのヘッダー、`Content-Security-Policy: frame-ancestors 'none'`と`X-Frame-Options: DENY`を持つ。画面、`/static/`、`/livez`、`/readyz`、404、ほかのサイトからの書き込みへの403のどれも同じである。`webHandler`が、`http.CrossOriginProtection`の外側でこの2つを付ける。
+`web`のハンドラーが書くすべての応答は、ほかのサイトの画面の中での表示を断る2つのヘッダー、`Content-Security-Policy: frame-ancestors 'none'`と`X-Frame-Options: DENY`を持つ。画面、`/static/`、`/livez`、`/readyz`、404、ほかのサイトからの書き込みへの403のどれも同じである。`webHandler`が、`http.CrossOriginProtection`の外側でこの2つを付ける。ハンドラーに届く前に`http.Server`が自ら返すエラー（形の壊れたリクエストへの400、大きすぎるヘッダーへの431など）は、2つのヘッダーを持たない。
 
 `web`は起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまで開き、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
 
