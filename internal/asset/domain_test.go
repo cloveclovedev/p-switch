@@ -128,7 +128,8 @@ func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 
 func TestAssetInput_UnitSize(t *testing.T) {
 	stock := AssetInput{Name: "Stock", Code: "EX01", Kind: "stock", PriceMethod: "manual", Currency: "JPY"}
-	for _, s := range []string{"1", "10000", " 10000 ", "0010", strings.Repeat("9", MaxUnitSizeDigits)} {
+	for _, s := range []string{"1", "10000", " 10000 ", "0010", "0000010000",
+		strings.Repeat("0", 100) + strings.Repeat("9", MaxUnitSizeDigits)} {
 		in := stock
 		in.UnitSize = s
 		d, errs := in.Definition()

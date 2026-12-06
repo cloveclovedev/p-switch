@@ -413,7 +413,8 @@ func parseUnitSize(s string) (int64, string) {
 			return 0, "価格の単位数は半角の数字だけで入力してください。"
 		}
 	}
-	if len(s) > MaxUnitSizeDigits {
+	// Leading zeros do not count, as they do not change the value.
+	if len(strings.TrimLeft(s, "0")) > MaxUnitSizeDigits {
 		return 0, "価格の単位数は" + strconv.Itoa(MaxUnitSizeDigits) + "桁以内にしてください。"
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
