@@ -78,7 +78,7 @@ func assetPath(id int64) string { return "/assets/" + strconv.FormatInt(id, 10) 
 func assetForm(changes ...string) url.Values {
 	form := url.Values{
 		FieldName: {"Example Fund"}, FieldCode: {"EX01"}, FieldKind: {string(KindMixed)},
-		FieldPriceMethod: {string(PriceManual)}, FieldCurrency: {string(CurrencyJPY)},
+		FieldPriceMethod: {string(PriceManual)}, FieldCurrency: {string(CurrencyJPY)}, FieldUnitSize: {"1"},
 	}
 	for i := 0; i < len(changes); i += 2 {
 		form.Set(changes[i], changes[i+1])
@@ -108,17 +108,22 @@ func checkAssetRefused(t *testing.T, rec *httptest.ResponseRecorder, wants ...st
 }
 
 const (
-	emptyAssetName  = "表示用の名前を入力してください。"
-	emptyCode       = "コードを入力してください。"
-	takenCode       = "このコードは、ほかの資産の定義が使っています。"
-	wrongKind       = "資産の種類は一覧から選んでください。"
-	fixedNotCash    = "固定は資産の種類が現金の資産にだけ使えます。ほかの価格の取得方法を選んでください。"
-	cashNotFixed    = "現金の価格の取得方法は固定にしてください。"
-	cashCode        = "現金のコードは価格の通貨（JPY）と同じにしてください。"
-	wrongPriceMeth  = "価格の取得方法は暗号資産取引所、価格の情報源、推定、固定、手動入力から選んでください。"
-	wrongCurrency   = "価格の通貨は日本円（JPY）か米ドル（USD）から選んでください。"
-	wrongSource     = "価格の情報源はYahoo Financeか投信情報APIから選んでください。"
-	wrongCodeLetter = "コードに使えない文字があります。"
+	emptyAssetName   = "表示用の名前を入力してください。"
+	emptyCode        = "コードを入力してください。"
+	takenCode        = "このコードは、ほかの資産の定義が使っています。"
+	wrongKind        = "資産の種類は一覧から選んでください。"
+	fixedNotCash     = "固定は資産の種類が現金の資産にだけ使えます。ほかの価格の取得方法を選んでください。"
+	cashNotFixed     = "現金の価格の取得方法は固定にしてください。"
+	cashCode         = "現金のコードは価格の通貨（JPY）と同じにしてください。"
+	wrongPriceMeth   = "価格の取得方法は暗号資産取引所、価格の情報源、推定、固定、手動入力から選んでください。"
+	wrongCurrency    = "価格の通貨は日本円（JPY）か米ドル（USD）から選んでください。"
+	wrongSource      = "価格の情報源はYahoo Financeか投信情報APIから選んでください。"
+	wrongCodeLetter  = "コードに使えない文字があります。"
+	emptyUnitSize    = "価格の単位数を入力してください。"
+	unitSizeDigits   = "価格の単位数は半角の数字だけで入力してください。"
+	unitSizeBelowOne = "価格の単位数は1以上にしてください。"
+	unitSizeTooLong  = "価格の単位数は9桁以内にしてください。"
+	unitSizeOfFixed  = "価格の取得方法が固定のときは、価格の単位数を1にしてください。"
 )
 
 func TestAssetPages(t *testing.T) {
@@ -138,10 +143,10 @@ func TestAssetPages(t *testing.T) {
 
 		got := p.assetRows(t)[len(before):]
 		want := []AssetDefinition{
-			{Name: "Sample Coin", Code: "SMPC", Kind: KindCrypto, PriceMethod: PriceExchange},
-			{Name: "Sample Stock", Code: "SMPS", Kind: KindStock, PriceMethod: PriceSource, Currency: CurrencyUSD, Source: SourceYahooFinance},
-			{Name: "Sample Fund", Code: "SMPF", Kind: KindOther, PriceMethod: PriceManual, Currency: CurrencyJPY},
-			{Name: "Sample Cash", Code: "JPY", Kind: KindCash, PriceMethod: PriceFixed, Currency: CurrencyJPY},
+			{Name: "Sample Coin", Code: "SMPC", Kind: KindCrypto, PriceMethod: PriceExchange, PriceUnitSize: 1},
+			{Name: "Sample Stock", Code: "SMPS", Kind: KindStock, PriceMethod: PriceSource, Currency: CurrencyUSD, Source: SourceYahooFinance, PriceUnitSize: 1},
+			{Name: "Sample Fund", Code: "SMPF", Kind: KindOther, PriceMethod: PriceManual, Currency: CurrencyJPY, PriceUnitSize: 1},
+			{Name: "Sample Cash", Code: "JPY", Kind: KindCash, PriceMethod: PriceFixed, Currency: CurrencyJPY, PriceUnitSize: 1},
 		}
 		for i := range got {
 			got[i].ID = 0
@@ -278,7 +283,7 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 			FieldKind, string(KindStock), FieldPriceMethod, string(PriceSource),
 			FieldCurrency, string(CurrencyUSD), FieldSource, string(SourceYahooFinance))))
 		want := AssetDefinition{ID: id, Name: "Edited Stock", Code: "ED02", Kind: KindStock,
-			PriceMethod: PriceSource, Currency: CurrencyUSD, Source: SourceYahooFinance}
+			PriceMethod: PriceSource, Currency: CurrencyUSD, Source: SourceYahooFinance, PriceUnitSize: 1}
 		if got := p.assetRow(t, id); got != want {
 			t.Errorf("row = %v, want %v", got, want)
 		}
@@ -287,7 +292,7 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 		checkAssetSaved(t, p.postAssetTo(t, assetPath(id), assetForm(FieldName, "Edited Coin", FieldCode, "ED03",
 			FieldKind, string(KindCrypto), FieldPriceMethod, string(PriceExchange),
 			FieldCurrency, string(CurrencyUSD), FieldSource, string(SourceYahooFinance))))
-		want = AssetDefinition{ID: id, Name: "Edited Coin", Code: "ED03", Kind: KindCrypto, PriceMethod: PriceExchange}
+		want = AssetDefinition{ID: id, Name: "Edited Coin", Code: "ED03", Kind: KindCrypto, PriceMethod: PriceExchange, PriceUnitSize: 1}
 		if got := p.assetRow(t, id); got != want {
 			t.Errorf("row = %v, want %v", got, want)
 		}
@@ -308,7 +313,7 @@ func TestAssetPages_EditAndDelete(t *testing.T) {
 		}
 
 		checkAssetSaved(t, p.postAssetTo(t, assetPath(other), assetForm(FieldName, "Own Code", FieldCode, "tk02")))
-		want := AssetDefinition{ID: other, Name: "Own Code", Code: "TK02", Kind: KindMixed, PriceMethod: PriceManual, Currency: CurrencyJPY}
+		want := AssetDefinition{ID: other, Name: "Own Code", Code: "TK02", Kind: KindMixed, PriceMethod: PriceManual, Currency: CurrencyJPY, PriceUnitSize: 1}
 		if got := p.assetRow(t, other); got != want {
 			t.Errorf("row = %v, want %v", got, want)
 		}
@@ -415,6 +420,7 @@ func TestAssetPages_NewFormIsEmpty(t *testing.T) {
 		"株式", "債券", "複合", "暗号資産", "現金", "そのほか",
 		"暗号資産取引所", "価格の情報源", `value="estimate"`, "推定", `value="fixed"`, "固定", "手動入力", "日本円（JPY）", "米ドル（USD）", "Yahoo Finance", "投信情報API",
 		`name="estimate_base"`, "推定に使う資産", `name="estimate_coefficient"`, "係数",
+		"価格の単位数", `name="price_unit_size" type="text" inputmode="numeric" value="1"`, "日本の投資信託は10000です。",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body = %q, want %q in it", body, want)
@@ -423,4 +429,68 @@ func TestAssetPages_NewFormIsEmpty(t *testing.T) {
 	if strings.Contains(body, "checked") || strings.Contains(body, "selected") {
 		t.Errorf("body = %q, want no chosen value", body)
 	}
+}
+
+func TestAssetPages_UnitSize(t *testing.T) {
+	p := newAccountPages(t)
+	unitSizeInput := func(v string) string {
+		return `name="price_unit_size" type="text" inputmode="numeric" value="` + v + `"`
+	}
+
+	t.Run("register, show, and edit", func(t *testing.T) {
+		id := p.registerAsset(t, assetForm(FieldName, "Unit Fund", FieldCode, "UF01", FieldPriceMethod, string(PriceSource),
+			FieldSource, string(SourceMUFGFundAPI), FieldUnitSize, " 10000 "))
+		if got := p.assetRow(t, id).PriceUnitSize; got != 10000 {
+			t.Errorf("price unit size = %d, want 10000", got)
+		}
+		if row := p.assetListRow(t, "Unit Fund"); !strings.Contains(row, "価格の単位数 10000") {
+			t.Errorf("row = %q, want the price unit size 10000", row)
+		}
+		if edit := p.get(t, assetPath(id)+"/edit"); !strings.Contains(edit.Body.String(), unitSizeInput("10000")) {
+			t.Errorf("edit page = %q, want the price unit size 10000", edit.Body)
+		}
+
+		checkAssetSaved(t, p.postAssetTo(t, assetPath(id), assetForm(FieldName, "Unit Fund", FieldCode, "UF01", FieldUnitSize, "1")))
+		if got := p.assetRow(t, id).PriceUnitSize; got != 1 {
+			t.Errorf("price unit size = %d, want 1", got)
+		}
+		if row := p.assetListRow(t, "Unit Fund"); !strings.Contains(row, "価格の単位数 1<") {
+			t.Errorf("row = %q, want the price unit size 1", row)
+		}
+	})
+
+	t.Run("wrong values", func(t *testing.T) {
+		id := p.registerAsset(t, assetForm(FieldName, "Kept Unit Fund", FieldCode, "UF02"))
+		before := p.assetRows(t)
+		tests := []struct {
+			name, value, message string
+		}{
+			{"empty", "", emptyUnitSize},
+			{"zero", "0", unitSizeBelowOne},
+			{"negative", "-1", unitSizeDigits},
+			{"decimal", "1.5", unitSizeDigits},
+			{"letters", "abc", unitSizeDigits},
+			{"exponent", "1e3", unitSizeDigits},
+			{"full-width digits", "１００", unitSizeDigits},
+			{"ten digits", "1000000000", unitSizeTooLong},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				for _, path := range []string{"/assets", assetPath(id)} {
+					checkAssetRefused(t, p.postAssetTo(t, path, assetForm(FieldName, "Unit Fund", FieldCode, "UF03", FieldUnitSize, tt.value)),
+						tt.message, `id="price_unit_size-error"`, unitSizeInput(tt.value), `value="Unit Fund"`)
+				}
+			})
+		}
+		t.Run("fixed", func(t *testing.T) {
+			form := assetForm(FieldName, "Unit Cash", FieldCode, "JPY", FieldKind, string(KindCash),
+				FieldPriceMethod, string(PriceFixed), FieldUnitSize, "10000")
+			for _, path := range []string{"/assets", assetPath(id)} {
+				checkAssetRefused(t, p.postAssetTo(t, path, form), unitSizeOfFixed, `id="price_unit_size-error"`, unitSizeInput("10000"))
+			}
+		})
+		if got := p.assetRows(t); !slices.Equal(got, before) {
+			t.Errorf("rows = %v, want %v", got, before)
+		}
+	})
 }

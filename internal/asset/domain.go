@@ -230,6 +230,8 @@ type AssetDefinition struct {
 	// CoefficientChangedOn is the day in Japan time of the last change of the
 	// coefficient, at midnight in UTC.
 	CoefficientChangedOn time.Time
+	// PriceUnitSize is the number of units that one price covers.
+	PriceUnitSize int64
 }
 
 // The names of the fields of an asset definition form, beside FieldName.
@@ -241,6 +243,7 @@ const (
 	FieldSource      = "price_source"
 	FieldBase        = "estimate_base"
 	FieldCoefficient = "estimate_coefficient"
+	FieldUnitSize    = "price_unit_size"
 	// FieldForm holds a message for the whole form.
 	FieldForm = "form"
 )
@@ -248,6 +251,10 @@ const (
 // MaxCoefficientLength is the most characters of a coefficient. It keeps the
 // value far inside the range of NUMERIC.
 const MaxCoefficientLength = 100
+
+// MaxUnitSizeDigits is the most digits of a price unit size. It keeps the
+// value inside the range of integer in PostgreSQL.
+const MaxUnitSizeDigits = 9
 
 // plainNumber matches a number without an exponent, with an optional sign.
 var plainNumber = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
@@ -292,13 +299,15 @@ type AssetInput struct {
 	Source      string
 	Base        string
 	Coefficient string
+	UnitSize    string
 }
 
 // Definition returns the asset definition that in describes. The display name
 // and the code lose their surrounding spaces, and the code turns to upper
 // case. The definition keeps only the items of its price method. Only cash
 // uses the fixed price, cash always uses it, and the code of cash is its price
-// currency. An estimate has a base and a coefficient above 0. The rules that
+// currency. An estimate has a base and a coefficient above 0. Every method has
+// a price unit size of 1 or more, and the fixed price has 1. The rules that
 // need other asset definitions are the service's. Every wrong field has an
 // entry in the errors.
 func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
@@ -356,6 +365,14 @@ func (in AssetInput) Definition() (AssetDefinition, FieldErrors) {
 		}
 		d.Coefficient = c
 	}
+	n, msg := parseUnitSize(in.UnitSize)
+	switch {
+	case msg != "":
+		errs[FieldUnitSize] = msg
+	case d.PriceMethod == PriceFixed && n != 1:
+		errs[FieldUnitSize] = "価格の取得方法が固定のときは、価格の単位数を1にしてください。"
+	}
+	d.PriceUnitSize = n
 	if len(errs) > 0 {
 		return AssetDefinition{}, errs
 	}
@@ -382,6 +399,31 @@ func parseCoefficient(s string) (decimal.Decimal, string) {
 		return decimal.Decimal{}, "係数は0より大きい数にしてください。"
 	}
 	return c, ""
+}
+
+// parseUnitSize returns the price unit size in s, or the message for a wrong
+// one.
+func parseUnitSize(s string) (int64, string) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, "価格の単位数を入力してください。"
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, "価格の単位数は半角の数字だけで入力してください。"
+		}
+	}
+	if len(s) > MaxUnitSizeDigits {
+		return 0, "価格の単位数は" + strconv.Itoa(MaxUnitSizeDigits) + "桁以内にしてください。"
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, "価格の単位数は半角の数字だけで入力してください。"
+	}
+	if n < 1 {
+		return 0, "価格の単位数は1以上にしてください。"
+	}
+	return n, ""
 }
 
 // checkText returns the message for a wrong trimmed text of the field label,

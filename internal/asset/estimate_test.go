@@ -210,7 +210,7 @@ func TestAssetPages_Estimate(t *testing.T) {
 		// refuses a write that skips the checks.
 		_, err := NewStore(p.db).CreateAsset(t.Context(), AssetDefinition{
 			Name: "Zero Fund", Code: "ZF01", Kind: KindMixed, PriceMethod: PriceEstimate,
-			BaseID: base, Coefficient: decimal.Zero, CoefficientChangedOn: day(2000, time.January, 1),
+			BaseID: base, Coefficient: decimal.Zero, CoefficientChangedOn: day(2000, time.January, 1), PriceUnitSize: 1,
 		})
 		if !errors.Is(err, errConstraint) {
 			t.Fatalf("error = %v, want %v", err, errConstraint)

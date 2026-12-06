@@ -23,6 +23,12 @@
 {{range .PriceMethods}}<label class="flex items-center gap-2"><input type="radio" name="price_method" value="{{.}}"{{if eq (print .) $.Input.PriceMethod}} checked{{end}} required>{{.Label}}</label>
 {{end}}{{with .Errors.price_method}}<p class="text-red-700" id="price_method-error">{{.}}</p>
 {{end}}</fieldset>
+<div class="flex flex-col gap-1">
+<label for="price_unit_size">価格の単位数</label>
+<p class="text-sm" id="price_unit_size-hint">1つの価格が何単位分の値段かを、1以上の整数で入力します。日本の投資信託は10000です。固定は1です。</p>
+<input class="w-full border p-2" id="price_unit_size" name="price_unit_size" type="text" inputmode="numeric" value="{{.Input.UnitSize}}" required{{with .Errors.price_unit_size}} aria-invalid="true" aria-describedby="price_unit_size-hint price_unit_size-error"{{else}} aria-describedby="price_unit_size-hint"{{end}}>
+{{with .Errors.price_unit_size}}<p class="text-red-700" id="price_unit_size-error">{{.}}</p>
+{{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_currency}} aria-describedby="price_currency-error"{{end}}>
 <legend>価格の通貨</legend>
 <p class="text-sm">価格の情報源、固定、手動入力で選びます。</p>
