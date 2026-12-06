@@ -30,3 +30,4 @@
 - [ドキュメントサイト](designs/docs-site/index.md)
 - [口座と資産の定義](designs/asset/index.md)
 - [workerの共通の動作](designs/worker/index.md)
+- [価格](designs/price/index.md)

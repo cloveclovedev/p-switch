@@ -1,0 +1,41 @@
+@startuml price-tables
+title Tables of asset definitions and prices
+skinparam shadowing false
+hide circle
+hide methods
+
+entity "asset_definitions" as assets {
+  * id : bigint, identity, primary key
+  --
+  * code : text, unique
+  * price_method : text
+  price_currency : text, JPY or USD
+  estimate_base_id : bigint
+  estimate_coefficient : numeric
+  ...
+}
+
+entity "prices" as prices #FFE0E0 {
+  * id : bigint, identity, primary key
+  --
+  asset_definition_id : bigint
+  target_currency : text, JPY or USD
+  * priced_on : date
+  * value : numeric, above 0,\n  not NaN or Infinity
+  * currency : text, JPY or USD,\n  JPY for a rate of a currency
+  * record_method : text,\n  automatic, manual, or import
+  source : text, not empty, trimmed,\n  automatic only
+  estimate_base_id : bigint
+  estimate_coefficient : numeric, above 0,\n  not NaN or Infinity
+  * recorded_at : timestamptz
+  --
+  exactly one of asset_definition_id\n  and target_currency
+  estimate_base_id and\n  estimate_coefficient together
+  estimate only for automatic or import\n  of an asset, base is another asset
+  unique (asset_definition_id, priced_on)
+  unique (target_currency, priced_on)
+}
+
+prices }o..o| assets : "target\n(refuses the delete\nof a used asset)"
+prices }o..o| assets : "estimate base\n(refuses the delete\nof a used asset)"
+@enduml
