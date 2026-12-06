@@ -85,6 +85,8 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 - ブラウザは`Sec-Fetch-Site`を安全なオリジン（HTTPSか`localhost`）にだけ送る。そのため、HTTPで受けるリバースプロキシは、ブラウザが送った`Host`をそのまま`web`に渡す。`Host`を書き換えると、p-switchの画面からの書き込みも403になる
 - 信頼するオリジンと、確かめないパスは足さない
 
+`web`のすべての応答は、ほかのサイトの画面の中での表示を断る2つのヘッダー、`Content-Security-Policy: frame-ancestors 'none'`と`X-Frame-Options: DENY`を持つ。画面、`/static/`、`/livez`、`/readyz`、404、ほかのサイトからの書き込みへの403のどれも同じである。`webHandler`が、`http.CrossOriginProtection`の外側でこの2つを付ける。
+
 `web`は起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまで開き、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
 
 `worker`は起動したら、設定のジョブを`cmd/p-switch`のジョブの一覧と照らす。一覧にないジョブが設定にあれば、設定ファイルとジョブの名前をエラーに書き、0以外のコードで終わる。次に10秒以内にPostgreSQLへ接続できることを確かめる。接続できなければ、0以外のコードで終わる。接続できたら、`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。そのあとは、終了シグナルを受けるまで、各ジョブを設定の時刻に1つずつ動かし、実行ごとに`job_runs`に1行を足す（[workerの共通の動作](../designs/worker/index.md)）。`job_runs`を読めなければ、0以外のコードで終わる。ジョブは、価格の情報源から価格を保存する`retrieve-prices`と、推定した価格を保存する`estimate-prices`（どちらも`internal/price`、[価格の設計](../designs/price/index.md)）と、Healthchecks.ioに結果を送る`daily-healthcheck`（`internal/core/job`）である。`retrieve-prices`は、情報源`mufg_fund_api`（`internal/platform/mufgfund`）から投資信託の基準価額を、情報源`yahoo_finance`（`internal/platform/yahoofinance`）から上場している資産の終値を読む。為替の情報源は、まだない。終了シグナルを受けたら、動いているジョブの`context`を終わらせ、ジョブが返るのを待つ。`context`が終わったあとにエラーを返したジョブの行は足さず、次の起動でまた動かす。ほかのジョブは始めず、接続を閉じて0のコードで止まる。
