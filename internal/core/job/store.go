@@ -90,3 +90,35 @@ func (s *Store) LastStarts(ctx context.Context) (map[string]time.Time, error) {
 	}
 	return lastStarts, nil
 }
+
+// Failure is a failed run in job_runs.
+type Failure struct {
+	JobName   string
+	StartedAt time.Time
+	Reason    string
+}
+
+// Failures returns the failed runs in job_runs that started after since, in
+// the order of their start.
+func (s *Store) Failures(ctx context.Context, since time.Time) ([]Failure, error) {
+	ctx, cancel := context.WithTimeout(ctx, readLimit)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT job_name, started_at, failure_reason FROM job_runs
+		WHERE result = 'failure' AND started_at > $1 ORDER BY started_at, id`, since)
+	if err != nil {
+		return nil, fmt.Errorf("read the failed runs: %w", err)
+	}
+	defer rows.Close()
+	var failures []Failure
+	for rows.Next() {
+		var f Failure
+		if err := rows.Scan(&f.JobName, &f.StartedAt, &f.Reason); err != nil {
+			return nil, fmt.Errorf("read the failed runs: %w", err)
+		}
+		failures = append(failures, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the failed runs: %w", err)
+	}
+	return failures, nil
+}

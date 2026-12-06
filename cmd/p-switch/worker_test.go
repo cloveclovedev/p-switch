@@ -376,7 +376,7 @@ func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 }
 
 func TestRun_WorkerRejectsUnknownJob(t *testing.T) {
-	path := writeConfig(t, `
+	path := writeConfig(t, fmt.Sprintf(`
 [http]
 address = "127.0.0.1:0"
 
@@ -386,14 +386,14 @@ port = 5432
 name = "p_switch"
 user = "p_switch"
 ssl_mode = "disable"
-password_file = "missing"
+password_file = %q
 
 [worker]
 time_zone = "Asia/Tokyo"
 
 [worker.jobs.made-up-job]
 times = ["06:00"]
-`)
+`, databasetest.WritePasswordFile(t, rand.Text())))
 	// The database is not reachable, so the error comes before worker connects.
 	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, nil)
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "made-up-job") {
@@ -455,9 +455,13 @@ func TestWorker_StopsOnSignalDuringPing(t *testing.T) {
 }
 
 func TestWorker_PingOverTheLimitFails(t *testing.T) {
-	db := silentDatabase(t, make(chan struct{}, 1))
+	limit := 100 * time.Millisecond
+	db, err := database.Open(silentDatabase(t, make(chan struct{}, 1)), limit)
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
-	go func() { done <- worker(t.Context(), db, 100*time.Millisecond, job.Schedule{}) }()
+	go func() { done <- worker(t.Context(), db, "127.0.0.1", limit, job.Schedule{}) }()
 	if err := wait(t, done, "worker did not return"); err == nil {
 		t.Error("worker = nil, want an error")
 	}
