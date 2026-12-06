@@ -21,6 +21,8 @@ type Handler struct {
 	service     *Service
 	assets      *template.Template
 	assetPrices *template.Template
+	priceForm   *template.Template
+	confirm     *template.Template
 }
 
 // NewHandler parses the templates of the price pages, which read db. It
@@ -31,6 +33,8 @@ func NewHandler(db *sql.DB) *Handler {
 		service:     NewService(NewStore(db)),
 		assets:      page.MustParse(templates, "templates/prices.html"),
 		assetPrices: page.MustParse(templates, "templates/asset_prices.html"),
+		priceForm:   page.MustParse(templates, "templates/price_form.html"),
+		confirm:     page.MustParse(templates, "templates/delete_confirm.html"),
 	}
 }
 
@@ -39,6 +43,10 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /prices", h.Assets)
 	mux.HandleFunc("GET /assets/{id}/prices", h.AssetPrices)
 	mux.HandleFunc("POST /assets/{id}/prices", h.SavePrice)
+	mux.HandleFunc("GET /prices/{id}/edit", h.EditPrice)
+	mux.HandleFunc("POST /prices/{id}", h.UpdatePrice)
+	mux.HandleFunc("GET /prices/{id}/delete", h.ConfirmDeletePrice)
+	mux.HandleFunc("POST /prices/{id}/delete", h.DeletePrice)
 }
 
 // assetsData is the data of the template of the list of the assets.
@@ -117,7 +125,154 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 		h.renderPrices(w, r, http.StatusUnprocessableEntity, id, now, in, errs)
 		return
 	}
-	http.Redirect(w, r, "/assets/"+strconv.FormatInt(id, 10)+"/prices", http.StatusSeeOther)
+	http.Redirect(w, r, pricesPath(id), http.StatusSeeOther)
+}
+
+// pricesPath is the path of the prices of the asset with id.
+func pricesPath(id int64) string {
+	return "/assets/" + strconv.FormatInt(id, 10) + "/prices"
+}
+
+// pricePath is the path of the price with id.
+func pricePath(id int64) string {
+	return "/prices/" + strconv.FormatInt(id, 10)
+}
+
+// priceFormData is the data of the template of the form of a price.
+type priceFormData struct {
+	AssetPrice
+	// Value is the value of the value field.
+	Value  string
+	Errors FieldErrors
+}
+
+// EditPrice answers GET /prices/{id}/edit with the form of the value of a
+// price of manual entry. It answers 404 when no price of an asset has the id,
+// and 409 when the price has the record method automatic or import.
+func (h *Handler) EditPrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ap, err := h.service.Price(r.Context(), id)
+	if err == nil && !ap.Price.Editable() {
+		err = ErrNotEditable
+	}
+	if h.priceError(w, r, ap, err, notEditableTitle) {
+		return
+	}
+	page.Render(w, h.priceForm, priceFormData{AssetPrice: ap, Value: ap.Price.Value.String()})
+}
+
+// UpdatePrice answers POST /prices/{id}. It saves the value of the price of
+// manual entry and redirects to the prices of its asset, or answers 422 with
+// the form, the entered value, and the wrong field. It answers 404 when no
+// price of an asset has the id, and 409 when the price has the record method
+// automatic or import. It checks the price (404, 409) before the body (400).
+func (h *Handler) UpdatePrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		ap, err := h.service.Price(r.Context(), id)
+		if err == nil && !ap.Price.Editable() {
+			err = ErrNotEditable
+		}
+		if !h.priceError(w, r, ap, err, notEditableTitle) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+		}
+		return
+	}
+	value := r.PostForm.Get(FieldValue)
+	ap, errs, err := h.service.EditPrice(r.Context(), id, value)
+	if h.priceError(w, r, ap, err, notEditableTitle) {
+		return
+	}
+	if errs != nil {
+		page.RenderStatus(w, h.priceForm, http.StatusUnprocessableEntity, priceFormData{AssetPrice: ap, Value: value, Errors: errs})
+		return
+	}
+	http.Redirect(w, r, pricesPath(ap.Asset.ID), http.StatusSeeOther)
+}
+
+// ConfirmDeletePrice answers GET /prices/{id}/delete with the confirmation
+// page of the delete of a price of manual entry. It deletes nothing. It
+// answers 404 when no price of an asset has the id, and 409 when the price
+// has the record method automatic or import.
+func (h *Handler) ConfirmDeletePrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ap, err := h.service.Price(r.Context(), id)
+	if err == nil && !ap.Price.Editable() {
+		err = ErrNotEditable
+	}
+	if h.priceError(w, r, ap, err, notDeletableTitle) {
+		return
+	}
+	page.Render(w, h.confirm, deleteData{
+		Title: "価格を削除する", AssetPrice: ap, Action: pricePath(id) + "/delete", Back: pricesPath(ap.Asset.ID),
+	})
+}
+
+// DeletePrice answers POST /prices/{id}/delete. It removes the price of
+// manual entry and redirects to the prices of its asset. It answers 404 when
+// no price of an asset has the id, and 409 when the price has the record
+// method automatic or import.
+func (h *Handler) DeletePrice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ap, err := h.service.DeletePrice(r.Context(), id)
+	if h.priceError(w, r, ap, err, notDeletableTitle) {
+		return
+	}
+	http.Redirect(w, r, pricesPath(ap.Asset.ID), http.StatusSeeOther)
+}
+
+const (
+	notEditableTitle  = "価格を編集できません"
+	notDeletableTitle = "価格を削除できません"
+)
+
+// notManualMessage is the reason why a page cannot edit or delete a price of
+// automatic retrieval or import.
+const notManualMessage = "この価格は記録方法が自動取得かインポートなので、画面から編集も削除もできません。手動入力の価格だけを編集し、削除できます。"
+
+// deleteData is the data of the template of the confirmation page of the
+// delete of a price, and of the page that refuses a change of a price.
+type deleteData struct {
+	Title string
+	AssetPrice
+	// Action is the path of the POST that deletes.
+	Action string
+	// Back is the path of the prices of the asset.
+	Back string
+	// Refusal is the reason why the price cannot be changed. When it is set,
+	// the page shows it in place of the form.
+	Refusal string
+}
+
+// priceError answers err of the price ap and reports whether it answered: 404
+// for ErrNotFound, 409 with the page title, the price, and the reason for
+// ErrNotEditable, and 500 for another error.
+func (h *Handler) priceError(w http.ResponseWriter, r *http.Request, ap AssetPrice, err error, title string) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, ErrNotFound):
+		http.NotFound(w, r)
+	case errors.Is(err, ErrNotEditable):
+		page.RenderStatus(w, h.confirm, http.StatusConflict, deleteData{
+			Title: title, AssetPrice: ap, Refusal: notManualMessage, Back: pricesPath(ap.Asset.ID),
+		})
+	default:
+		serverError(w, err)
+	}
+	return true
 }
 
 // pathID returns the id in the path. It answers 404 and returns false when

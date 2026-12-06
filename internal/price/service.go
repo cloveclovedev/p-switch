@@ -159,3 +159,66 @@ func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today
 	}
 	return nil, err
 }
+
+// Price returns the price of an asset with id, with its asset definition. It
+// returns ErrNotFound when no price of an asset has the id.
+func (s *Service) Price(ctx context.Context, id int64) (AssetPrice, error) {
+	return s.store.GetPrice(ctx, id)
+}
+
+// EditPrice saves value over the price of manual entry with id, with a new
+// time of saving. The asset, the date, and the currency stay. It returns the
+// price as it was before the save. When the value is wrong, it saves nothing
+// and returns the wrong field. It returns ErrNotFound when no price of an
+// asset has the id, and ErrNotEditable when the price has the record method
+// automatic or import, also with a wrong value.
+func (s *Service) EditPrice(ctx context.Context, id int64, value string) (AssetPrice, FieldErrors, error) {
+	var (
+		ap        AssetPrice
+		fieldErrs FieldErrors
+	)
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var err error
+		if ap, err = st.LockPrice(ctx, id); err != nil {
+			return err
+		}
+		if !ap.Price.Editable() {
+			return ErrNotEditable
+		}
+		v, msg := parseValue(value)
+		if msg != "" {
+			fieldErrs = FieldErrors{FieldValue: msg}
+			return errRefused
+		}
+		return st.UpdateValue(ctx, id, v)
+	})
+	switch {
+	case errors.Is(err, errRefused):
+		return ap, fieldErrs, nil
+	case errors.Is(err, errConflict):
+		slog.Warn("price stopped by another transaction", "error", err)
+		return ap, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+	case errors.Is(err, errConstraint):
+		slog.Warn("price refused by PostgreSQL", "error", err)
+		return ap, FieldErrors{FieldValue: "この値は保存できませんでした。値を確かめて、もう一度入力してください。"}, nil
+	}
+	return ap, nil, err
+}
+
+// DeletePrice removes the price of manual entry with id, and returns it as it
+// was. It returns ErrNotFound when no price of an asset has the id, and
+// ErrNotEditable when the price has the record method automatic or import.
+func (s *Service) DeletePrice(ctx context.Context, id int64) (AssetPrice, error) {
+	var ap AssetPrice
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var err error
+		if ap, err = st.LockPrice(ctx, id); err != nil {
+			return err
+		}
+		if !ap.Price.Editable() {
+			return ErrNotEditable
+		}
+		return st.DeletePrice(ctx, id)
+	})
+	return ap, err
+}

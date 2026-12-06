@@ -1,0 +1,17 @@
+{{define "content"}}<h1>{{.Title}}</h1>
+{{with .Refusal}}<div class="my-4 text-red-700" role="alert">
+<p>{{.}}</p>
+</div>
+{{else}}<p class="my-4">次の価格を削除します。削除すると元に戻せません。</p>
+{{end}}<dl class="my-4 flex flex-col gap-2">
+<div><dt class="text-sm">資産</dt><dd class="wrap-anywhere">{{.Asset.Name}}（<code>{{.Asset.Code}}</code>）</dd></div>
+<div><dt class="text-sm">日付</dt><dd class="tabular-nums">{{.Price.PricedOn.Format "2006-01-02"}}</dd></div>
+<div><dt class="text-sm">値</dt><dd class="wrap-anywhere tabular-nums">{{.Price.Value.String}}</dd></div>
+<div><dt class="text-sm">通貨</dt><dd>{{.Price.Currency}}</dd></div>
+<div><dt class="text-sm">記録方法</dt><dd>{{.Price.Method.Label}}</dd></div>
+</dl>
+{{if .Refusal}}<p class="my-4"><a class="underline" href="{{.Back}}">価格の一覧に戻る</a></p>
+{{else}}<form class="my-4 flex flex-wrap items-center gap-4" method="post" action="{{.Action}}">
+<button class="border border-red-700 px-4 py-2 text-red-700" type="submit">削除する</button>
+<a class="underline" href="{{.Back}}">価格の一覧に戻る</a>
+</form>{{end}}{{end}}
