@@ -296,6 +296,43 @@ func TestStore_LastStarts(t *testing.T) {
 	}
 }
 
+func TestStore_LastSuccessStart(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := NewStore(db)
+
+	if got, ok, err := store.LastSuccessStart(t.Context(), "prices"); err != nil || ok {
+		t.Fatalf("LastSuccessStart = %v, %v, %v, want no run with no rows", got, ok, err)
+	}
+	first := time.Date(2026, 1, 10, 6, 0, 0, 0, time.UTC)
+	second := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
+	later := time.Date(2026, 1, 10, 18, 0, 0, 0, time.UTC)
+	// The later run of prices is the failed one, and backup succeeded later.
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO job_runs
+		(job_name, started_at, ended_at, result, failure_reason) VALUES
+		('prices', $3, $3, 'failure', 'made-up failure'),
+		('prices', $2, $2, 'success', NULL),
+		('prices', $1, $1, 'success', NULL),
+		('backup', $3, $3, 'success', NULL),
+		('report', $3, $3, 'failure', 'made-up failure')`, first, second, later); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := store.LastSuccessStart(t.Context(), "prices"); err != nil || !ok || !got.Equal(second) {
+		t.Errorf("LastSuccessStart = %v, %v, %v, want %v", got, ok, err, second)
+	}
+	if got, ok, err := store.LastSuccessStart(t.Context(), "report"); err != nil || ok {
+		t.Errorf("LastSuccessStart = %v, %v, %v, want no run with only a failed run", got, ok, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := store.LastSuccessStart(ctx, "prices"); !errors.Is(err, context.Canceled) {
+		t.Errorf("LastSuccessStart = %v, want context.Canceled", err)
+	}
+}
+
 func TestRunResult(t *testing.T) {
 	for _, tt := range []struct {
 		name       string

@@ -8,7 +8,7 @@ if (healthchecks.ping_key_file is set?) then (no)
   :Send no ping, and succeed.\nworker logged this once at the start;
   stop
 endif
-:Read the start of its previous run from job_runs.\nWith no run: the last 24 hours;
+:Read the start of its last successful run from job_runs.\nWith no successful run: the last 24 hours;
 :Find each failed run that started after it;
 :Find each job of the settings that missed\nits last set time at or before the set time\nof daily-healthcheck that is due now;
 if (Found any?) then (no)

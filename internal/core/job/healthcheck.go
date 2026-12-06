@@ -16,7 +16,7 @@ import (
 const DailyHealthcheckName = "daily-healthcheck"
 
 // healthcheckLookback is how far back the job reads the run records when it
-// has no run of its own.
+// has no successful run of its own.
 const healthcheckLookback = 24 * time.Hour
 
 // Pinger sends the pings of a check of Healthchecks.io by its slug.
@@ -29,8 +29,8 @@ type Pinger interface {
 
 // DailyHealthcheck returns the job that pings one check of Healthchecks.io
 // with the result of every job of settings. It reads the run records in store
-// since the start of its previous run, or of the last 24 hours when it has no
-// run. It sends a failure ping when it finds a failed run, or a job that
+// since the start of its last successful run, or of the last 24 hours when it
+// has no successful run. It sends a failure ping when it finds a failed run, or a job that
 // missed its last set time. The text of the ping names each such job, its
 // time, and the reason. Otherwise it sends a success ping. A failed ping is a
 // failure of the job. With a nil pinger, the job sends no ping and succeeds.
@@ -54,8 +54,8 @@ func DailyHealthcheck(store *Store, settings config.Worker, pinger Pinger) Job {
 // problem stays on one line of the body.
 var reasonLines = strings.NewReplacer("\r\n", "; ", "\n", "; ", "\r", "; ")
 
-// findProblems returns one line for each failed run since the previous run of
-// the job, and for each other job of settings that missed its last set time
+// findProblems returns one line for each failed run since the last successful
+// run of the job, and for each other job of settings that missed its last set time
 // at or before the set time of the job that is due at now. A set time after
 // that one can pass during another run, and its job then waits for its turn
 // after this job, so it is not missed. The failed runs come first, in the
@@ -65,7 +65,12 @@ func findProblems(ctx context.Context, store *Store, settings config.Worker, now
 	if err != nil {
 		return nil, err
 	}
-	since, ok := lastStarts[DailyHealthcheckName]
+	// A failed run of the job may have sent no ping, so the failures since
+	// its last successful run are not in any ping yet.
+	since, ok, err := store.LastSuccessStart(ctx, DailyHealthcheckName)
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		since = now.Add(-healthcheckLookback)
 	}
