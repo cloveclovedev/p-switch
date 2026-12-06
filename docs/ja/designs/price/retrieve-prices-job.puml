@@ -1,0 +1,29 @@
+@startuml retrieve-prices-job
+title Job retrieve-prices and the price sources
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+package "worker (cmd/p-switch)" {
+  component "job retrieve-prices\nService.RetrievePrices" as job #FFE0E0
+}
+
+interface "Source\nLatest(code, currency)" as source
+
+package "price sources (later issues)" {
+  component "mufg_fund_api adapter" as mufg
+  component "yahoo_finance adapter" as yahoo
+}
+
+database "PostgreSQL" {
+  component "asset_definitions\n(price method source)" as assets
+  component "prices" as prices
+  component "job_runs" as runs
+}
+
+job -[#red]-> assets : 1. read source, code,\ncurrency
+job -[#red]-> source : 2. one call for each\nasset, no database
+source <|.. mufg
+source <|.. yahoo
+job -[#red]-> prices : 3. one transaction:\nlock FOR SHARE, Save
+job ..> runs : error that names each\nfailed asset (by worker)
+@enduml

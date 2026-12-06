@@ -2,7 +2,9 @@
 package price
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -248,6 +250,51 @@ func (e estimate) Price(on time.Time, baseYen decimal.Decimal) NewPrice {
 		AssetID: e.AssetID, PricedOn: on, Value: baseYen.Mul(e.Coefficient), Currency: yen,
 		Method: RecordAutomatic, BaseID: e.BaseID, Coefficient: e.Coefficient,
 	}
+}
+
+// Source gives the latest price of an asset from one price source. It uses
+// no type of this package, so that an adapter of a source does not import it.
+// The job calls the sources one at a time, so an adapter limits each call
+// with its own time limit, and returns when ctx ends. The text of an error
+// goes into the log and into the run record of the job, so it holds no
+// secret, such as a URL with a key.
+type Source interface {
+	// Latest returns the latest price of the asset with code in currency,
+	// and the date of the price as the source gives it.
+	Latest(ctx context.Context, code, currency string) (value decimal.Decimal, on time.Time, err error)
+}
+
+// sourced is an asset definition with the price method source, with the
+// items that the retrieval of its price needs.
+type sourced struct {
+	AssetID  int64
+	Code     string
+	Currency string
+	// Source is the name of the price source, as price_source holds it.
+	Source string
+}
+
+// Price returns the automatic price of s from the value and the date on that
+// its source gave. The date is the calendar day of on in its own location.
+// The value stays as it is, without rounding. A value of 0 or less, a zero
+// on, and a day after today are errors. today is the day in Japan time, at
+// midnight in UTC.
+func (s sourced) Price(value decimal.Decimal, on, today time.Time) (NewPrice, error) {
+	if !value.IsPositive() {
+		return NewPrice{}, fmt.Errorf("the value %s is not greater than 0", value)
+	}
+	if on.IsZero() {
+		return NewPrice{}, errors.New("the source gave no date")
+	}
+	y, m, d := on.Date()
+	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	if day.After(today) {
+		return NewPrice{}, fmt.Errorf("the date %s is after today (%s)", day.Format(time.DateOnly), today.Format(time.DateOnly))
+	}
+	return NewPrice{
+		AssetID: s.AssetID, PricedOn: day, Value: value,
+		Currency: s.Currency, Method: RecordAutomatic, Source: s.Source,
+	}, nil
 }
 
 // Price returns the price of manual entry of a that in describes, or every
