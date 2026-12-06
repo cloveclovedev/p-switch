@@ -204,17 +204,11 @@ func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, e
 // RateOn returns the price in yen of one unit of currency with the newest
 // date on or before on. The result is not valid when no such rate exists.
 func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (decimal.NullDecimal, error) {
-	var rate decimal.NullDecimal
-	err := s.q.QueryRowContext(ctx, `SELECT value FROM prices
-		WHERE target_currency = $1 AND priced_on <= $2
-		ORDER BY priced_on DESC LIMIT 1`, currency, on.Format(time.DateOnly)).Scan(&rate)
-	if errors.Is(err, sql.ErrNoRows) {
-		return decimal.NullDecimal{}, nil
+	rate, err := s.NewestRate(ctx, currency, on)
+	if err != nil || rate == nil {
+		return decimal.NullDecimal{}, err
 	}
-	if err != nil {
-		return decimal.NullDecimal{}, fmt.Errorf("read the rate of %s on %s: %w", currency, on.Format(time.DateOnly), err)
-	}
-	return rate, nil
+	return decimal.NewNullDecimal(rate.Value), nil
 }
 
 // Save saves p with the time of saving now. A price of the same asset on the
@@ -330,4 +324,105 @@ func oneRow(action string, res sql.Result, err error) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// PriceID returns the id of the price of the asset definition asset on the
+// day on. It returns ErrNotFound when no such price exists.
+func (s *Store) PriceID(ctx context.Context, asset int64, on time.Time) (int64, error) {
+	var id int64
+	err := s.q.QueryRowContext(ctx, `SELECT id FROM prices WHERE asset_definition_id = $1 AND priced_on = $2`,
+		asset, on.Format(time.DateOnly)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read the price of the asset definition %d on %s: %w", asset, on.Format(time.DateOnly), err)
+	}
+	return id, nil
+}
+
+// Estimate returns the price of manual entry with id of an asset with the
+// price method estimate, with the base asset and the coefficient of the
+// definition. It returns ErrNotFound when no such price has the id.
+func (s *Store) Estimate(ctx context.Context, id int64) (Estimate, error) {
+	return s.readEstimate(ctx, id, "")
+}
+
+// LockEstimate is Estimate, and also locks the asset definition FOR UPDATE
+// until the end of the transaction.
+func (s *Store) LockEstimate(ctx context.Context, id int64) (Estimate, error) {
+	return s.readEstimate(ctx, id, " FOR UPDATE OF a")
+}
+
+// readEstimate reads the estimate of the price with id, with the locking clause
+// lock.
+func (s *Store) readEstimate(ctx context.Context, id int64, lock string) (Estimate, error) {
+	e := Estimate{AssetPrice: AssetPrice{Price: Price{ID: id}}}
+	err := s.q.QueryRowContext(ctx, `SELECT a.id, a.name, a.code, a.price_method, coalesce(a.price_currency, 'JPY'),
+		p.priced_on, p.value, p.currency, p.record_method, coalesce(p.source, ''), p.recorded_at,
+		b.id, b.name, b.code, b.price_method, coalesce(b.price_currency, 'JPY'),
+		a.estimate_coefficient, a.estimate_coefficient_changed_on
+		FROM prices p JOIN asset_definitions a ON a.id = p.asset_definition_id
+		JOIN asset_definitions b ON b.id = a.estimate_base_id
+		WHERE p.id = $1 AND p.record_method = 'manual' AND a.price_method = 'estimate'`+lock, id).
+		Scan(&e.Asset.ID, &e.Asset.Name, &e.Asset.Code, &e.Asset.PriceMethod, &e.Asset.Currency,
+			&e.Price.PricedOn, &e.Price.Value, &e.Price.Currency, &e.Price.Method, &e.Price.Source, &e.Price.RecordedAt,
+			&e.BaseID, &e.BaseName, &e.BaseCode, &e.BaseMethod, &e.BaseCurrency,
+			&e.Coefficient, &e.ChangedOn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Estimate{}, ErrNotFound
+	}
+	if err != nil {
+		return Estimate{}, fmt.Errorf("read the estimate of the price %d: %w", id, err)
+	}
+	return e, nil
+}
+
+// NewestPrice returns the price of the asset definition id with the newest
+// date on or before on, and nil when no such price exists.
+func (s *Store) NewestPrice(ctx context.Context, id int64, on time.Time) (*Dated, error) {
+	var d Dated
+	err := s.q.QueryRowContext(ctx, `SELECT value, currency, priced_on FROM prices
+		WHERE asset_definition_id = $1 AND priced_on <= $2
+		ORDER BY priced_on DESC LIMIT 1`, id, on.Format(time.DateOnly)).Scan(&d.Value, &d.Currency, &d.On)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the price of the asset definition %d on %s: %w", id, on.Format(time.DateOnly), err)
+	}
+	return &d, nil
+}
+
+// NewestRate returns the price in yen of one unit of currency with the newest
+// date on or before on, and nil when no such rate exists.
+func (s *Store) NewestRate(ctx context.Context, currency string, on time.Time) (*Dated, error) {
+	var d Dated
+	err := s.q.QueryRowContext(ctx, `SELECT value, currency, priced_on FROM prices
+		WHERE target_currency = $1 AND priced_on <= $2
+		ORDER BY priced_on DESC LIMIT 1`, currency, on.Format(time.DateOnly)).Scan(&d.Value, &d.Currency, &d.On)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the rate of %s on %s: %w", currency, on.Format(time.DateOnly), err)
+	}
+	return &d, nil
+}
+
+// UpdateCoefficient saves the coefficient c and the date of the change on
+// over the asset definition with id. It changes no price. It returns
+// ErrNotFound when no asset definition has the id, and wraps errConstraint
+// when PostgreSQL refuses c.
+func (s *Store) UpdateCoefficient(ctx context.Context, id int64, c decimal.Decimal, on time.Time) error {
+	action := fmt.Sprintf("update the coefficient of the asset definition %d", id)
+	res, err := s.q.ExecContext(ctx, `UPDATE asset_definitions
+		SET estimate_coefficient = $2, estimate_coefficient_changed_on = $3 WHERE id = $1`, id, c, on.Format(time.DateOnly))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")) {
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	}
+	return oneRow(action, res, err)
 }
