@@ -39,6 +39,7 @@ package "internal/monitor/" {
 
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
+  [healthchecks\nread the ping key file,\nPOST a ping to Healthchecks.io] as healthchecks
 }
 
 package "internal/core/" {
@@ -48,12 +49,13 @@ package "internal/core/" {
   [page\nlayout.html, render a page, /static/] as page
   [page/static/app.css\nnot in git] as css
   [database\nopen PostgreSQL] as database
-  [job\nmatch the jobs with the settings,\nrun each job at its set times,\nstore.go: insert each run into job_runs] as job
+  [job\nmatch the jobs with the settings,\nrun each job at its set times,\nstore.go: insert each run into job_runs,\ndaily-healthcheck: find the failed\nand missed runs, call Pinger] as job
   [other provider-neutral foundations\n(logging; not written yet)] as core
 }
 
 file "config/p-switch.toml" as settings
 file "password file" as password
+file "ping key file" as pingKey
 file "internal/core/page/input.css" as input
 [Tailwind CSS CLI\nin the image build] as tailwind
 database "PostgreSQL" as db
@@ -76,6 +78,11 @@ job --> config : takes the times\nand the time zone
 job --> db : inserts one row\nafter each run
 web ..> platform : wires
 worker ..> platform : wires
+worker --> healthchecks : wires as the Pinger\nof daily-healthcheck
+healthchecks ..|> job : implements Pinger
+healthchecks --> config : takes the settings
+healthchecks --> pingKey : reads
+healthchecks --> ext : pings Healthchecks.io
 
 handler --> service
 service --> domain
