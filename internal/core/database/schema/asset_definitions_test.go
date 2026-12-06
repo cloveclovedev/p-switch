@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"regexp"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
 // assetRow is a row of asset_definitions. A nil field is NULL.
@@ -214,6 +216,111 @@ func TestAssetDefinitions_KeepIDAndCoefficient(t *testing.T) {
 	}
 	if got != coefficient {
 		t.Errorf("coefficient = %s, want %s", got, coefficient)
+	}
+}
+
+func TestAssetDefinitions_KeepThePriceUnitSize(t *testing.T) {
+	db, ctx := openMigrated(t)
+	ids := insertValidAssets(t, ctx, db)
+
+	sizeOf := func(id int64) int64 {
+		t.Helper()
+		var size int64
+		if err := db.QueryRowContext(ctx, `SELECT price_unit_size FROM asset_definitions
+			WHERE id = $1`, id).Scan(&size); err != nil {
+			t.Fatal(err)
+		}
+		return size
+	}
+	for method, id := range ids {
+		if got := sizeOf(id); got != 1 {
+			t.Errorf("price unit size of the method %s without the column = %d, want 1", method, got)
+		}
+	}
+
+	var id int64
+	if err := db.QueryRowContext(ctx, `INSERT INTO asset_definitions (name, code, kind,
+		price_method, price_currency, price_source, is_estimate, price_unit_size)
+		VALUES ('Example Fund B', '0000000C', 'stock', 'source', 'JPY', 'mufg_fund_api', false, 10000)
+		RETURNING id`).Scan(&id); err != nil {
+		t.Fatalf("insert with the price unit size 10000 = %v, want nil", err)
+	}
+	if got := sizeOf(id); got != 10000 {
+		t.Errorf("price unit size = %d, want 10000", got)
+	}
+
+	for _, tt := range []struct {
+		name, method     string
+		size             int
+		code, constraint string
+	}{
+		{"zero", "manual", 0, "23514", "asset_definitions_price_unit_size_positive"},
+		{"negative", "manual", -10000, "23514", "asset_definitions_price_unit_size_positive"},
+		{"fixed with 10000", "fixed", 10000, "23514", "asset_definitions_price_unit_size_fixed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := db.ExecContext(ctx, `UPDATE asset_definitions SET price_unit_size = $1
+				WHERE id = $2`, tt.size, ids[tt.method])
+			wantPgError(t, err, tt.code, tt.constraint)
+		})
+	}
+	t.Run("NULL", func(t *testing.T) {
+		_, err := db.ExecContext(ctx, `UPDATE asset_definitions SET price_unit_size = NULL
+			WHERE id = $1`, ids["manual"])
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23502" || pgErr.ColumnName != "price_unit_size" {
+			t.Errorf("update = %v, want the error 23502 of the column price_unit_size", err)
+		}
+	})
+}
+
+// TestAssetDefinitions_GiveExistingRowsThePriceUnitSize1 applies the
+// migration of the price unit size to a database that already holds an asset
+// definition.
+func TestAssetDefinitions_GiveExistingRowsThePriceUnitSize1(t *testing.T) {
+	const sizeMigration = "migrations/20261206122321_price_unit_size.sql"
+	cfg := databasetest.Start(t, rand.Text())
+	files, err := fs.Glob(schema.Migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(file string) {
+		t.Helper()
+		sql, err := fs.ReadFile(schema.Migrations, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		databasetest.Exec(t, cfg, string(sql))
+	}
+	found := false
+	for _, file := range files { // fs.Glob sorts the names.
+		if file == sizeMigration {
+			found = true
+			break
+		}
+		run(file)
+	}
+	if !found {
+		t.Fatalf("no migration %s", sizeMigration)
+	}
+	databasetest.Exec(t, cfg, `INSERT INTO asset_definitions (name, code, kind, price_method,
+		price_currency, is_estimate) VALUES ('Example Bond', 'EXB1', 'bond', 'manual', 'USD', false)`)
+	run(sizeMigration)
+
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	t.Cleanup(cancel)
+	var size int64
+	if err := db.QueryRowContext(ctx, `SELECT price_unit_size FROM asset_definitions
+		WHERE code = 'EXB1'`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	if size != 1 {
+		t.Errorf("price unit size of the existing row = %d, want 1", size)
 	}
 }
 

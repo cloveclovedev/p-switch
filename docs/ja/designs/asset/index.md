@@ -95,6 +95,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 | `estimate_coefficient_changed_on` | `date` | 係数を最後に更新した日 |
 | `is_estimate` | `boolean` | `price_method = 'estimate'`と等しい（`asset_definitions_is_estimate_check`）。外部キーのためだけの列 |
 | `estimate_base_is_estimate` | `boolean` | 既定値は`false`、常に`false`（`asset_definitions_estimate_base_is_estimate_check`）。外部キーのためだけの列 |
+| `price_unit_size` | `integer` | 価格の単位数。`NOT NULL`、既定値は`1`、1以上（`asset_definitions_price_unit_size_positive`）、価格の取得方法が`fixed`なら1（`asset_definitions_price_unit_size_fixed`） |
 
 `<一覧>`は、`accounts_name_trimmed`と同じ`unicode.White_Space`の文字の一覧である。価格の取得方法ごとの項目は次の3つの制約で守る。○は値が要る項目、空欄は`NULL`にする項目である。
 
@@ -111,6 +112,13 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 - 理由: [技術要素](../../requirements/technology.md)が整合性をPostgreSQLの制約で守ると決めている。どの制約も`CHECK`か外部キーで書け、トリガーは要らない。
 - 理由: 係数は[技術要素](../../requirements/technology.md)のとおり`NUMERIC`にし、桁数を決めない。小数点以下20桁の係数もそのまま読み戻せる。
 - 採らなかった案: 価格の取得方法ごとに別のテーブルを作る。資産の定義の一覧と編集で、いつも結合が要る。
+
+価格の単位数は、1つの価格が資産の何単位分の値段かを表す。日本の投資信託は基準価額を1万口あたりで公表するので、その資産の定義は10000にする。
+
+- 理由: 型は`integer`にする。要件が価格の単位数を1以上の整数と決めている。
+- 注意: `integer`の列は`NUMERIC`の小数を丸めて保存する（`1.5`は`2`になる）。整数でない値は、保存の前にGoの入力の検証で断る。
+- 理由: 既定値を`1`にするのは、要件の既定が1だからである。マイグレーションで既にある資産の定義も1になり、この列を書かない挿入も1を保存する。
+- 理由: 価格の取得方法が`fixed`の価格は、通貨の1単位の値段である。単位数が1でないと、円での価格がずれる。
 
 ### 推定に使う資産は、複合の外部キーで守る
 
