@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" font-family="sans-serif" font-size="13">
+  <rect width="640" height="300" fill="#ffffff"/>
+  <text x="160" y="24" text-anchor="middle" font-size="15" font-weight="bold">Before</text>
+  <text x="480" y="24" text-anchor="middle" font-size="15" font-weight="bold">After</text>
+  <line x1="320" y1="10" x2="320" y2="290" stroke="#999" stroke-dasharray="4 4"/>
+  <rect x="40" y="40" width="240" height="160" fill="#f4f4f4" stroke="#333"/>
+  <text x="160" y="60" text-anchor="middle" font-weight="bold">asset_definitions</text>
+  <line x1="40" y1="68" x2="280" y2="68" stroke="#333"/>
+  <text x="52" y="90">name, code, kind</text>
+  <text x="52" y="110">price_method, price_currency</text>
+  <text x="52" y="130">price_source, estimate_*</text>
+  <text x="52" y="150">is_estimate,</text>
+  <text x="52" y="170">estimate_base_is_estimate</text>
+  <text x="160" y="230" text-anchor="middle">One price covers an unknown</text>
+  <text x="160" y="248" text-anchor="middle">number of units</text>
+  <rect x="360" y="40" width="240" height="160" fill="#f4f4f4" stroke="#333"/>
+  <text x="480" y="60" text-anchor="middle" font-weight="bold">asset_definitions</text>
+  <line x1="360" y1="68" x2="600" y2="68" stroke="#333"/>
+  <text x="372" y="90">name, code, kind</text>
+  <text x="372" y="110">price_method, price_currency</text>
+  <text x="372" y="130">price_source, estimate_*</text>
+  <text x="372" y="150">is_estimate, estimate_base_*</text>
+  <rect x="364" y="158" width="232" height="38" fill="#ffd6d6" stroke="#c00000" stroke-width="2"/>
+  <text x="372" y="174" fill="#c00000">price_unit_size integer</text>
+  <text x="372" y="190" fill="#c00000">NOT NULL DEFAULT 1</text>
+  <rect x="360" y="215" width="240" height="66" fill="#ffd6d6" stroke="#c00000" stroke-width="2"/>
+  <text x="372" y="235" fill="#c00000">CHECK _positive: 1 or more</text>
+  <text x="372" y="255" fill="#c00000">CHECK _fixed: method fixed</text>
+  <text x="372" y="273" fill="#c00000">has the value 1</text>
+</svg>
