@@ -149,6 +149,48 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	return prices, nil
 }
 
+// AssetOn returns the price method and the price currency of the asset
+// definition with id, with its price of the newest date on or before on. It
+// returns ErrNotFound when no asset definition has the id.
+func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, error) {
+	var a assetOn
+	var value decimal.NullDecimal
+	var currency sql.NullString
+	err := s.q.QueryRowContext(ctx, `SELECT d.price_method, coalesce(d.price_currency, ''), p.value, p.currency
+		FROM asset_definitions d
+		LEFT JOIN LATERAL (SELECT value, currency FROM prices
+			WHERE asset_definition_id = d.id AND priced_on <= $2
+			ORDER BY priced_on DESC LIMIT 1) p ON true
+		WHERE d.id = $1`, id, on.Format(time.DateOnly)).
+		Scan(&a.Method, &a.Currency, &value, &currency)
+	if errors.Is(err, sql.ErrNoRows) {
+		return assetOn{}, ErrNotFound
+	}
+	if err != nil {
+		return assetOn{}, fmt.Errorf("read the price of the asset definition %d on %s: %w", id, on.Format(time.DateOnly), err)
+	}
+	if value.Valid {
+		a.Newest = &Quote{Value: value.Decimal, Currency: currency.String}
+	}
+	return a, nil
+}
+
+// RateOn returns the price in yen of one unit of currency with the newest
+// date on or before on. The result is not valid when no such rate exists.
+func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (decimal.NullDecimal, error) {
+	var rate decimal.NullDecimal
+	err := s.q.QueryRowContext(ctx, `SELECT value FROM prices
+		WHERE target_currency = $1 AND priced_on <= $2
+		ORDER BY priced_on DESC LIMIT 1`, currency, on.Format(time.DateOnly)).Scan(&rate)
+	if errors.Is(err, sql.ErrNoRows) {
+		return decimal.NullDecimal{}, nil
+	}
+	if err != nil {
+		return decimal.NullDecimal{}, fmt.Errorf("read the rate of %s on %s: %w", currency, on.Format(time.DateOnly), err)
+	}
+	return rate, nil
+}
+
 // Save saves p with the time of saving now. A price of the same asset on the
 // same date gets every item of p and the new time of saving, with one
 // exception: an automatic p leaves a manual price unchanged. It reports

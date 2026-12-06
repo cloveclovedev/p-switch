@@ -15,8 +15,9 @@ import (
 // japan is the time zone of Japan, which has no daylight saving time.
 var japan = time.FixedZone("JST", 9*60*60)
 
-// ErrNotFound means that no asset definition with prices has the id: the id
-// is unknown, or the asset has the price method fixed.
+// ErrNotFound means that no asset definition has the id. The price pages
+// also return it for an asset with the price method fixed, which has no saved
+// prices.
 var ErrNotFound = errors.New("price: not found")
 
 // errConstraint means that PostgreSQL refused a price for a constraint.
@@ -124,6 +125,53 @@ type AssetPrices struct {
 	Asset Asset
 	// Prices are in the order of the date, the newest first.
 	Prices []Price
+}
+
+// yen is the currency of the prices in yen, and of every rate.
+const yen = "JPY"
+
+// Quote is a value in a currency.
+type Quote struct {
+	Value    decimal.Decimal
+	Currency string
+}
+
+// assetOn is an asset definition with its newest price on or before a day.
+type assetOn struct {
+	Method PriceMethod
+	// Currency is the price currency of the asset definition. It is empty
+	// for the price methods without one.
+	Currency string
+	// Newest is the saved price with the newest date on or before the day,
+	// and nil when no such price exists.
+	Newest *Quote
+}
+
+// Price returns the price of a on the day, and whether one exists. An asset
+// with the price method fixed has the price 1 in its price currency, without
+// a saved price.
+func (a assetOn) Price() (Quote, bool) {
+	if a.Method == PriceFixed {
+		return Quote{Value: decimal.NewFromInt(1), Currency: a.Currency}, true
+	}
+	if a.Newest == nil {
+		return Quote{}, false
+	}
+	return *a.Newest, true
+}
+
+// InYen returns the price in yen of price, and whether one exists. rate is
+// the price in yen of one unit of the currency of price, and is not valid
+// when no rate exists. A price in yen needs no rate. The product is exact,
+// without rounding.
+func InYen(price Quote, rate decimal.NullDecimal) (decimal.Decimal, bool) {
+	if price.Currency == yen {
+		return price.Value, true
+	}
+	if !rate.Valid {
+		return decimal.Decimal{}, false
+	}
+	return price.Value.Mul(rate.Decimal), true
 }
 
 // FieldErrors maps the name of a wrong field to its message for the user.
