@@ -1,6 +1,6 @@
 # The image of the service migrate: Atlas with the migrations of this
 # repository. It holds no password; Compose mounts the secret at run time.
-FROM arigaio/atlas:1.4.2-community
+FROM arigaio/atlas:1.4.2-community@sha256:37e1d408c3e0606102bfb41cf5421b3c8d6a99a935100e879c6011dc67278723
 # atlas.hcl names the directory of the migrations relative to this directory.
 WORKDIR /migrate
 COPY atlas.hcl atlas.hcl
