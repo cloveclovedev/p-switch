@@ -118,6 +118,32 @@ func (s *Store) asset(ctx context.Context, id int64, lock string) (Asset, error)
 	return a, nil
 }
 
+// LockEstimates returns every asset definition with the price method
+// estimate, with its base asset and its coefficient, in the order of
+// registration. It locks the asset definitions against a change until the end
+// of the transaction.
+func (s *Store) LockEstimates(ctx context.Context) ([]estimate, error) {
+	const action = "list the asset definitions with the price method estimate"
+	rows, err := s.q.QueryContext(ctx, `SELECT id, estimate_base_id, estimate_coefficient
+		FROM asset_definitions WHERE price_method = 'estimate' ORDER BY id FOR SHARE`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var estimates []estimate
+	for rows.Next() {
+		var e estimate
+		if err := rows.Scan(&e.AssetID, &e.BaseID, &e.Coefficient); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		estimates = append(estimates, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return estimates, nil
+}
+
 // Prices returns every price of the asset definition with id, the newest
 // date first, with the name and the code of the base asset of an estimated
 // price.
@@ -325,18 +351,18 @@ func (s *Store) PriceID(ctx context.Context, asset int64, on time.Time) (int64, 
 // price method estimate, with the base asset and the coefficient of the
 // definition. It returns ErrNotFound when no such price has the id.
 func (s *Store) Estimate(ctx context.Context, id int64) (Estimate, error) {
-	return s.estimate(ctx, id, "")
+	return s.readEstimate(ctx, id, "")
 }
 
 // LockEstimate is Estimate, and also locks the asset definition FOR UPDATE
 // until the end of the transaction.
 func (s *Store) LockEstimate(ctx context.Context, id int64) (Estimate, error) {
-	return s.estimate(ctx, id, " FOR UPDATE OF a")
+	return s.readEstimate(ctx, id, " FOR UPDATE OF a")
 }
 
-// estimate reads the estimate of the price with id, with the locking clause
+// readEstimate reads the estimate of the price with id, with the locking clause
 // lock.
-func (s *Store) estimate(ctx context.Context, id int64, lock string) (Estimate, error) {
+func (s *Store) readEstimate(ctx context.Context, id int64, lock string) (Estimate, error) {
 	e := Estimate{AssetPrice: AssetPrice{Price: Price{ID: id}}}
 	err := s.q.QueryRowContext(ctx, `SELECT a.id, a.name, a.code, a.price_method, coalesce(a.price_currency, 'JPY'),
 		p.priced_on, p.value, p.currency, p.record_method, coalesce(p.source, ''), p.recorded_at,

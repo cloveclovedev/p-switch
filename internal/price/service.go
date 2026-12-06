@@ -9,7 +9,8 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Service reads the prices, and saves the prices of manual entry.
+// Service reads the prices, and saves the prices of manual entry and the
+// estimated prices.
 type Service struct {
 	store *Store
 }
@@ -60,7 +61,12 @@ func (s *Service) AssetPrices(ctx context.Context, id int64) (AssetPrices, error
 // yen and no error. It returns ErrNotFound when no asset definition has the
 // id.
 func (s *Service) PriceInYen(ctx context.Context, id int64, on time.Time) (decimal.Decimal, bool, error) {
-	a, err := s.store.AssetOn(ctx, id, on)
+	return priceInYen(ctx, s.store, id, on)
+}
+
+// priceInYen is PriceInYen that reads through st.
+func priceInYen(ctx context.Context, st *Store, id int64, on time.Time) (decimal.Decimal, bool, error) {
+	a, err := st.AssetOn(ctx, id, on)
 	if err != nil {
 		return decimal.Decimal{}, false, err
 	}
@@ -70,12 +76,47 @@ func (s *Service) PriceInYen(ctx context.Context, id int64, on time.Time) (decim
 	}
 	var rate decimal.NullDecimal
 	if price.Currency != yen {
-		if rate, err = s.store.RateOn(ctx, price.Currency, on); err != nil {
+		if rate, err = st.RateOn(ctx, price.Currency, on); err != nil {
 			return decimal.Decimal{}, false, err
 		}
 	}
 	yenPrice, ok := InYen(price, rate)
 	return yenPrice, ok, nil
+}
+
+// SaveEstimates saves the estimated price of today in Japan time of each
+// asset definition with the price method estimate. The price is the price in
+// yen of the base asset on today times the coefficient, in yen, with the
+// record method automatic and the base asset and the coefficient of the
+// definition. An asset whose base asset has no price in yen on today gets no
+// price. A manual price of today stays, and an automatic one gets the new
+// value. It saves every price in one transaction, and saves nothing when ctx
+// ends before the commit.
+func (s *Service) SaveEstimates(ctx context.Context) error {
+	on := today()
+	return s.store.InTx(ctx, func(st *Store) error {
+		estimates, err := st.LockEstimates(ctx)
+		if err != nil {
+			return err
+		}
+		for _, e := range estimates {
+			baseYen, ok, err := priceInYen(ctx, st, e.BaseID, on)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				slog.Info("no estimated price: the base asset has no price in yen",
+					"asset_definition_id", e.AssetID, "base_id", e.BaseID, "date", on.Format(time.DateOnly))
+				continue
+			}
+			if _, err := st.Save(ctx, e.Price(on, baseYen)); err != nil {
+				return err
+			}
+		}
+		// A context that ended after the last statement still stops the
+		// commit, so that a stopped run saves nothing.
+		return ctx.Err()
+	})
 }
 
 // errRefused means that a field of the form is wrong.
