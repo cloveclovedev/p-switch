@@ -267,6 +267,10 @@ var ErrIsBase = errors.New("asset: asset definition is used by an estimate")
 // deleted, because holding records refer to it.
 var ErrHasRecords = errors.New("asset: holding records refer to the row")
 
+// ErrHasPrices means that the asset definition cannot be deleted, because a
+// price is of it or was estimated from it.
+var ErrHasPrices = errors.New("asset: prices refer to the asset definition")
+
 // errConstraint means that PostgreSQL refused a write for a broken constraint
 // that the checks before the write did not find.
 var errConstraint = errors.New("asset: constraint broken")

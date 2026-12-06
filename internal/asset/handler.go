@@ -523,12 +523,19 @@ func (h *Handler) assetRefusals(ctx context.Context, id int64) ([]string, []Asse
 	if err != nil {
 		return nil, nil, err
 	}
+	hasPrices, err := h.service.AssetHasPrices(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
 	var refusals []string
 	if len(estimates) > 0 {
 		refusals = append(refusals, isBaseMessage)
 	}
 	if hasRecords {
 		refusals = append(refusals, assetHasRecordsMessage)
+	}
+	if hasPrices {
+		refusals = append(refusals, assetHasPricesMessage)
 	}
 	return refusals, estimates, nil
 }
@@ -546,17 +553,22 @@ const isBaseMessage = "この資産の定義は、ほかの資産の推定に使
 // records cannot be deleted.
 const assetHasRecordsMessage = "この資産の定義には保有記録があるので削除できません。"
 
+// assetHasPricesMessage is the reason why an asset definition that a price is
+// of, or that a saved price was estimated from, cannot be deleted.
+const assetHasPricesMessage = "この資産の定義には、この資産の価格か、この資産から推定した価格があるので削除できません。"
+
 // DeleteAsset answers POST /assets/{id}/delete. It removes the asset
 // definition and redirects to the list. It answers 404 when no asset
 // definition has the id, and 409 with the list and the reason when an
-// estimate uses the asset definition or holding records refer to it.
+// estimate uses the asset definition, or holding records or prices refer to
+// it.
 func (h *Handler) DeleteAsset(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	err := h.service.DeleteAsset(r.Context(), id)
-	if errors.Is(err, ErrIsBase) || errors.Is(err, ErrHasRecords) {
+	if errors.Is(err, ErrIsBase) || errors.Is(err, ErrHasRecords) || errors.Is(err, ErrHasPrices) {
 		h.refuseDeleteAsset(w, r, id, err)
 		return
 	}
@@ -587,8 +599,11 @@ func (h *Handler) refuseDeleteAsset(w http.ResponseWriter, r *http.Request, id i
 	}
 	// The rows can change between the delete and the reads.
 	reason := assetHasRecordsMessage
-	if errors.Is(refusal, ErrIsBase) {
+	switch {
+	case errors.Is(refusal, ErrIsBase):
 		reason = isBaseMessage
+	case errors.Is(refusal, ErrHasPrices):
+		reason = assetHasPricesMessage
 	}
 	if !slices.Contains(refusals, reason) {
 		refusals = append(refusals, reason)
