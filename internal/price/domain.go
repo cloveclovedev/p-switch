@@ -299,11 +299,35 @@ func (e estimate) Price(on time.Time, baseYen decimal.Decimal) NewPrice {
 // with its own time limit, and returns when ctx ends. The text of an error
 // goes into the log and into the run record of the job, so it holds no
 // secret, such as a URL with a key.
+//
+// An error with the method RetryAfter() time.Duration asks the job to wait.
+// The job waits that long, at least 1 second, and calls Latest once again
+// for the same code. A wait above 60 seconds, and a second request to wait,
+// are failures of the asset.
 type Source interface {
 	// Latest returns the latest price of the asset with code in currency,
 	// and the date of the price as the source gives it.
 	Latest(ctx context.Context, code, currency string) (value decimal.Decimal, on time.Time, err error)
 }
+
+// waitRequest is an error of a source that asks the caller to wait before
+// the next call. An adapter returns such an error with the method
+// RetryAfter, so that it does not import this package.
+type waitRequest interface {
+	error
+	// RetryAfter is the time that the caller waits before the next call.
+	RetryAfter() time.Duration
+}
+
+// maxWait is the longest wait that the job takes for a source. A longer wait
+// is a failure of the asset, so that one asset does not hold the run for
+// long.
+const maxWait = 60 * time.Second
+
+// minWait is the shortest wait that the job takes for a source. A request to
+// wait for 0 or less, such as a time in the past, gets this wait, so that the
+// second call never comes at once.
+const minWait = time.Second
 
 // sourced is an asset definition with the price method source, with the
 // items that the retrieval of its price needs.
