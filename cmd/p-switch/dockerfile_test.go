@@ -1,42 +1,60 @@
 package main
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// dockerfiles are the Dockerfiles of the repository, relative to this
-// directory.
-var dockerfiles = []string{
-	"../../Dockerfile",
-	"../../Dockerfile.migrate",
-	"../../tools/plantuml/Dockerfile",
+// root is the root of the repository, relative to this directory.
+const root = "../.."
+
+// knownDockerfiles must be among the Dockerfiles that the test finds, so that
+// a broken search cannot pass with no file.
+var knownDockerfiles = []string{
+	"Dockerfile",
+	"Dockerfile.migrate",
+	"tools/plantuml/Dockerfile",
 }
 
-// digest is the form of the digest of an image index.
+// digest is the form of a digest. The form does not tell an image index from
+// the manifest of one platform.
 var digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// fromImages returns the image of every FROM in the Dockerfile.
-func fromImages(dockerfile string) []string {
-	var images []string
-	for line := range strings.Lines(dockerfile) {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || !strings.EqualFold(fields[0], "FROM") {
-			continue
+// findDockerfiles returns every file named Dockerfile or Dockerfile.* of the
+// repository, relative to the root. It skips the directories whose names
+// start with a dot, such as .git.
+func findDockerfiles(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		image := ""
-		for _, f := range fields[1:] {
-			if !strings.HasPrefix(f, "--") {
-				image = f
-				break
+		if d.IsDir() {
+			if path != root && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
 			}
+			return nil
 		}
-		images = append(images, image)
+		if d.Name() == "Dockerfile" || strings.HasPrefix(d.Name(), "Dockerfile.") {
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			files = append(files, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	return images
+	return files
 }
 
 // pinned reports whether the image has a tag and a digest. The tag stays for
@@ -51,34 +69,70 @@ func pinned(image string) bool {
 	return ok && tag != ""
 }
 
-// unpinnedImages returns the image of every FROM in the Dockerfile that has
-// no tag or no digest.
-func unpinnedImages(dockerfile string) []string {
-	var unpinned []string
-	for _, image := range fromImages(dockerfile) {
-		if !pinned(image) {
-			unpinned = append(unpinned, image)
+// fromProblems returns one message for every FROM of the Dockerfile that does
+// not name its image by tag and digest. A FROM of an earlier stage names no
+// image, so it is no problem. The test reads one line at a time, so a FROM
+// must name its image directly on its own line.
+func fromProblems(dockerfile string) (froms int, problems []string) {
+	stages := map[string]bool{}
+	for line := range strings.Lines(dockerfile) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !strings.EqualFold(fields[0], "FROM") {
+			continue
+		}
+		froms++
+		if fields[len(fields)-1] == `\` {
+			problems = append(problems, fmt.Sprintf("FROM continues on the next line, write it on one line: %q", strings.TrimSpace(line)))
+			continue
+		}
+		i := 1
+		for i < len(fields) && strings.HasPrefix(fields[i], "--") {
+			i++
+		}
+		if i == len(fields) {
+			problems = append(problems, fmt.Sprintf("FROM names no image: %q", strings.TrimSpace(line)))
+			continue
+		}
+		image := fields[i]
+		switch {
+		case strings.Contains(image, "$"):
+			problems = append(problems, fmt.Sprintf("FROM names its image by a build argument, name it directly: %q", image))
+		case stages[strings.ToLower(image)]:
+			// An earlier stage of the same Dockerfile.
+		case !pinned(image):
+			problems = append(problems, fmt.Sprintf("FROM has no tag or no digest: %q", image))
+		}
+		// The stage name counts only for the later FROM lines.
+		if i+2 < len(fields) && strings.EqualFold(fields[i+1], "AS") {
+			stages[strings.ToLower(fields[i+2])] = true
 		}
 	}
-	return unpinned
+	return froms, problems
 }
 
 func TestDockerfiles_PinEveryFromByTagAndDigest(t *testing.T) {
-	for _, name := range dockerfiles {
-		data, err := os.ReadFile(name)
+	files := findDockerfiles(t)
+	for _, name := range knownDockerfiles {
+		if !slices.Contains(files, name) {
+			t.Errorf("Dockerfiles = %q, want %s among them", files, name)
+		}
+	}
+	for _, name := range files {
+		data, err := os.ReadFile(filepath.Join(root, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(fromImages(string(data))) == 0 {
+		froms, problems := fromProblems(string(data))
+		if froms == 0 {
 			t.Errorf("%s has no FROM", name)
 		}
-		if unpinned := unpinnedImages(string(data)); len(unpinned) > 0 {
-			t.Errorf("%s: FROM without a tag and a digest: %q", name, unpinned)
+		for _, p := range problems {
+			t.Errorf("%s: %s", name, p)
 		}
 	}
 }
 
-func TestUnpinnedImages(t *testing.T) {
+func TestFromProblems(t *testing.T) {
 	const d = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	tests := []struct {
 		name       string
@@ -89,16 +143,25 @@ func TestUnpinnedImages(t *testing.T) {
 		{"platform flag and stage name", "FROM --platform=$BUILDPLATFORM golang:1.27" + d + " AS build\n", nil},
 		{"namespace", "from plantuml/plantuml:1.2025.4" + d + "\n", nil},
 		{"registry with a port", "FROM registry.example:5000/team/app:1.0" + d + "\n", nil},
-		{"tag only", "FROM alpine:3.23\n", []string{"alpine:3.23"}},
-		{"digest only", "FROM alpine" + d + "\n", []string{"alpine" + d}},
-		{"name only", "FROM alpine AS base\n", []string{"alpine"}},
-		{"short digest", "FROM alpine:3.23@sha256:0123\n", []string{"alpine:3.23@sha256:0123"}},
-		{"second stage", "FROM alpine:3.23" + d + "\nRUN true\nFROM golang:1.27\n", []string{"golang:1.27"}},
+		{"earlier stage", "FROM golang:1.27" + d + " AS build\nFROM Build AS debug\n", nil},
+		{"tag only", "FROM alpine:3.23\n", []string{`FROM has no tag or no digest: "alpine:3.23"`}},
+		{"tag only with a stage name", "FROM alpine:3.23 AS base\n", []string{`FROM has no tag or no digest: "alpine:3.23"`}},
+		{"digest only", "FROM alpine" + d + "\n", []string{`FROM has no tag or no digest: "alpine` + d + `"`}},
+		{"short digest", "FROM alpine:3.23@sha256:0123\n", []string{`FROM has no tag or no digest: "alpine:3.23@sha256:0123"`}},
+		{"stage of the same FROM", "FROM base AS base\n", []string{`FROM has no tag or no digest: "base"`}},
+		{"second stage", "FROM alpine:3.23" + d + "\nRUN true\nFROM golang:1.27\n", []string{`FROM has no tag or no digest: "golang:1.27"`}},
+		{"build argument", "ARG BASE=alpine:3.23" + d + "\nFROM ${BASE}\n", []string{`FROM names its image by a build argument, name it directly: "${BASE}"`}},
+		{"line continuation", "FROM \\\n  alpine:3.23" + d + "\n", []string{`FROM continues on the next line, write it on one line: "FROM \\"`}},
+		{"no image", "FROM --platform=linux/amd64\n", []string{`FROM names no image: "FROM --platform=linux/amd64"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := unpinnedImages(tt.dockerfile); !slices.Equal(got, tt.want) {
-				t.Errorf("unpinnedImages(%q) = %q, want %q", tt.dockerfile, got, tt.want)
+			froms, got := fromProblems(tt.dockerfile)
+			if froms == 0 {
+				t.Errorf("fromProblems(%q) found no FROM", tt.dockerfile)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("fromProblems(%q) = %q, want %q", tt.dockerfile, got, tt.want)
 			}
 		})
 	}
