@@ -1,8 +1,13 @@
 package price
 
-import "context"
+import (
+	"context"
+	"time"
 
-// Service reads the prices for the pages.
+	"github.com/shopspring/decimal"
+)
+
+// Service reads the prices.
 type Service struct {
 	store *Store
 }
@@ -31,4 +36,29 @@ func (s *Service) AssetPrices(ctx context.Context, id int64) (AssetPrices, error
 		return AssetPrices{}, err
 	}
 	return AssetPrices{Asset: a, Prices: prices}, nil
+}
+
+// PriceInYen returns the price in yen of the asset definition with id on the
+// day on, and whether one exists. The price is the newest price on or before
+// on. A price in another currency is multiplied by the newest rate on or
+// before on. No price, or no rate for a price in another currency, gives no
+// price in yen and no error. It returns ErrNotFound when no asset definition
+// has the id.
+func (s *Service) PriceInYen(ctx context.Context, id int64, on time.Time) (decimal.Decimal, bool, error) {
+	a, err := s.store.AssetOn(ctx, id, on)
+	if err != nil {
+		return decimal.Decimal{}, false, err
+	}
+	price, ok := a.Price()
+	if !ok {
+		return decimal.Decimal{}, false, nil
+	}
+	var rate decimal.NullDecimal
+	if price.Currency != yen {
+		if rate, err = s.store.RateOn(ctx, price.Currency, on); err != nil {
+			return decimal.Decimal{}, false, err
+		}
+	}
+	yenPrice, ok := InYen(price, rate)
+	return yenPrice, ok, nil
 }
