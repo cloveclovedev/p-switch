@@ -5,25 +5,73 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
 )
 
-// Store reads the asset definitions and their prices in PostgreSQL.
+// Store reads the asset definitions and their prices in PostgreSQL, and
+// saves the prices.
 type Store struct {
 	db *sql.DB
+	// q is db, or the transaction of InTx.
+	q querier
+}
+
+// querier runs statements on a database or in a transaction.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // NewStore returns a store on db.
 func NewStore(db *sql.DB) *Store {
-	return &Store{db: db}
+	return &Store{db: db, q: db}
+}
+
+// errNestedTx means that InTx ran on the store of a transaction.
+var errNestedTx = errors.New("price: transaction in a transaction")
+
+// InTx runs fn with a store in one transaction. It commits when fn returns
+// nil, and rolls back otherwise. It returns errNestedTx on the store that it
+// gives to fn. A deadlock or a serialization failure wraps errConflict.
+func (s *Store) InTx(ctx context.Context, fn func(*Store) error) error {
+	if s.db == nil {
+		return errNestedTx
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin a transaction: %w", err)
+	}
+	defer tx.Rollback()
+	// The store of the transaction has no db, so a nested InTx fails.
+	if err := fn(&Store{q: tx}); err != nil {
+		return conflictError(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return conflictError(fmt.Errorf("commit a transaction: %w", err))
+	}
+	return nil
+}
+
+// conflictError wraps errConflict around a deadlock and a serialization
+// failure of PostgreSQL.
+func conflictError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001") {
+		return fmt.Errorf("%w: %w", errConflict, err)
+	}
+	return err
 }
 
 // Assets returns every asset definition except the price method fixed, in
 // the order of registration.
 func (s *Store) Assets(ctx context.Context) ([]Asset, error) {
 	const action = "list the asset definitions with prices"
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, code, price_method
+	rows, err := s.q.QueryContext(ctx, `SELECT id, name, code, price_method, coalesce(price_currency, 'JPY')
 		FROM asset_definitions WHERE price_method <> 'fixed' ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", action, err)
@@ -32,7 +80,7 @@ func (s *Store) Assets(ctx context.Context) ([]Asset, error) {
 	var assets []Asset
 	for rows.Next() {
 		var a Asset
-		if err := rows.Scan(&a.ID, &a.Name, &a.Code, &a.PriceMethod); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Code, &a.PriceMethod, &a.Currency); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		assets = append(assets, a)
@@ -46,10 +94,21 @@ func (s *Store) Assets(ctx context.Context) ([]Asset, error) {
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Store) Asset(ctx context.Context, id int64) (Asset, error) {
+	return s.asset(ctx, id, "")
+}
+
+// LockAsset is Asset, and locks the asset definition against a change until
+// the end of the transaction.
+func (s *Store) LockAsset(ctx context.Context, id int64) (Asset, error) {
+	return s.asset(ctx, id, " FOR SHARE")
+}
+
+// asset reads the asset definition with id, with the locking clause lock.
+func (s *Store) asset(ctx context.Context, id int64, lock string) (Asset, error) {
 	a := Asset{ID: id}
-	err := s.db.QueryRowContext(ctx, `SELECT name, code, price_method
-		FROM asset_definitions WHERE id = $1 AND price_method <> 'fixed'`, id).
-		Scan(&a.Name, &a.Code, &a.PriceMethod)
+	err := s.q.QueryRowContext(ctx, `SELECT name, code, price_method, coalesce(price_currency, 'JPY')
+		FROM asset_definitions WHERE id = $1 AND price_method <> 'fixed'`+lock, id).
+		Scan(&a.Name, &a.Code, &a.PriceMethod, &a.Currency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Asset{}, ErrNotFound
 	}
@@ -64,7 +123,7 @@ func (s *Store) Asset(ctx context.Context, id int64) (Asset, error) {
 // price.
 func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	action := fmt.Sprintf("list the prices of the asset definition %d", id)
-	rows, err := s.db.QueryContext(ctx, `SELECT p.priced_on, p.value, p.currency,
+	rows, err := s.q.QueryContext(ctx, `SELECT p.priced_on, p.value, p.currency,
 		p.record_method, coalesce(p.source, ''), coalesce(b.name, ''), coalesce(b.code, ''),
 		p.estimate_coefficient, p.recorded_at
 		FROM prices p LEFT JOIN asset_definitions b ON b.id = p.estimate_base_id
@@ -88,4 +147,48 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	return prices, nil
+}
+
+// Save saves p with the time of saving now. A price of the same asset on the
+// same date gets every item of p and the new time of saving, with one
+// exception: an automatic p leaves a manual price unchanged. It reports
+// whether it wrote p, which is false only for that exception. It returns
+// ErrNotFound when the asset definition is gone, and wraps errConstraint
+// when PostgreSQL refuses p.
+func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
+	action := fmt.Sprintf("save a price of the asset definition %d", p.AssetID)
+	var source, baseID, coefficient any
+	if p.Source != "" {
+		source = p.Source
+	}
+	if p.BaseID != 0 {
+		baseID, coefficient = p.BaseID, p.Coefficient
+	}
+	res, err := s.q.ExecContext(ctx,
+		`INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method,
+		source, estimate_base_id, estimate_coefficient, recorded_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+		ON CONFLICT (asset_definition_id, priced_on) DO UPDATE
+		SET value = excluded.value, currency = excluded.currency, record_method = excluded.record_method,
+		source = excluded.source, estimate_base_id = excluded.estimate_base_id,
+		estimate_coefficient = excluded.estimate_coefficient, recorded_at = excluded.recorded_at
+		WHERE excluded.record_method <> 'automatic' OR prices.record_method <> 'manual'`,
+		p.AssetID, p.PricedOn.Format(time.DateOnly), p.Value, p.Currency, p.Method, source, baseID, coefficient)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "prices_asset_definition_id_fkey":
+		return false, ErrNotFound
+	case errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")):
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return false, fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	case err != nil:
+		return false, fmt.Errorf("%s: %w", action, err)
+	}
+	// The WHERE of the update keeps a manual price and changes no row.
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", action, err)
+	}
+	return n == 1, nil
 }
