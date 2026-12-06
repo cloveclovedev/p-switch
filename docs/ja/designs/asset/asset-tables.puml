@@ -26,6 +26,7 @@ entity "asset_definitions" as assets {
   estimate_coefficient_changed_on : date
   * is_estimate : boolean,\n  price_method = 'estimate'
   * estimate_base_is_estimate : boolean,\n  always false
+  * price_unit_size : integer, default 1,\n  1 or more, 1 when fixed
   --
   unique (id, is_estimate)
   foreign key (estimate_base_id,\n  estimate_base_is_estimate)\n  to (id, is_estimate)
