@@ -179,13 +179,19 @@ var workerJobs []job.Job
 // the assets with the price method source.
 const retrievePricesName = "retrieve-prices"
 
-// mufgFundSource is the name of the price source of the fund API of
-// Mitsubishi UFJ Asset Management, as an asset definition names it.
-const mufgFundSource = "mufg_fund_api"
-
 // mufgFundURL is the base address of the fund API of Mitsubishi UFJ Asset
 // Management.
 const mufgFundURL = "https://developer.am.mufg.jp"
+
+// priceSources returns the price sources of retrieve-prices by the names of
+// the asset definitions. mufgFundURL is the base address of the fund API of
+// Mitsubishi UFJ Asset Management. yahoo_finance has no adapter yet, so each
+// asset with that source fails each run.
+func priceSources(mufgFundURL string) map[string]price.Source {
+	return map[string]price.Source{
+		string(asset.SourceMUFGFundAPI): mufgfund.New(mufgFundURL),
+	}
+}
 
 // estimatePricesName is the name of the job that saves the estimated prices of
 // today.
@@ -201,7 +207,7 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	// hold their work by then.
 	var prices *price.Service
 	var healthcheck job.Job
-	sources := map[string]price.Source{mufgFundSource: mufgfund.New(mufgFundURL)}
+	sources := priceSources(mufgFundURL)
 	// retrieve-prices comes before estimate-prices, so that an estimate of
 	// the same set time can use a retrieved price. daily-healthcheck is the
 	// last job, so that the jobs with the same set time run before it and it
