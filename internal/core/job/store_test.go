@@ -125,8 +125,10 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 	// starts of the job prices. When the job starts, startOnce waits for the
 	// row of the run before it stops worker, because the write of the row
 	// uses the context of worker. When the job does not start within wait,
-	// startOnce stops worker.
-	startOnce := func(t *testing.T, wait time.Duration) int {
+	// startOnce stops worker. When wantRun is false, a read of the records
+	// that lasts longer than wait ends with context.Canceled, and startOnce
+	// accepts that error.
+	startOnce := func(t *testing.T, wait time.Duration, wantRun bool) int {
 		t.Helper()
 		var mu sync.Mutex
 		starts := 0
@@ -149,10 +151,12 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 			for len(recordedRuns(t, db)) == before && time.Now().Before(deadline) {
 				time.Sleep(10 * time.Millisecond)
 			}
+		case err := <-done:
+			t.Fatalf("Run = %v before the job started, want it to keep running", err)
 		case <-time.After(wait):
 		}
 		cancel()
-		if err := <-done; err != nil {
+		if err := <-done; err != nil && (wantRun || !errors.Is(err, context.Canceled)) {
 			t.Fatalf("Run = %v, want nil", err)
 		}
 		mu.Lock()
@@ -161,7 +165,7 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 	}
 
 	// The first start runs the job, so a long wait does not slow the test.
-	if got := startOnce(t, 30*time.Second); got != 1 {
+	if got := startOnce(t, 30*time.Second, true); got != 1 {
 		t.Errorf("first start: %d runs of the job, want 1", got)
 	}
 	runs := recordedRuns(t, db)
@@ -169,7 +173,7 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 		t.Errorf("rows after the first start: %v, want one more row of prices", runs)
 	}
 	// The job would start right after the read of the records.
-	if got := startOnce(t, time.Second); got != 0 {
+	if got := startOnce(t, time.Second, false); got != 0 {
 		t.Errorf("second start: %d runs of the job, want 0", got)
 	}
 	if got := len(recordedRuns(t, db)); got != 3 {
@@ -190,11 +194,50 @@ func TestStore_LastStarts(t *testing.T) {
 		t.Fatalf("LastStarts = %v, %v, want an empty map with no rows", got, err)
 	}
 	// worker stops cleanly when the error of the read is context.Canceled.
-	cancelled, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := store.LastStarts(cancelled); !errors.Is(err, context.Canceled) {
-		t.Errorf("LastStarts with a cancelled context = %v, want context.Canceled", err)
-	}
+	t.Run("cancelled before the read", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := store.LastStarts(ctx); !errors.Is(err, context.Canceled) {
+			t.Errorf("LastStarts = %v, want context.Canceled", err)
+		}
+	})
+	t.Run("cancelled during the read", func(t *testing.T) {
+		// A lock in another transaction keeps the read waiting in PostgreSQL.
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(t.Context(), `LOCK TABLE job_runs IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := store.LastStarts(ctx)
+			done <- err
+		}()
+		// Cancel only after the query waits for the lock.
+		for deadline := time.Now().Add(readLimit); ; time.Sleep(10 * time.Millisecond) {
+			var waiting bool
+			if err := db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock'
+				AND query LIKE '%FROM job_runs GROUP BY job_name%')`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the read did not wait for the lock")
+			}
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("LastStarts = %v, want context.Canceled", err)
+		}
+	})
 	first := time.Date(2026, 1, 10, 6, 0, 0, 0, time.UTC)
 	later := time.Date(2026, 1, 10, 18, 0, 0, 0, time.UTC)
 	// The later run of prices is the failed one, and it is saved first.
