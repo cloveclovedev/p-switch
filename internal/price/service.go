@@ -87,9 +87,13 @@ var errRefused = errors.New("price: wrong fields")
 // field is wrong, it saves nothing and returns the wrong fields. It returns
 // ErrNotFound when no asset definition has the id, or when the asset has the
 // price method fixed, also with wrong fields. today is the day in Japan
-// time, at midnight in UTC, and the latest date that it takes.
-func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today time.Time) (FieldErrors, error) {
-	var fieldErrs FieldErrors
+// time, at midnight in UTC, and the latest date that it takes. It returns the
+// asset and the id of the saved price.
+func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today time.Time) (AssetPrice, FieldErrors, error) {
+	var (
+		ap        AssetPrice
+		fieldErrs FieldErrors
+	)
 	err := s.store.InTx(ctx, func(st *Store) error {
 		// The lock keeps the price method and the currency of the asset
 		// until the end of the transaction.
@@ -102,21 +106,27 @@ func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today
 			fieldErrs = errs
 			return errRefused
 		}
-		_, err = st.Save(ctx, p)
+		if _, err = st.Save(ctx, p); err != nil {
+			return err
+		}
+		ap.Asset = a
+		ap.Price.ID, err = st.PriceID(ctx, id, p.PricedOn)
 		return err
 	})
 	switch {
 	case errors.Is(err, errRefused):
-		return fieldErrs, nil
+		return AssetPrice{}, fieldErrs, nil
 	case errors.Is(err, errConflict):
 		// A deadlock or a serialization failure is temporary.
 		slog.Warn("price stopped by another transaction", "error", err)
-		return FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+		return AssetPrice{}, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
 	case errors.Is(err, errConstraint):
 		slog.Warn("price refused by PostgreSQL", "error", err)
-		return FieldErrors{FieldValue: "この値は保存できませんでした。値を確かめて、もう一度入力してください。"}, nil
+		return AssetPrice{}, FieldErrors{FieldValue: "この値は保存できませんでした。値を確かめて、もう一度入力してください。"}, nil
+	case err != nil:
+		return AssetPrice{}, nil, err
 	}
-	return nil, err
+	return ap, nil, nil
 }
 
 // Price returns the price of an asset with id, with its asset definition. It
@@ -180,4 +190,74 @@ func (s *Service) DeletePrice(ctx context.Context, id int64) (AssetPrice, error)
 		return st.DeletePrice(ctx, id)
 	})
 	return ap, err
+}
+
+// Proposal returns the new coefficient for the asset of the price of manual
+// entry with id, from that price and the price in yen of the base asset. It
+// changes nothing. A proposal without such a price in yen has OK false. It
+// returns ErrNotFound when no price of manual entry of an asset with the
+// price method estimate has the id.
+func (s *Service) Proposal(ctx context.Context, id int64) (Proposal, error) {
+	e, err := s.store.Estimate(ctx, id)
+	if err != nil {
+		return Proposal{}, err
+	}
+	p := Proposal{Estimate: e}
+	if e.BaseMethod == PriceFixed {
+		p.BasePrice = &Dated{Quote: Quote{Value: decimal.NewFromInt(1), Currency: e.BaseCurrency}}
+	} else if p.BasePrice, err = s.store.NewestPrice(ctx, e.BaseID, basePriceDay(e.BaseCurrency, e.Price.PricedOn)); err != nil {
+		return Proposal{}, err
+	}
+	if p.BasePrice == nil {
+		return p, nil
+	}
+	var rate decimal.NullDecimal
+	if p.BasePrice.Currency != yen {
+		if p.Rate, err = s.store.NewestRate(ctx, p.BasePrice.Currency, e.Price.PricedOn); err != nil {
+			return Proposal{}, err
+		}
+		if p.Rate != nil {
+			rate = decimal.NewNullDecimal(p.Rate.Value)
+		}
+	}
+	if p.BaseYen, p.OK = InYen(p.BasePrice.Quote, rate); p.OK {
+		p.New = NewCoefficient(e.Price.Value, p.BaseYen)
+	}
+	return p, nil
+}
+
+// ApplyCoefficient saves value as the coefficient of the asset of the price
+// of manual entry with id, with today as the date of the change, in one
+// transaction. No saved price changes. When value is wrong, it saves nothing
+// and returns the wrong field. It returns ErrNotFound when no price of manual
+// entry of an asset with the price method estimate has the id, also with a
+// wrong value. today is the day in Japan time, at midnight in UTC.
+func (s *Service) ApplyCoefficient(ctx context.Context, id int64, value string, today time.Time) (Estimate, FieldErrors, error) {
+	var (
+		e         Estimate
+		fieldErrs FieldErrors
+	)
+	err := s.store.InTx(ctx, func(st *Store) error {
+		var err error
+		if e, err = st.LockEstimate(ctx, id); err != nil {
+			return err
+		}
+		c, msg := parseCoefficient(value)
+		if msg != "" {
+			fieldErrs = FieldErrors{FieldCoefficient: msg}
+			return errRefused
+		}
+		return st.UpdateCoefficient(ctx, e.Asset.ID, c, today)
+	})
+	switch {
+	case errors.Is(err, errRefused):
+		return e, fieldErrs, nil
+	case errors.Is(err, errConflict):
+		slog.Warn("coefficient stopped by another transaction", "error", err)
+		return e, FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度適用してください。"}, nil
+	case errors.Is(err, errConstraint):
+		slog.Warn("coefficient refused by PostgreSQL", "error", err)
+		return e, FieldErrors{FieldCoefficient: wrongCoefficient}, nil
+	}
+	return e, nil, err
 }

@@ -290,3 +290,86 @@ func parseValue(s string) (decimal.Decimal, string) {
 	}
 	return v, ""
 }
+
+// FieldCoefficient is the name of the field of the new coefficient.
+const FieldCoefficient = "coefficient"
+
+// Dated is a value in a currency on a date.
+type Dated struct {
+	Quote
+	// On is the date of the value, at midnight in UTC. It is zero for the
+	// price 1 of an asset with the price method fixed, which has no date.
+	On time.Time
+}
+
+// Estimate is a price of manual entry of an asset with the price method
+// estimate, with the base asset and the coefficient of its definition.
+type Estimate struct {
+	AssetPrice
+	BaseID   int64
+	BaseName string
+	BaseCode string
+	// BaseMethod and BaseCurrency are those of the base asset. BaseCurrency
+	// is the price currency of the definition, or JPY without one.
+	BaseMethod   PriceMethod
+	BaseCurrency string
+	Coefficient  decimal.Decimal
+	// ChangedOn is the date of the change of the coefficient, at midnight in
+	// UTC.
+	ChangedOn time.Time
+}
+
+// Proposal is a new coefficient for an asset with the price method estimate,
+// from a price of manual entry and the price in yen of the base asset.
+type Proposal struct {
+	Estimate
+	// BasePrice is the price of the base asset that the new coefficient
+	// uses, and nil when no such price exists.
+	BasePrice *Dated
+	// Rate is the price in yen of one unit of the currency of BasePrice, and
+	// nil for a price in yen or when no such rate exists.
+	Rate *Dated
+	// BaseYen is the price in yen of the base asset, and New the new
+	// coefficient. Both are valid only when OK is true.
+	BaseYen decimal.Decimal
+	New     decimal.Decimal
+	OK      bool
+}
+
+// basePriceDay returns the latest date of the price of the base asset for a
+// manual price on the day on. A Japanese fund computes its value of a day
+// from the close of the same day in Japan, and from the close of the day
+// before abroad, with the rate of the same day. currency is the currency of
+// the prices of the base asset.
+func basePriceDay(currency string, on time.Time) time.Time {
+	if currency == yen {
+		return on
+	}
+	return on.AddDate(0, 0, -1)
+}
+
+// NewCoefficient returns the coefficient that makes the price in yen base
+// give the price manual. The quotient has 16 decimal places
+// (decimal.DivisionPrecision).
+func NewCoefficient(manual, base decimal.Decimal) decimal.Decimal {
+	return manual.Div(base)
+}
+
+// wrongCoefficient is the message for a posted coefficient that is not a
+// plain number greater than 0. The page posts the value that it computed, so
+// only a changed request gets it.
+const wrongCoefficient = "係数は半角の数字と小数点で書いた0より大きい数にしてください。"
+
+// parseCoefficient returns the coefficient in s, or the message for a wrong
+// one. A coefficient is a plain decimal number greater than 0.
+func parseCoefficient(s string) (decimal.Decimal, string) {
+	s = strings.TrimSpace(s)
+	if s == "" || utf8.RuneCountInString(s) > MaxValueLength || !plainNumber.MatchString(s) {
+		return decimal.Decimal{}, wrongCoefficient
+	}
+	c, err := decimal.NewFromString(s)
+	if err != nil || !c.IsPositive() {
+		return decimal.Decimal{}, wrongCoefficient
+	}
+	return c, ""
+}
