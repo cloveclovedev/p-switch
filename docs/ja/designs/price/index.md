@@ -219,7 +219,7 @@ Status: Draft
 
 赤い箱と赤い矢印が、この変更で加えた情報源のアダプタ`mufg_fund_api`と、それが読む三菱UFJアセットマネジメントのファンドAPIである。白い箱のジョブ`retrieve-prices`は、3つの段階で動く。`yahoo_finance`のアダプタは、あとで作る。
 
-`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`は、情報源の名前`mufg_fund_api`に`internal/platform/mufgfund`のクライアントをつなぐ。
+`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`の`priceSources`は、情報源の名前`mufg_fund_api`（`internal/asset`の`SourceMUFGFundAPI`）に`internal/platform/mufgfund`のクライアントをつなぐ。`yahoo_finance`のアダプタはまだないので、情報源が`yahoo_finance`の資産は、そのアダプタができるまで、実行のたびに「その名前の情報源がない」失敗になる。そのため、そうした資産が1つでもあれば、ジョブは毎日失敗し、`daily-healthcheck`が失敗を知らせる。
 
 情報源は`internal/price`のインターフェース`Source`である。`Latest(ctx, code, currency string) (value decimal.Decimal, on time.Time, err error)`は、資産のコードと価格の通貨から、最も新しい価格とその日付を返す。`internal/price`の型を使わないので、アダプタはこのパッケージをインポートしない。ジョブは情報源を1つずつ呼ぶので、アダプタは1回の呼び出しに自分の時間の制限を持ち、`context`が終わったら返る。エラーの文はログと`job_runs`に残るので、キーを含むURLのような秘密を含めない。ジョブは、`price_source`の名前（`mufg_fund_api`、`yahoo_finance`）から情報源を引く。
 
@@ -266,17 +266,17 @@ Status: Draft
 | 項目 | 決めたこと |
 |---|---|
 | 呼び出し | `Latest`ごとに`GET /fund_information_latest/association_fund_cd/{code}`を1回だけ送る。`{code}`は資産の定義のコードで、投資信託の協会コードである。時間の制限は10秒 |
-| 読む項目 | `result.status`と、ファンドの一覧の最初の項目の`nav`（基準価額、JSONの数値）と`base_date`（基準日、`YYYYMMDD`） |
+| 読む項目 | `result.status`と、ファンドの一覧の最初の項目の`association_fund_cd`（協会コード）、`nav`（基準価額、JSONの数値）、`base_date`（基準日、`YYYYMMDD`） |
 | 一覧のキー | 仕様書は`detaets`と書くが、2026-12-06の確認では、APIは`datasets`で返した。両方を読む |
-| 値 | `nav`を`json.Number`で受け、浮動小数点を通さずに十進数にする。丸めない。単位は仕様書になく、1万口あたりの値として、資産の定義の価格の単位数を10000にする |
+| 値 | `nav`をそのままのJSONで受け、`json.Number`を通して、浮動小数点を通さずに十進数にする。丸めない。単位は仕様書になく、1万口あたりの値として、資産の定義の価格の単位数を10000にする |
 | 日付 | `base_date`を日本時間の日付にする |
 | 通貨 | 円だけ。資産の定義の通貨が`JPY`でなければ、呼ばずに失敗にする |
 
-- 次は、その資産の失敗である。エラーの文は、情報源（`MUFG fund API`）とコードを書く: 200でないHTTPの状態コード、200でない`result.status`、空の一覧、`null`の`nav`、数でない`nav`（仕様書の版1.2.0は、値がないときにハイフン`-`を返すと書く）、日付でない`base_date`、円でない通貨。
-- `Retry-After`が秒の、HTTPの状態コード429と503は、`RetryAfter()`を持つエラーにする。ジョブがその時間だけ待つ（上の「価格の情報源の価格は、ジョブ`retrieve-prices`が保存する」）。
+- 次は、その資産の失敗である。エラーの文は、情報源（`MUFG fund API`）とコードを書く: 200でないHTTPの状態コード、200でない`result.status`、空の一覧、頼んだコードと違う`association_fund_cd`、ない`nav`、数でない`nav`、日付でない`base_date`、円でない通貨。`nav`がない、`null`、ハイフン`-`（仕様書の版1.2.0は、値がないときにハイフンを返すと書く）のときは、理由を`nav is missing`にする。
+- `Retry-After`が秒の、HTTPの状態コード429と503は、`RetryAfter()`を持つエラーにする。`time.Duration`があふれないように、待ち時間は1時間で止める。ジョブは1分より長い待ち時間を失敗にするので、結果は変わらない。ジョブがその時間だけ待つ（上の「価格の情報源の価格は、ジョブ`retrieve-prices`が保存する」）。
 - 理由: APIはエラーもHTTPの状態コード200で返し、状態を本文の`result.status`（400、404、500）に書く。そこでHTTPの状態コードと`result.status`の両方を確かめる。
 - 理由: 呼び出しは、持っている投資信託ごとに1日1回である（`PSW-PRICE-009`）。利用規約は料金を取らず、提供を約束せず、「不当」を定義せずに蓄積を禁じる。1日1回の最新の基準価額だけを読み、過去の基準価額を集めない。
-- 理由: テストは`net/http/httptest`のフェイクのAPIを使い、本物のAPIに届かない。値は作った値である。
+- 理由: テストは`net/http/httptest`のフェイクのAPIを使い、本物のAPIに届かない。値は作った値である。フェイクのAPIでジョブを動かすテストは、`cmd/p-switch`に置き、`priceSources`を使う。`internal/price`は`internal/platform/`を知らず、テストは`worker`が使う情報源の名前も確かめる。
 
 確かめたページ（2026-12-06）:
 

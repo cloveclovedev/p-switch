@@ -37,7 +37,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる。コミットしたマイグレーションを適用したPostgreSQLも立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
 | `internal/platform/healthchecks` | Healthchecks.ioのpingのクライアント。pingキーをファイルから読み、前後の空白と改行を除く。読めないファイル、空のファイル、中に空白を含むキーは、ファイル名を書いたエラーにする。`<ping_url>/<pingキー>/<slug>`と`/fail`に`POST`を1回だけ送り、長くても10秒で打ち切る。エラーと2xxでない状態コードはエラーにする。エラーの文にアドレスとpingキーを入れない。`internal/core/job`の`Pinger`を実装する | [workerの共通の動作](../designs/worker/index.md) |
-| `internal/platform/mufgfund` | 三菱UFJアセットマネジメントのファンドAPIのクライアント。基のアドレスを引数に取り、キーを持たない。協会コードごとに`GET /fund_information_latest/association_fund_cd/{code}`を1回だけ送り、長くても10秒で打ち切る。一覧の最初の項目の`nav`を浮動小数点を通さずに十進数で読み、`base_date`（`YYYYMMDD`）を日本時間の日付にする。円でない通貨、200でないHTTPの状態コードと`result.status`、空の一覧、`null`の`nav`、日付でない`base_date`は、情報源とコードを書いたエラーにする。`Retry-After`が秒の429と503は、`RetryAfter()`を持つエラーにする。`internal/price`の`Source`を、そのパッケージをインポートせずに実装する | [価格](../designs/price/index.md) |
+| `internal/platform/mufgfund` | 三菱UFJアセットマネジメントのファンドAPIのクライアント。基のアドレスを引数に取り、キーを持たない。協会コードごとに`GET /fund_information_latest/association_fund_cd/{code}`を1回だけ送り、長くても10秒で打ち切る。一覧の最初の項目の`nav`を浮動小数点を通さずに十進数で読み、`base_date`（`YYYYMMDD`）を日本時間の日付にする。円でない通貨、200でないHTTPの状態コードと`result.status`、空の一覧、頼んだコードと違う`association_fund_cd`、ない`nav`（`null`とハイフンを含む）、日付でない`base_date`は、情報源とコードを書いたエラーにする。`Retry-After`が秒の429と503は、1時間までの`RetryAfter()`を持つエラーにする。`internal/price`の`Source`を、そのパッケージをインポートせずに実装する | [価格](../designs/price/index.md) |
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 
