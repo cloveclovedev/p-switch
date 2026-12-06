@@ -23,7 +23,7 @@ while (The termination signal has not come?) is (yes)
     :Wait with a timer of the standard library,\nat most one minute;
   repeat while (time.Now() is before the set time?) is (yes, early)
   :Note now, and run the job;\nlog the start, and the end or the error;\na panic of the job is a failure;
-  #FFE0E0:The termination signal ends the context of the job.\nworker waits until the job returns, with no limit of its own;
+  #FFE0E0:If the termination signal comes during the job:\nits context ends, and worker waits until the job returns,\nwith no limit of its own;
   if (The job returned an error after its context ended?) then (yes, stopped)
     #FFE0E0:Log the stop, and insert no row,\nso the job runs at the next start;
   else (no)
