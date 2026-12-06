@@ -91,6 +91,19 @@ func (s *Store) LastStarts(ctx context.Context) (map[string]time.Time, error) {
 	return lastStarts, nil
 }
 
+// LastSuccessStart returns the latest started_at of the successful runs of
+// the job name in job_runs. ok is false when the job has no successful run.
+func (s *Store) LastSuccessStart(ctx context.Context, name string) (startedAt time.Time, ok bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, readLimit)
+	defer cancel()
+	var last sql.NullTime
+	if err := s.db.QueryRowContext(ctx, `SELECT max(started_at) FROM job_runs
+		WHERE job_name = $1 AND result = 'success'`, name).Scan(&last); err != nil {
+		return time.Time{}, false, fmt.Errorf("read the last successful run of job %q: %w", name, err)
+	}
+	return last.Time, last.Valid, nil
+}
+
 // Failure is a failed run in job_runs.
 type Failure struct {
 	JobName   string

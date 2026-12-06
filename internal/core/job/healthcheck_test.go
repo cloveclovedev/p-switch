@@ -90,7 +90,7 @@ func TestDailyHealthcheck(t *testing.T) {
 
 	t.Run("a failure", func(t *testing.T) {
 		reset(t)
-		// With no previous run of the job, it reads the last 24 hours.
+		// With no run of the job, it reads the last 24 hours.
 		// A reason with a line break stays on the line of its job.
 		record(t, "made-up-job", now.Add(-30*time.Minute), errors.New("made-up failure\nmade-up cause"))
 		var p fakePinger
@@ -106,6 +106,76 @@ func TestDailyHealthcheck(t *testing.T) {
 		}
 		if n := strings.Count(body, "\n"); n != 1 {
 			t.Errorf("body = %q has %d lines, want one line for the one failure", body, n)
+		}
+	})
+
+	// failureLines returns the lines of the body of the one failure ping in
+	// pings.
+	failureLines := func(t *testing.T, pings []ping) []string {
+		t.Helper()
+		if len(pings) != 1 || !pings[0].fail || pings[0].slug != DailyHealthcheckName {
+			t.Fatalf("pings = %+v, want one failure ping to %s", pings, DailyHealthcheckName)
+		}
+		return strings.Split(strings.TrimSuffix(pings[0].body, "\n"), "\n")
+	}
+	// hasLine reports whether one of lines names the job and the reason.
+	hasLine := func(lines []string, name, reason string) bool {
+		return slices.ContainsFunc(lines, func(l string) bool {
+			return strings.HasPrefix(l, "failed: "+name+" at ") && strings.HasSuffix(l, ": "+reason)
+		})
+	}
+
+	t.Run("a failed ping of the previous run", func(t *testing.T) {
+		reset(t)
+		record(t, DailyHealthcheckName, now.Add(-24*time.Hour), nil)
+		record(t, "made-up-job", now.Add(-3*time.Hour), errors.New("made-up failure"))
+		// The previous run of the job sent no ping, so the failure of
+		// made-up-job is not in any ping yet.
+		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), errors.New("made-up ping error"))
+		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
+		var p fakePinger
+		if err := runJob(t, &p); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		lines := failureLines(t, p.pings)
+		if len(lines) != 2 || !hasLine(lines, "made-up-job", "made-up failure") ||
+			!hasLine(lines, DailyHealthcheckName, "made-up ping error") {
+			t.Errorf("body lines = %q, want the failure of made-up-job and of %s", lines, DailyHealthcheckName)
+		}
+	})
+
+	t.Run("a failure before the last successful run", func(t *testing.T) {
+		reset(t)
+		record(t, "made-up-job", now.Add(-3*time.Hour), errors.New("made-up old failure"))
+		// The successful run of the job sent the failure of made-up-job.
+		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), nil)
+		record(t, DailyHealthcheckName, now.Add(-90*time.Minute), errors.New("made-up ping error"))
+		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
+		var p fakePinger
+		if err := runJob(t, &p); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		lines := failureLines(t, p.pings)
+		if len(lines) != 1 || !hasLine(lines, DailyHealthcheckName, "made-up ping error") {
+			t.Errorf("body lines = %q, want only the failure of %s", lines, DailyHealthcheckName)
+		}
+	})
+
+	t.Run("no successful run of the job", func(t *testing.T) {
+		reset(t)
+		// With no successful run of the job, it reads the last 24 hours.
+		record(t, "made-up-job", now.Add(-25*time.Hour), errors.New("made-up old failure"))
+		record(t, "made-up-job", now.Add(-23*time.Hour), errors.New("made-up failure"))
+		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), errors.New("made-up ping error"))
+		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
+		var p fakePinger
+		if err := runJob(t, &p); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		lines := failureLines(t, p.pings)
+		if len(lines) != 2 || !hasLine(lines, "made-up-job", "made-up failure") ||
+			!hasLine(lines, DailyHealthcheckName, "made-up ping error") {
+			t.Errorf("body lines = %q, want the failures of the last 24 hours only", lines)
 		}
 	})
 
