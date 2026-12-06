@@ -216,7 +216,7 @@ Status: Draft
 
 `cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。今は情報源のアダプタがなく、ジョブは情報源なしで動く。設定に時刻がないので、`worker`はこのジョブを動かさない。
 
-情報源は`internal/price`のインターフェース`Source`である。`Latest(ctx, code, currency string) (value decimal.Decimal, on time.Time, err error)`は、資産のコードと価格の通貨から、最も新しい価格とその日付を返す。`internal/price`の型を使わないので、アダプタはこのパッケージをインポートしない。ジョブは、`price_source`の名前（`mufg_fund_api`、`yahoo_finance`）から情報源を引く。
+情報源は`internal/price`のインターフェース`Source`である。`Latest(ctx, code, currency string) (value decimal.Decimal, on time.Time, err error)`は、資産のコードと価格の通貨から、最も新しい価格とその日付を返す。`internal/price`の型を使わないので、アダプタはこのパッケージをインポートしない。ジョブは情報源を1つずつ呼ぶので、アダプタは1回の呼び出しに自分の時間の制限を持ち、`context`が終わったら返る。エラーの文はログと`job_runs`に残るので、キーを含むURLのような秘密を含めない。ジョブは、`price_source`の名前（`mufg_fund_api`、`yahoo_finance`）から情報源を引く。
 
 1回の実行は、次の3つの段階で動く。
 
@@ -228,17 +228,18 @@ Status: Draft
 
 | 項目 | 値 |
 |---|---|
-| 日付 | 情報源が返した日付（その時間帯での暦の日） |
+| 日付 | 情報源が返した日付（その時間帯での暦の日）。日本時間の今日まで |
 | 値 | 情報源が返した値。丸めない（`PSW-PRICE-005.1`） |
 | 通貨 | 資産の定義の価格の通貨 |
 | 記録方法 | `automatic` |
 | 情報源 | `price_source`の名前 |
 | 推定に使った資産と係数 | なし。取得した価格には推定を通さない |
 
-- 1つの資産の失敗では、ほかの資産の価格を保存する（`PSW-PRICE-007`）。失敗は、情報源のエラー、その名前の情報源がないこと、0以下の値である。失敗した資産は価格を保存せず、前の価格が残る。
+- 1つの資産の失敗では、ほかの資産の価格を保存する（`PSW-PRICE-007`）。失敗は、情報源のエラー、その名前の情報源がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。値と日付はトランザクションの前に確かめる。失敗した資産は価格を保存せず、前の価格が残る。
 - 保存のあと、ジョブは1つのエラーを返す。エラーは、失敗した資産ごとに情報源とコードと理由を1行で書く（例: `mufg_fund_api EXF2: made-up service unavailable`）。`worker`がそのエラーを`job_runs`に残し、`daily-healthcheck`が知らせる。ログ（`no retrieved price`）にも同じことを残す。
 - 保存は上の`Save`で行う。同じ日付の手動入力の価格は残り、同じ日の2回目の実行は1回目の`automatic`の価格を置き換えて、行を増やさない（`PSW-PRICE-008`）。
 - トランザクションは、資産の定義を`FOR SHARE`で読み直す。情報源を呼ぶ間に情報源、コード、通貨のどれかが変わった資産と、価格の取得方法が`source`でなくなった資産は、保存しない。ログ（`no retrieved price: the asset definition changed during the retrieval`）に残し、実行は成功である。
+- 保存のときのデータベースのエラーは、1つの価格の保存でも実行を止め、何も保存しない。
 - 終了の合図で`context`が終わると、情報源を呼ぶのをやめ、何も保存せず、`context`のエラーを返す。トランザクションの最後でも`context`を確かめ、コミットしない。
 - 情報源が指定する待ち時間、為替、過去の日の価格は、まだない。
 - 理由: 情報源の呼び出しは時間がかかる。呼び出しの間にトランザクションを開いたままにすると、資産の定義の変更を長く待たせる。そこで読む、呼ぶ、保存するを分け、保存のときに資産の定義が変わっていないことを確かめる。

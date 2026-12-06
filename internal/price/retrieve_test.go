@@ -10,7 +10,8 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// fakeQuote is what the fake source returns for one code.
+// fakeQuote is what the fake source returns for one code. An empty On gives
+// the zero time.
 type fakeQuote struct {
 	Value string
 	On    string
@@ -44,6 +45,9 @@ func (f *fakeSource) Latest(ctx context.Context, code, currency string) (decimal
 	}
 	if q.Err != nil {
 		return decimal.Decimal{}, time.Time{}, q.Err
+	}
+	if q.On == "" {
+		return decimal.RequireFromString(q.Value), time.Time{}, nil
 	}
 	on, err := time.Parse(time.DateOnly, q.On)
 	if err != nil {
@@ -101,13 +105,18 @@ func TestRetrievePrices_FailureOfOneAsset(t *testing.T) {
 	ok := p.insertSourced(t, "EXF1", "mufg_fund_api", "JPY")
 	failing := p.insertSourced(t, "EXF2", "mufg_fund_api", "JPY")
 	zero := p.insertSourced(t, "EXF3", "mufg_fund_api", "JPY")
+	noDate := p.insertSourced(t, "EXF4", "mufg_fund_api", "JPY")
+	future := p.insertSourced(t, "EXF5", "mufg_fund_api", "JPY")
 	unknown := p.insertSourced(t, "EXE", "yahoo_finance", "USD")
 	p.insertPrice(t, failing, "2026-01-05", "10000", "JPY")
 	day := yesterdayText()
+	tomorrow := today().AddDate(0, 0, 1).Format(time.DateOnly)
 	funds := newFakeSource(map[string]fakeQuote{
 		"EXF1": {Value: "12000", On: day},
 		"EXF2": {Err: errors.New("made-up service unavailable")},
 		"EXF3": {Value: "0", On: day},
+		"EXF4": {Value: "12000"},
+		"EXF5": {Value: "12000", On: tomorrow},
 	})
 
 	err := p.retrievePrices(t.Context(), map[string]Source{"mufg_fund_api": funds})
@@ -122,11 +131,15 @@ func TestRetrievePrices_FailureOfOneAsset(t *testing.T) {
 		{Asset: failing, PricedOn: "2026-01-05", Value: dec("10000"), Currency: "JPY", Method: "manual"},
 	})
 	p.checkPrices(t, zero, nil)
+	p.checkPrices(t, noDate, nil)
+	p.checkPrices(t, future, nil)
 	p.checkPrices(t, unknown, nil)
 	for _, want := range []string{
-		"3 of 4 assets failed",
+		"5 of 6 assets failed",
 		"mufg_fund_api EXF2: made-up service unavailable",
 		"mufg_fund_api EXF3: the value 0 is not greater than 0",
+		"mufg_fund_api EXF4: the source gave no date",
+		"mufg_fund_api EXF5: the date " + tomorrow + " is after today",
 		"yahoo_finance EXE: no source with this name",
 	} {
 		if !strings.Contains(err.Error(), want) {
@@ -248,14 +261,19 @@ func TestRetrievePrices_SkipsDefinitionChangedDuringTheCalls(t *testing.T) {
 	p := newPricePages(t)
 	same := p.insertSourced(t, "EXF1", "mufg_fund_api", "JPY")
 	changed := p.insertSourced(t, "EXF2", "mufg_fund_api", "JPY")
+	manual := p.insertSourced(t, "EXF3", "mufg_fund_api", "JPY")
 	day := yesterdayText()
 	funds := newFakeSource(map[string]fakeQuote{
 		"EXF1": {Value: "12000", On: day},
 		"EXF2": {Value: "13000", On: day},
+		"EXF3": {Value: "14000", On: day},
 	})
 	funds.during = func(code string) {
-		if code == "EXF2" {
+		switch code {
+		case "EXF2":
 			p.exec(t, `UPDATE asset_definitions SET price_currency = 'USD' WHERE id = $1`, changed)
+		case "EXF3":
+			p.exec(t, `UPDATE asset_definitions SET price_method = 'manual', price_source = NULL WHERE id = $1`, manual)
 		}
 	}
 
@@ -267,4 +285,5 @@ func TestRetrievePrices_SkipsDefinitionChangedDuringTheCalls(t *testing.T) {
 		{Asset: same, PricedOn: day, Value: dec("12000"), Currency: "JPY", Method: "automatic", Source: "mufg_fund_api"},
 	})
 	p.checkPrices(t, changed, nil)
+	p.checkPrices(t, manual, nil)
 }

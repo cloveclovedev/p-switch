@@ -134,8 +134,10 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 // the definition, the record method automatic, and the name of the source. A
 // manual price of the same date stays, and an automatic one gets the new
 // value. An asset fails when its source returns an error, when sources has no
-// source with its name, or when the value is 0 or less. A failed asset gets
-// no price, and the other assets go on. The transaction locks the asset
+// source with its name, when the value is 0 or less, or when the date is
+// zero or after today in Japan time. A failed asset gets no price, and the
+// other assets go on. An error of the database, also in the save of one
+// price, stops the run and saves nothing. The transaction locks the asset
 // definitions, and skips an asset whose source, code, or currency changed
 // during the calls. After the save, it returns one error that names each
 // failed asset by its source and code, with the reason. It saves nothing and
@@ -150,11 +152,12 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 		failures []error
 	)
 	called := make(map[int64]sourced, len(assets))
+	on := today()
 	for _, a := range assets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		p, err := retrieve(ctx, sources, a)
+		p, err := retrieve(ctx, sources, a, on)
 		if ctx.Err() != nil {
 			// A source that stops for the end of ctx is not a failure of
 			// the asset.
@@ -202,8 +205,9 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 	return nil
 }
 
-// retrieve calls the source of a once and returns the price of a.
-func retrieve(ctx context.Context, sources map[string]Source, a sourced) (NewPrice, error) {
+// retrieve calls the source of a once and returns the price of a. today is
+// the day in Japan time, at midnight in UTC.
+func retrieve(ctx context.Context, sources map[string]Source, a sourced, today time.Time) (NewPrice, error) {
 	src, ok := sources[a.Source]
 	if !ok {
 		return NewPrice{}, errors.New("no source with this name")
@@ -212,7 +216,7 @@ func retrieve(ctx context.Context, sources map[string]Source, a sourced) (NewPri
 	if err != nil {
 		return NewPrice{}, err
 	}
-	return a.Price(value, on)
+	return a.Price(value, on, today)
 }
 
 // errRefused means that a field of the form is wrong.
