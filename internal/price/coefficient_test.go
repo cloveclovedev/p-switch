@@ -190,6 +190,35 @@ func TestCoefficient_DivisionRoundsTo16DecimalPlaces(t *testing.T) {
 	checkProposal(t, p.proposal(t, id), "0.3333333333333333", "2026-01-09", "")
 }
 
+func TestCoefficient_DividesBasePriceByUnitSize(t *testing.T) {
+	p := newPricePages(t)
+	base := p.insertAsset(t, "Example Index Fund", "EXIF", PriceSource, 0)
+	p.setUnitSize(t, base, 10000)
+	fund := p.insertAsset(t, "Example Estimated Fund", "EXEST", PriceEstimate, base)
+	p.insertPrice(t, base, "2026-01-09", "25000", "JPY")
+	id := p.insertMethodPrice(t, fund, "2026-01-09", "1000", "manual")
+
+	// 1000 / (25000 / 10000)
+	checkProposal(t, p.proposal(t, id), "400", "2026-01-09", "")
+	body := p.show(t, coefficientPath(id))
+	for _, want := range []string{"2026-01-09　25000 JPY", "2.5 JPY", `value="400"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body = %q, want %q in it", body, want)
+		}
+	}
+
+	// The estimate of a later day with the same price of the base asset
+	// gives the manual price again.
+	if res := p.postCoefficient(id, "400"); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status = %d, want %d", res.StatusCode, http.StatusSeeOther)
+	}
+	p.saveEstimates(t)
+	p.checkPrices(t, fund, []savedPrice{
+		{Asset: fund, PricedOn: "2026-01-09", Value: dec("1000"), Currency: "JPY", Method: "manual"},
+		{Asset: fund, PricedOn: todayText(), Value: dec("1000"), Currency: "JPY", Method: "automatic", Base: base},
+	})
+}
+
 func TestCoefficient_ApplyChangesOnlyDefinition(t *testing.T) {
 	p := newPricePages(t)
 	base := p.insertAsset(t, "Example Index", "EXIDX", PriceSource, 0)

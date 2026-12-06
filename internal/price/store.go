@@ -212,20 +212,20 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	return prices, nil
 }
 
-// AssetOn returns the price method and the price currency of the asset
-// definition with id, with its price of the newest date on or before on. It
+// AssetOn returns the price method, the price currency, and the price unit
+// size of the asset definition with id, with its price of the newest date on or before on. It
 // returns ErrNotFound when no asset definition has the id.
 func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, error) {
 	var a assetOn
 	var value decimal.NullDecimal
 	var currency sql.NullString
-	err := s.q.QueryRowContext(ctx, `SELECT d.price_method, coalesce(d.price_currency, ''), p.value, p.currency
+	err := s.q.QueryRowContext(ctx, `SELECT d.price_method, coalesce(d.price_currency, ''), d.price_unit_size, p.value, p.currency
 		FROM asset_definitions d
 		LEFT JOIN LATERAL (SELECT value, currency FROM prices
 			WHERE asset_definition_id = d.id AND priced_on <= $2
 			ORDER BY priced_on DESC LIMIT 1) p ON true
 		WHERE d.id = $1`, id, on.Format(time.DateOnly)).
-		Scan(&a.Method, &a.Currency, &value, &currency)
+		Scan(&a.Method, &a.Currency, &a.UnitSize, &value, &currency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return assetOn{}, ErrNotFound
 	}
@@ -397,14 +397,14 @@ func (s *Store) readEstimate(ctx context.Context, id int64, lock string) (Estima
 	e := Estimate{AssetPrice: AssetPrice{Price: Price{ID: id}}}
 	err := s.q.QueryRowContext(ctx, `SELECT a.id, a.name, a.code, a.price_method, coalesce(a.price_currency, 'JPY'),
 		p.priced_on, p.value, p.currency, p.record_method, coalesce(p.source, ''), p.recorded_at,
-		b.id, b.name, b.code, b.price_method, coalesce(b.price_currency, 'JPY'),
+		b.id, b.name, b.code, b.price_method, coalesce(b.price_currency, 'JPY'), b.price_unit_size,
 		a.estimate_coefficient, a.estimate_coefficient_changed_on
 		FROM prices p JOIN asset_definitions a ON a.id = p.asset_definition_id
 		JOIN asset_definitions b ON b.id = a.estimate_base_id
 		WHERE p.id = $1 AND p.record_method = 'manual' AND a.price_method = 'estimate'`+lock, id).
 		Scan(&e.Asset.ID, &e.Asset.Name, &e.Asset.Code, &e.Asset.PriceMethod, &e.Asset.Currency,
 			&e.Price.PricedOn, &e.Price.Value, &e.Price.Currency, &e.Price.Method, &e.Price.Source, &e.Price.RecordedAt,
-			&e.BaseID, &e.BaseName, &e.BaseCode, &e.BaseMethod, &e.BaseCurrency,
+			&e.BaseID, &e.BaseName, &e.BaseCode, &e.BaseMethod, &e.BaseCurrency, &e.BaseUnitSize,
 			&e.Coefficient, &e.ChangedOn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Estimate{}, ErrNotFound

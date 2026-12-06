@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -164,6 +165,9 @@ type assetOn struct {
 	// Newest is the saved price with the newest date on or before the day,
 	// and nil when no such price exists.
 	Newest *Quote
+	// UnitSize is the price unit size of the asset definition: the number of
+	// units that one price covers.
+	UnitSize int64
 }
 
 // Price returns the price of a on the day, and whether one exists. An asset
@@ -179,18 +183,49 @@ func (a assetOn) Price() (Quote, bool) {
 	return *a.Newest, true
 }
 
-// InYen returns the price in yen of price, and whether one exists. rate is
-// the price in yen of one unit of the currency of price, and is not valid
-// when no rate exists. A price in yen needs no rate. The product is exact,
-// without rounding.
-func InYen(price Quote, rate decimal.NullDecimal) (decimal.Decimal, bool) {
-	if price.Currency == yen {
-		return price.Value, true
+// InYen returns the price in yen of one unit of an asset with price, and
+// whether one exists. rate is the price in yen of one unit of the currency of
+// price, and is not valid when no rate exists. A price in yen needs no rate.
+// unitSize is the price unit size of the asset, 1 or more: the number of
+// units that price covers. The price in yen is price, times rate for a
+// price in another currency, divided by unitSize. The product is exact. The
+// quotient is exact when the division ends, and is rounded half up to 16
+// decimal places (decimal.DivisionPrecision) otherwise.
+func InYen(price Quote, rate decimal.NullDecimal, unitSize int64) (decimal.Decimal, bool) {
+	v := price.Value
+	if price.Currency != yen {
+		if !rate.Valid {
+			return decimal.Decimal{}, false
+		}
+		v = v.Mul(rate.Decimal)
 	}
-	if !rate.Valid {
-		return decimal.Decimal{}, false
+	return perUnit(v, unitSize), true
+}
+
+// perUnit returns v divided by unitSize, 1 or more. The quotient is exact
+// when the division ends, and is rounded half up to 16 decimal places
+// (decimal.DivisionPrecision) otherwise.
+func perUnit(v decimal.Decimal, unitSize int64) decimal.Decimal {
+	if unitSize == 1 {
+		return v
 	}
-	return price.Value.Mul(rate.Decimal), true
+	size := decimal.NewFromInt(unitSize)
+	// The quotient ends when the divisor that remains after the common
+	// factors with the digits of v has no prime factor other than 2 and 5.
+	// Each factor 2 or 5 needs one more decimal place than v has.
+	common := new(big.Int).GCD(nil, nil, new(big.Int).Abs(v.Coefficient()), big.NewInt(unitSize))
+	rest := unitSize / common.Int64()
+	var twos, fives int32
+	for ; rest%2 == 0; rest /= 2 {
+		twos++
+	}
+	for ; rest%5 == 0; rest /= 5 {
+		fives++
+	}
+	if rest != 1 {
+		return v.DivRound(size, int32(decimal.DivisionPrecision))
+	}
+	return v.DivRound(size, max(0, max(twos, fives)-v.Exponent()))
 }
 
 // FieldErrors maps the name of a wrong field to its message for the user.
@@ -378,6 +413,8 @@ type Estimate struct {
 	// is the price currency of the definition, or JPY without one.
 	BaseMethod   PriceMethod
 	BaseCurrency string
+	// BaseUnitSize is the price unit size of the base asset.
+	BaseUnitSize int64
 	Coefficient  decimal.Decimal
 	// ChangedOn is the date of the change of the coefficient, at midnight in
 	// UTC.
@@ -394,8 +431,8 @@ type Proposal struct {
 	// Rate is the price in yen of one unit of the currency of BasePrice, and
 	// nil for a price in yen or when no such rate exists.
 	Rate *Dated
-	// BaseYen is the price in yen of the base asset, and New the new
-	// coefficient. Both are valid only when OK or OutOfRange is true.
+	// BaseYen is the price in yen of one unit of the base asset, and New the
+	// new coefficient. Both are valid only when OK or OutOfRange is true.
 	BaseYen decimal.Decimal
 	New     decimal.Decimal
 	// OutOfRange reports that New rounds to 0 or is longer than
@@ -416,8 +453,8 @@ func basePriceDay(currency string, on time.Time) time.Time {
 	return on.AddDate(0, 0, -1)
 }
 
-// NewCoefficient returns the coefficient that makes the price in yen base
-// give the price manual. The quotient has 16 decimal places
+// NewCoefficient returns the coefficient that makes base, the price in yen
+// of one unit of the base asset, give the price manual. The quotient has 16 decimal places
 // (decimal.DivisionPrecision).
 func NewCoefficient(manual, base decimal.Decimal) decimal.Decimal {
 	return manual.Div(base)

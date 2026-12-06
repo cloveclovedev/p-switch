@@ -78,6 +78,23 @@ func TestSaveEstimates_ProductOfBasePriceRateAndCoefficient(t *testing.T) {
 	})
 }
 
+func TestSaveEstimates_DividesBasePriceByUnitSize(t *testing.T) {
+	p := newPricePages(t)
+	base := p.insertAsset(t, "Example Index Fund", "EXIF", PriceSource, 0)
+	p.setUnitSize(t, base, 10000)
+	fund := p.insertAsset(t, "Example Estimated Fund", "EXEST", PriceEstimate, base)
+	p.exec(t, `UPDATE asset_definitions SET estimate_coefficient = '3' WHERE id = $1`, fund)
+	day := todayText()
+	p.insertPrice(t, base, day, "12345", "JPY")
+
+	p.saveEstimates(t)
+
+	// 12345 / 10000 × 3
+	p.checkPrices(t, fund, []savedPrice{
+		{Asset: fund, PricedOn: day, Value: dec("3.7035"), Currency: "JPY", Method: "automatic", Base: base},
+	})
+}
+
 func TestSaveEstimates_KeepsTheDefinitionOfTheRun(t *testing.T) {
 	p := newPricePages(t)
 	base := p.insertAsset(t, "Example Index", "EXI", PriceManual, 0)

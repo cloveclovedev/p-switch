@@ -6,7 +6,7 @@
 <div><dt class="text-sm">推定に使う資産</dt><dd class="wrap-anywhere">{{.BaseName}}（<code>{{.BaseCode}}</code>）</dd></div>
 <div><dt class="text-sm">推定に使う資産の価格</dt><dd class="wrap-anywhere tabular-nums">{{with .BasePrice}}{{if .On.IsZero}}固定{{else}}{{.On.Format "2006-01-02"}}{{end}}　{{.Value.String}} {{.Currency}}{{else}}なし{{end}}</dd></div>
 {{with .Rate}}<div><dt class="text-sm">為替</dt><dd class="wrap-anywhere tabular-nums">{{.On.Format "2006-01-02"}}　{{.Value.String}} {{.Currency}}</dd></div>
-{{end}}{{if or .OK .OutOfRange}}<div><dt class="text-sm">推定に使う資産の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
+{{end}}{{if or .OK .OutOfRange}}<div><dt class="text-sm">推定に使う資産の1単位の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
 {{end}}<div><dt class="text-sm">今の係数</dt><dd class="wrap-anywhere tabular-nums">{{.Coefficient.String}}（{{.ChangedOn.Format "2006-01-02"}}に更新）</dd></div>
 {{if .OK}}<div><dt class="text-sm">新しい係数</dt><dd class="wrap-anywhere tabular-nums">{{.New.String}}</dd></div>
 {{end}}</dl>
