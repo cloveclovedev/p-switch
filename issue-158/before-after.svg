@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" font-family="sans-serif" font-size="13">
+<rect width="640" height="300" fill="#ffffff"/>
+<text x="20" y="24" font-size="15" font-weight="bold">Before</text>
+<text x="340" y="24" font-size="15" font-weight="bold">After</text>
+<g transform="translate(20,36)">
+<rect width="280" height="200" fill="#f4f4f4" stroke="#333"/>
+<text x="10" y="20" font-weight="bold">job_runs</text>
+<line x1="0" y1="28" x2="280" y2="28" stroke="#333"/>
+<text x="10" y="48">id : bigint, primary key</text>
+<text x="10" y="68">job_name : text</text>
+<text x="10" y="88">started_at : timestamptz</text>
+<text x="10" y="108">ended_at : timestamptz</text>
+<text x="10" y="128">result : 'success' or 'failure'</text>
+<text x="10" y="148">failure_reason : text,</text>
+<text x="10" y="166">  only for a failure</text>
+</g>
+<text x="310" y="140" font-size="22">&#8594;</text>
+<g transform="translate(340,36)">
+<rect width="280" height="200" fill="#f4f4f4" stroke="#333"/>
+<text x="10" y="20" font-weight="bold">job_runs</text>
+<line x1="0" y1="28" x2="280" y2="28" stroke="#333"/>
+<text x="10" y="48">id : bigint, primary key</text>
+<text x="10" y="68">job_name : text</text>
+<text x="10" y="88">started_at : timestamptz</text>
+<text x="10" y="108">ended_at : timestamptz</text>
+<text x="10" y="128">result : 'success' or 'failure'</text>
+<text x="10" y="148">failure_reason : text, only for a failure</text>
+<rect x="4" y="154" width="272" height="42" fill="#ffe0e0" stroke="#d00000"/>
+<text x="10" y="172" fill="#d00000">outside_reason : text (new)</text>
+<text x="10" y="190" fill="#d00000">only for a failure, may be NULL</text>
+</g>
+<text x="20" y="270">Red: the new column outside_reason. Nothing writes it yet.</text>
+</svg>
