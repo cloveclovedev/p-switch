@@ -172,10 +172,24 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 // its own jobs before it runs main.
 var workerJobs []job.Job
 
-// runWorker reads the secret files of cfg, matches the jobs with the
-// settings, and then runs worker. Every error of the settings names
-// configPath, and every error of a secret file names the file.
+// runWorker matches the jobs with the settings, reads the secret files of
+// cfg, and then runs worker. Every error of the settings names configPath, and
+// comes before the read of a secret file. Every error of a secret file names
+// the file.
 func runWorker(ctx context.Context, cfg config.Config, configPath string) error {
+	// The job daily-healthcheck reads the run records through the database,
+	// which opens only after the match. healthcheck holds the job by then.
+	var healthcheck job.Job
+	// daily-healthcheck is the last job, so that the jobs with the same set
+	// time run before it and it sees their runs.
+	jobs := append(slices.Clone(workerJobs), job.Job{
+		Name: job.DailyHealthcheckName,
+		Run:  func(ctx context.Context) error { return healthcheck.Run(ctx) },
+	})
+	schedule, err := job.Plan(jobs, cfg.Worker)
+	if err != nil {
+		return fmt.Errorf("settings file %s: %w", configPath, err)
+	}
 	pinger, err := newPinger(cfg.Healthchecks)
 	if err != nil {
 		return err
@@ -184,15 +198,7 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	if err != nil {
 		return err
 	}
-	store := job.NewStore(db)
-	// daily-healthcheck is the last job, so that the jobs with the same set
-	// time run before it and it sees their runs.
-	jobs := append(slices.Clone(workerJobs), job.DailyHealthcheck(store, cfg.Worker, pinger))
-	schedule, err := job.Plan(jobs, cfg.Worker)
-	if err != nil {
-		db.Close()
-		return fmt.Errorf("settings file %s: %w", configPath, err)
-	}
+	healthcheck = job.DailyHealthcheck(job.NewStore(db), cfg.Worker, pinger)
 	return worker(ctx, db, cfg.Database.Host, pingLimit, schedule)
 }
 

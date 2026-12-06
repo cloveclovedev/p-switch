@@ -376,7 +376,7 @@ func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 }
 
 func TestRun_WorkerRejectsUnknownJob(t *testing.T) {
-	path := writeConfig(t, fmt.Sprintf(`
+	path := writeConfig(t, `
 [http]
 address = "127.0.0.1:0"
 
@@ -386,15 +386,16 @@ port = 5432
 name = "p_switch"
 user = "p_switch"
 ssl_mode = "disable"
-password_file = %q
+password_file = "missing"
 
 [worker]
 time_zone = "Asia/Tokyo"
 
 [worker.jobs.made-up-job]
 times = ["06:00"]
-`, databasetest.WritePasswordFile(t, rand.Text())))
-	// The database is not reachable, so the error comes before worker connects.
+`)
+	// The database is not reachable and the password file is missing, so the
+	// error comes before worker reads a secret file or connects.
 	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, nil)
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "made-up-job") {
 		t.Errorf("run = %v, want an error that names %s and the job", err, path)
