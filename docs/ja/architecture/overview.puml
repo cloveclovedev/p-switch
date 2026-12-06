@@ -38,10 +38,10 @@ package "internal/monitor/" {
 }
 
 package "internal/price/" {
-  [handler.go\nGET /prices and\nGET /assets/{id}/prices, adds its routes] as priceHandler
+  [handler.go\nGET /prices,\nGET and POST /assets/{id}/prices,\nGET /prices/{id}/edit, POST /prices/{id},\nGET and POST /prices/{id}/delete,\nGET and POST /prices/{id}/coefficient,\nadds its routes] as priceHandler
   [service.go\nread the assets and\nthe prices of an asset,\nretrieve-prices: save the\nprices from the sources,\nestimate-prices: save the\nestimated prices of today] as priceService
   [domain.go\nasset, price, labels,\ntime of saving in Japan time] as priceDomain
-  [store.go\nSQL of asset_definitions\nand prices: read only] as priceStore
+  [store.go\nSQL of asset_definitions and prices:\nread the assets, prices, and rates,\nsave a price, edit and delete a price,\nwrite the coefficient\nof an asset definition] as priceStore
   [templates/prices.html\ntemplates/asset_prices.html] as priceTemplates
 }
 
