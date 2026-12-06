@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"regexp"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
 // assetRow is a row of asset_definitions. A nil field is NULL.
@@ -270,6 +272,56 @@ func TestAssetDefinitions_KeepThePriceUnitSize(t *testing.T) {
 			t.Errorf("update = %v, want the error 23502 of the column price_unit_size", err)
 		}
 	})
+}
+
+// TestAssetDefinitions_GiveExistingRowsThePriceUnitSize1 applies the
+// migration of the price unit size to a database that already holds an asset
+// definition.
+func TestAssetDefinitions_GiveExistingRowsThePriceUnitSize1(t *testing.T) {
+	const sizeMigration = "migrations/20261206122321_price_unit_size.sql"
+	cfg := databasetest.Start(t, rand.Text())
+	files, err := fs.Glob(schema.Migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(file string) {
+		t.Helper()
+		sql, err := fs.ReadFile(schema.Migrations, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		databasetest.Exec(t, cfg, string(sql))
+	}
+	found := false
+	for _, file := range files { // fs.Glob sorts the names.
+		if file == sizeMigration {
+			found = true
+			break
+		}
+		run(file)
+	}
+	if !found {
+		t.Fatalf("no migration %s", sizeMigration)
+	}
+	databasetest.Exec(t, cfg, `INSERT INTO asset_definitions (name, code, kind, price_method,
+		price_currency, is_estimate) VALUES ('Example Bond', 'EXB1', 'bond', 'manual', 'USD', false)`)
+	run(sizeMigration)
+
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	t.Cleanup(cancel)
+	var size int64
+	if err := db.QueryRowContext(ctx, `SELECT price_unit_size FROM asset_definitions
+		WHERE code = 'EXB1'`).Scan(&size); err != nil {
+		t.Fatal(err)
+	}
+	if size != 1 {
+		t.Errorf("price unit size of the existing row = %d, want 1", size)
+	}
 }
 
 // TestAssetDefinitions_TrimTheWhiteSpaceOfAccounts keeps the lists of white
