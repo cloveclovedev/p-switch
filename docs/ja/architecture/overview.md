@@ -35,7 +35,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/database/schema` | PostgreSQLのスキーマ。`schema.sql`を正とし、Atlasで作ったマイグレーションのファイルと`atlas.sum`を`migrations/`に置く。どちらも`embed`で持つ | [口座と資産の定義](../designs/asset/index.md)、[workerの共通の動作](../designs/worker/index.md) |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる。コミットしたマイグレーションを適用したPostgreSQLも立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
-| `internal/platform/healthchecks` | Healthchecks.ioのpingのクライアント。pingキーをファイルから読み、末尾の改行を除く。読めないファイルと空のファイルは、ファイル名を書いたエラーにする。`<ping_url>/<pingキー>/<slug>`と`/fail`に`POST`を1回だけ送り、長くても10秒で打ち切る。エラーと2xxでない状態コードはエラーにする。エラーの文にアドレスとpingキーを入れない。`internal/core/job`の`Pinger`を実装する | [workerの共通の動作](../designs/worker/index.md) |
+| `internal/platform/healthchecks` | Healthchecks.ioのpingのクライアント。pingキーをファイルから読み、前後の空白と改行を除く。読めないファイル、空のファイル、中に空白を含むキーは、ファイル名を書いたエラーにする。`<ping_url>/<pingキー>/<slug>`と`/fail`に`POST`を1回だけ送り、長くても10秒で打ち切る。エラーと2xxでない状態コードはエラーにする。エラーの文にアドレスとpingキーを入れない。`internal/core/job`の`Pinger`を実装する | [workerの共通の動作](../designs/worker/index.md) |
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 
