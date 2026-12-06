@@ -2,16 +2,17 @@
 
 Status: Draft
 
-資産と通貨の価格を保存するテーブルと、価格を出す画面と、価格を使う規則を決める。今は価格のテーブル`prices`とその制約と、資産ごとの価格の一覧を出し、価格を手動入力し、手動入力の価格を編集し、削除する画面と、価格を保存する規則と、ある日の円での価格の規則と、手動入力した基準価額から新しい係数を出す画面を書く。`worker`のジョブ`estimate-prices`が、推定した価格を毎日保存する。`worker`のジョブ`retrieve-prices`は、価格の情報源から価格を毎日保存する。今ある情報源は、投資信託の基準価額を出す三菱UFJアセットマネジメントのファンドAPIと、上場している資産の終値を出すYahoo Financeの非公式のAPIである。
+資産と通貨の価格を保存するテーブルと、価格を出す画面と、価格を使う規則を決める。今は価格のテーブル`prices`とその制約と、資産ごとの価格の一覧を出し、価格を手動入力し、手動入力の価格を編集し、削除する画面と、価格を保存する規則と、ある日の円での価格の規則と、手動入力した基準価額から新しい係数を出す画面を書く。`worker`のジョブ`estimate-prices`が、推定した価格を毎日保存する。`worker`のジョブ`retrieve-prices`は、価格の情報源から価格を毎日保存する。今ある情報源は、投資信託の基準価額を出す三菱UFJアセットマネジメントのファンドAPIと、上場している資産の終値と為替を出すYahoo Financeの非公式のAPIである。
 
 ## 要件
 
 - [価格](../../requirements/price/index.md)
   - `PSW-PRICE-002` 価格の内容
   - `PSW-PRICE-003` 日ごとに1つの価格
-  - `PSW-PRICE-005` 投資信託、ETF、為替の価格の自動取得（ジョブ`retrieve-prices`と、三菱UFJアセットマネジメントのファンドAPIと、Yahoo Finance。為替は、まだない）
+  - `PSW-PRICE-005` 投資信託、ETF、為替の価格の自動取得（ジョブ`retrieve-prices`と、三菱UFJアセットマネジメントのファンドAPIと、Yahoo Finance）
   - `PSW-PRICE-005.1` 投資信託の基準価額はそのまま（ファンドAPIの`nav`を丸めずに保存する）
   - `PSW-PRICE-005.2` 上場している資産の価格（Yahoo Financeの日足の終値と、取引所の日付）
+  - `PSW-PRICE-005.3` 為替（資産の定義にある円以外の通貨ごとに、Yahoo Financeの`<通貨>JPY=X`の、終わった日足の終値）
   - `PSW-PRICE-007` 自動取得の失敗
   - `PSW-PRICE-008` 自動取得のやり直し
   - `PSW-PRICE-009` 情報源に負荷をかけない（対象ごとに1回の呼び出しと、情報源が指定する待ち時間と、ファンドAPIの利用規約と、Yahoo Financeの利用規約の例外）
@@ -162,6 +163,7 @@ Status: Draft
 - 理由: 規則を1つのSQL文に置くと、同時に動いた手動入力と自動取得も、一意の制約と行のロックで正しく並ぶ。読んでから書く2つの文では、間に入った保存を見落とす。
 - `import`の保存は、今は`manual`と同じく前の価格を置き換える。インポートを作るときに、インポートが手動入力の価格を置き換えるかを決める。
 - `Save`は、価格を書いたかどうかを返す。書かないのは、`automatic`の保存が`manual`の価格を残したときだけである。ジョブは、手動入力の価格が残した数を数えたり、ログに残したりできる。
+- 為替は`store.go`の`SaveRate`が、`ON CONFLICT (target_currency, priced_on) DO UPDATE`で同じ規則で保存する。同じ通貨と日付の`automatic`の為替は置き換え、`manual`の為替は残す。
 - `automatic`の保存を呼ぶのは、推定のジョブ（下の「推定した価格は、ジョブ`estimate-prices`が1日1回保存する」）と、自動取得のジョブ（下の「価格の情報源の価格は、ジョブ`retrieve-prices`が保存する」）である。
 - 画面は、1つのリクエストで日本時間の今日を1回だけ決め、日付の検査とフォームの最後の日に同じ日を使う。日付が変わる時刻のリクエストでも、断った日付をフォームが選ばせない。
 
@@ -210,7 +212,7 @@ Status: Draft
 - 過去の日の価格は保存しない。止まっていた間の日を埋めない。
 - 推定に使う資産の価格の単位数が10000なら、価格を10000で割った値に係数を掛ける。積は`Decimal.Mul`で求め、丸めない。
 - 理由: 規則は、資産の定義を受け取る`domain.go`の`estimate.Price`と、円での価格を出す`PriceInYen`と同じ関数に置く。ジョブの一覧は`cmd/p-switch`が持つ（[workerの共通の動作の設計](../worker/index.md)）。データベースを使うジョブなので、`daily-healthcheck`と同じく`runWorker`が一覧に足す。
-- 理由: テストは`testing/synctest`のフェイクの時計で、15:00 UTCの前後で日付が変わることを確かめる。為替はテストがSQLで入れる。為替の自動取得はまだない。
+- 理由: テストは`testing/synctest`のフェイクの時計で、15:00 UTCの前後で日付が変わることを確かめる。為替はテストがSQLで入れる。為替を保存するのは、ジョブ`retrieve-prices`である（下の「価格の情報源の価格は、ジョブ`retrieve-prices`が保存する」）。
 
 ### 価格の情報源の価格は、ジョブ`retrieve-prices`が保存する
 
@@ -218,17 +220,19 @@ Status: Draft
 
 図の元ファイル: [retrieve-prices-job.puml](retrieve-prices-job.puml)
 
-赤い箱と赤い矢印が、この変更で加えた情報源のアダプタ`yahoo_finance`と、それが読むYahoo FinanceのチャートAPIである。白い箱のジョブ`retrieve-prices`は、3つの段階で動く。
+赤い箱と赤い矢印が、この変更で加えた為替の取得である。ジョブ`retrieve-prices`は、資産の定義の通貨を読み、インターフェース`RateSource`を通してYahoo Financeから為替を読み、`prices`に保存する。ジョブは、3つの段階で動く。
 
-`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`の`priceSources`は、情報源の名前`mufg_fund_api`（`internal/asset`の`SourceMUFGFundAPI`）に`internal/platform/mufgfund`のクライアントを、`yahoo_finance`（`SourceYahooFinance`）に`internal/platform/yahoofinance`のクライアントをつなぐ。`priceSources`を呼ぶのは`runWorker`だけなので、Yahoo Financeを呼ぶのはジョブ`retrieve-prices`だけである（`PSW-PRICE-009`）。
+`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`の`priceSources`は、情報源の名前`mufg_fund_api`（`internal/asset`の`SourceMUFGFundAPI`）に`internal/platform/mufgfund`のクライアントを、`yahoo_finance`（`SourceYahooFinance`）に`internal/platform/yahoofinance`のクライアントをつなぐ。`cmd/p-switch`の`rateSource`は、為替の情報源に`internal/platform/yahoofinance`のクライアントを、名前`yahoo_finance`とともに渡す。`priceSources`と`rateSource`を呼ぶのは`runWorker`だけなので、Yahoo Financeを呼ぶのはジョブ`retrieve-prices`だけである（`PSW-PRICE-009`）。
 
 情報源は`internal/price`のインターフェース`Source`である。`Latest(ctx, code, currency string) (value decimal.Decimal, on time.Time, err error)`は、資産のコードと価格の通貨から、最も新しい価格とその日付を返す。`internal/price`の型を使わないので、アダプタはこのパッケージをインポートしない。ジョブは情報源を1つずつ呼ぶので、アダプタは1回の呼び出しに自分の時間の制限を持ち、`context`が終わったら返る。エラーの文はログと`job_runs`に残るので、キーを含むURLのような秘密を含めない。ジョブは、`price_source`の名前（`mufg_fund_api`、`yahoo_finance`）から情報源を引く。
 
+為替の情報源は`internal/price`のインターフェース`RateSource`である。`RateInYen(ctx, currency string) (value decimal.Decimal, on time.Time, err error)`は、通貨の1単位の円での最も新しい価格とその日付を返す。時間の制限、エラーの文、待ち時間の指定は`Source`と同じである。ジョブは`Rates`（情報源の名前と`RateSource`）を受け取る。
+
 1回の実行は、次の3つの段階で動く。
 
-1. 価格の取得方法が`source`の資産の定義を読む。
-2. 資産の定義ごとに、その情報源を1回だけ呼ぶ（`PSW-PRICE-009`）。情報源が待ち時間を指定したときだけ、その時間だけ待って、もう1回呼ぶ。この間は、データベースを使わない。
-3. すべての価格を1つのトランザクションで、ジョブの`context`で保存する。
+1. 価格の取得方法が`source`の資産の定義と、資産の定義（価格の取得方法を問わない）の`JPY`以外の`price_currency`を読む。
+2. 資産の定義ごとに、その情報源を1回だけ呼ぶ（`PSW-PRICE-009`）。そのあと、通貨ごとに`RateSource`を1回だけ呼ぶ（`PSW-PRICE-005.3`）。2つの定義が`USD`でも、呼ぶのは1回である。情報源が待ち時間を指定したときだけ、その時間だけ待って、もう1回呼ぶ。この間は、データベースを使わない。
+3. すべての価格と為替を1つのトランザクションで、ジョブの`context`で保存する。
 
 保存する価格は次のとおりである。
 
@@ -241,9 +245,21 @@ Status: Draft
 | 情報源 | `price_source`の名前 |
 | 推定に使った資産と係数 | なし。取得した価格には推定を通さない |
 
+保存する為替は次のとおりである。
+
+| 項目 | 値 |
+|---|---|
+| 対象 | `target_currency`に通貨（資産の定義はなし） |
+| 日付と値 | 情報源が返した日付と値。価格と同じく確かめ、丸めない |
+| 通貨 | `JPY` |
+| 記録方法 | `automatic` |
+| 情報源 | `Rates`の名前（`yahoo_finance`） |
+
 - 1つの資産の失敗では、ほかの資産の価格を保存する（`PSW-PRICE-007`）。失敗は、情報源のエラー、その名前の情報源がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。値と日付はトランザクションの前に確かめる。失敗した資産は価格を保存せず、前の価格が残る。
 - 保存のあと、ジョブは1つのエラーを返す。エラーは、失敗した資産ごとに情報源とコードと理由を1行で書く（例: `mufg_fund_api EXF2: made-up service unavailable`）。`worker`がそのエラーを`job_runs`に残し、`daily-healthcheck`が知らせる。ログ（`no retrieved price`）にも同じことを残す。
-- 保存は上の`Save`で行う。同じ日付の手動入力の価格は残り、同じ日の2回目の実行は1回目の`automatic`の価格を置き換えて、行を増やさない（`PSW-PRICE-008`）。
+- 1つの通貨の為替の失敗も、資産の失敗と同じである。ほかの価格と為替は保存し、前の為替が残る。失敗は、情報源のエラー、為替の情報源かその名前がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。エラーは、失敗した通貨ごとに通貨と理由を1行で書く（例: `rate USD: made-up rate unavailable`）。ログは`no retrieved rate`である。待ち時間の指定も、資産と同じに扱う。
+- トランザクションは、`JPY`以外の`price_currency`を持つ資産の定義を`FOR SHARE`で読み直す。情報源を呼ぶ間に、その通貨を持つ資産の定義がなくなった為替は、保存しない。ログ（`no retrieved rate: no asset definition has the currency any more`）に残し、実行は成功である。
+- 保存は上の`Save`で行う。同じ日付の手動入力の価格は残り、同じ日の2回目の実行は1回目の`automatic`の価格を置き換えて、行を増やさない（`PSW-PRICE-008`）。為替は上の`SaveRate`で、同じ規則で保存する。
 - トランザクションは、資産の定義を`FOR SHARE`で読み直す。情報源を呼ぶ間に情報源、コード、通貨のどれかが変わった資産と、価格の取得方法が`source`でなくなった資産は、保存しない。ログ（`no retrieved price: the asset definition changed during the retrieval`）に残し、実行は成功である。
 - 保存のときのデータベースのエラーは、1つの価格の保存でも実行を止め、何も保存しない。
 - 終了の合図で`context`が終わると、情報源を呼ぶのをやめ、何も保存せず、`context`のエラーを返す。トランザクションの最後でも`context`を確かめ、コミットしない。
@@ -251,7 +267,7 @@ Status: Draft
 - 60秒より長い待ち時間は、待たず、2回目を呼ばず、その資産の失敗である。理由には待ち時間を書く（例: `the source asked to wait 1m1s, longer than the limit of 1m0s`）。
 - 1回の実行で、ジョブは対象を1回呼ぶ。待ち時間を指定した対象だけ、2回呼ぶ。
 - 待っている間に終了の合図で`context`が終わると、待つのをやめ、何も保存せず、`context`のエラーを返す。
-- 為替と過去の日の価格は、まだない。
+- 過去の日の価格と為替は、まだない。為替を出す画面と、使われていない通貨の為替も、まだない。
 - 理由: 情報源の呼び出しは時間がかかる。呼び出しの間にトランザクションを開いたままにすると、資産の定義の変更を長く待たせる。そこで読む、呼ぶ、保存するを分け、保存のときに資産の定義が変わっていないことを確かめる。
 - 理由: テストは手で書いたフェイクの情報源を使い、呼び出しの数を数える（`job.Pinger`と同じ形）。テストは作った値を使う。
 - 理由: 待ち時間の指定をアダプタの型ではなくメソッドで見つけると、アダプタは`internal/price`をインポートしない。HTTPの応答を待ち時間に変えるのは、アダプタの仕事である。
@@ -303,10 +319,12 @@ Status: Draft
 | 値 | 終値のある最も新しい日足の終値。終値が`null`か0以下の日足と、`timestamp`が`null`か0以下の日足は飛ばす。`json.Number`を通して、浮動小数点を通さずに十進数にする。丸めない |
 | 日付 | その日足の`timestamp`を、`meta.exchangeTimezoneName`の時間帯での暦の日にする |
 | 通貨 | `meta.currency`が資産の定義の価格の通貨と違えば、失敗にする |
+| 為替 | `RateInYen`は、シンボル`<通貨>JPY=X`（例: `USDJPY=X`）で同じ呼び出しを1回だけ送る。値と日付の読み方は終値と同じで、ただし終わった日足だけを使う。終わった日足は、その日が呼び出しの時刻の、`meta.exchangeTimezoneName`の時間帯での日より前の日足である。`meta.currency`は`JPY`でなければ失敗にする。`JPY`と空の通貨は、呼ばずに失敗にする |
 
 - 次は、その資産の失敗である。エラーの文は、情報源（`Yahoo Finance`）とシンボルを書く: 200でないHTTPの状態コード、本文の`chart.error`、空の`chart.result`、終値のある日足がないこと、価格の通貨と違う`meta.currency`、ない時間帯と知らない時間帯、数でない終値。
 - `Retry-After`が秒の、HTTPの状態コード429と503は、`RetryAfter()`を持つエラーにする。待ち時間は、ファンドAPIと同じく1時間で止める。
-- 取引時間中の実行は、その時点の値を保存する。次の実行が、同じ日の`automatic`の価格を置き換える（`PSW-PRICE-008`）。
+- 理由: 為替の市場は、ジョブの時刻（日本時間の`06:15`、ロンドンでは前の日の夜）にも開いている。その日の日足の終値は、呼び出しの時点の値で、次の実行も最も新しい日足しか読まない。そこで為替は終わった日足の終値を、その日付で保存する。
+- 上場している資産では、取引時間中の実行は、その時点の値を保存する。次の実行が、同じ日の`automatic`の価格を置き換える（`PSW-PRICE-008`）。
 - APIが止まったときは、その資産の失敗になる。ジョブは失敗し、`daily-healthcheck`が知らせる（`PSW-PRICE-007`）。その間の価格は手動入力できる（`PSW-PRICE-010`）。情報源は選び直す（要件の「情報源の候補」）。
 - 理由: 公式の文書はない。応答の形は、過去のプロダクトが使ったライブラリ[yfinance](https://github.com/ranaroussi/yfinance)が読む形と、下の手での呼び出しで確かめた。
 - 理由: 利用規約は自動的な手段でのデータの取得を禁じる。p-switchの頻度なら問題ないと、Maintainerが判断した（`PSW-PRICE-009`の例外）。そのため、呼ぶのはジョブ`retrieve-prices`だけで、上場している資産ごとに1日1回である。

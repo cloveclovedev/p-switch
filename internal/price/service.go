@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -124,33 +125,49 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 
 // RetrievePrices saves the latest price of each asset definition with the
 // price method source, from the source in sources that its price_source
-// names. It works in three steps:
+// names, and the latest rate in yen of each price currency other than JPY of
+// the asset definitions, from rates. It works in three steps:
 //
-//  1. It reads the asset definitions.
-//  2. It calls the source once for each asset definition, without the
-//     database. A source that asks to wait for 60 seconds or less gets one
-//     more call after the wait.
-//  3. It saves every price in one transaction.
+//  1. It reads the asset definitions and their currencies.
+//  2. It calls the source once for each asset definition, and then
+//     rates.Source once for each currency, without the database. A source
+//     that asks to wait for 60 seconds or less gets one more call after the
+//     wait.
+//  3. It saves every price and every rate in one transaction.
 //
 // A price has the date and the value of the source, the price currency of
 // the definition, the record method automatic, and the name of the source. A
-// manual price of the same date stays, and an automatic one gets the new
-// value. An asset fails when its source returns an error, when sources has no
-// source with its name, when the value is 0 or less, or when the date is
-// zero or after today in Japan time. A request to wait longer than 60
-// seconds, and a second request to wait, are errors of the source. A failed
-// asset gets no price, and the other assets go on. An error of the database,
-// also in the save of one price, stops the run and saves nothing. The
-// transaction locks the asset definitions, and skips an asset whose source,
-// code, or currency changed during the calls. After the save, it returns one error that names each
-// failed asset by its source and code, with the reason. It saves nothing and
-// returns the error of ctx when ctx ends before the commit.
-func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source) error {
+// rate has the date and the value of the source, the currency JPY, the
+// record method automatic, and rates.Name. A manual price or rate of the
+// same date stays, and an automatic one gets the new value. An asset fails
+// when its source returns an error, when sources has no source with its
+// name, when the value is 0 or less, or when the date is zero or after today
+// in Japan time. A rate fails in the same ways, and when rates has no source
+// or no name.
+// A request to wait longer than 60 seconds, and a second request to wait, are
+// errors of the source. A failed asset or rate gets no price, and the others
+// go on. An error of the database, also in the save of one price, stops the
+// run and saves nothing. The transaction locks the asset definitions, and
+// skips an asset whose source, code, or currency changed during the calls,
+// and a rate of a currency that no asset definition has any more.
+// After the save, it returns one error that names each failed asset by its
+// source and code, and each failed rate by its currency, with the reason. It
+// saves nothing and returns the error of ctx when ctx ends before the commit.
+func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source, rates Rates) error {
 	assets, err := s.store.SourcedAssets(ctx)
 	if err != nil {
 		return err
 	}
-	prices, called, failures, err := callSources(ctx, sources, assets, today())
+	currencies, err := s.store.RateCurrencies(ctx)
+	if err != nil {
+		return err
+	}
+	on := today()
+	prices, called, failures, err := callSources(ctx, sources, assets, on)
+	if err != nil {
+		return err
+	}
+	newRates, rateFailures, err := callRates(ctx, rates, currencies, on)
 	if err != nil {
 		return err
 	}
@@ -173,6 +190,20 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 				return err
 			}
 		}
+		inUse, err := st.LockRateCurrencies(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range newRates {
+			if !slices.Contains(inUse, r.Currency) {
+				slog.Info("no retrieved rate: no asset definition has the currency any more",
+					"currency", r.Currency)
+				continue
+			}
+			if _, err := st.SaveRate(ctx, r); err != nil {
+				return err
+			}
+		}
 		// A context that ended after the last statement still stops the
 		// commit, so that a stopped run saves nothing.
 		return ctx.Err()
@@ -180,11 +211,16 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 	if err != nil {
 		return err
 	}
+	var errs []error
 	if len(failures) > 0 {
-		return fmt.Errorf("retrieve the prices: %d of %d assets failed:\n%w",
-			len(failures), len(assets), errors.Join(failures...))
+		errs = append(errs, fmt.Errorf("retrieve the prices: %d of %d assets failed:\n%w",
+			len(failures), len(assets), errors.Join(failures...)))
 	}
-	return nil
+	if len(rateFailures) > 0 {
+		errs = append(errs, fmt.Errorf("retrieve the rates: %d of %d currencies failed:\n%w",
+			len(rateFailures), len(currencies), errors.Join(rateFailures...)))
+	}
+	return errors.Join(errs...)
 }
 
 // callSources is the second step of RetrievePrices: it calls the source of
@@ -220,37 +256,93 @@ func callSources(ctx context.Context, sources map[string]Source, assets []source
 	return prices, called, failures, nil
 }
 
-// retrieve calls the source of a and returns the price of a. When the source
-// asks to wait for maxWait or less, it waits that long, at least minWait, and
-// calls the source once again. A longer wait, and a second request to wait, are errors.
-// It returns the error of ctx when ctx ends during the wait. today is the day
-// in Japan time, at midnight in UTC.
+// callRates is the second part of the second step of RetrievePrices: it
+// calls rates.Source once for each currency in currencies, without the
+// database. It returns the rate of each currency that did not fail, and one
+// error for each failed currency. It returns the error of ctx when ctx ends
+// during the calls. today is the day in Japan time, at midnight in UTC.
+func callRates(ctx context.Context, rates Rates, currencies []string, today time.Time) ([]NewRate, []error, error) {
+	var (
+		saved    []NewRate
+		failures []error
+	)
+	for _, c := range currencies {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		r, err := retrieveRate(ctx, rates, c, today)
+		if ctx.Err() != nil {
+			// A source that stops for the end of ctx is not a failure of
+			// the rate.
+			return nil, nil, ctx.Err()
+		}
+		if err != nil {
+			slog.Error("no retrieved rate", "currency", c, "source", rates.Name, "error", err)
+			failures = append(failures, fmt.Errorf("rate %s: %w", c, err))
+			continue
+		}
+		saved = append(saved, r)
+	}
+	return saved, failures, nil
+}
+
+// retrieve calls the source of a and returns the price of a, with the wait
+// of callWithWait. today is the day in Japan time, at midnight in UTC.
 func retrieve(ctx context.Context, sources map[string]Source, a sourced, today time.Time) (NewPrice, error) {
 	src, ok := sources[a.Source]
 	if !ok {
 		return NewPrice{}, errors.New("no source with this name")
 	}
-	value, on, err := src.Latest(ctx, a.Code, a.Currency)
+	value, on, err := callWithWait(ctx, func() (decimal.Decimal, time.Time, error) {
+		return src.Latest(ctx, a.Code, a.Currency)
+	})
+	if err != nil {
+		return NewPrice{}, err
+	}
+	return a.Price(value, on, today)
+}
+
+// retrieveRate calls rates.Source and returns the rate of currency, with the
+// wait of callWithWait. today is the day in Japan time, at midnight in UTC.
+func retrieveRate(ctx context.Context, rates Rates, currency string, today time.Time) (NewRate, error) {
+	if rates.Source == nil {
+		return NewRate{}, errors.New("no source of rates")
+	}
+	if rates.Name == "" {
+		return NewRate{}, errors.New("the source of rates has no name")
+	}
+	value, on, err := callWithWait(ctx, func() (decimal.Decimal, time.Time, error) {
+		return rates.Source.RateInYen(ctx, currency)
+	})
+	if err != nil {
+		return NewRate{}, err
+	}
+	return rate(currency, rates.Name, value, on, today)
+}
+
+// callWithWait runs call, one call of a source. When the source asks to wait
+// for maxWait or less, it waits that long, at least minWait, and runs call
+// once again. A longer wait, and a second request to wait, are errors. It
+// returns the error of ctx when ctx ends during the wait.
+func callWithWait(ctx context.Context, call func() (decimal.Decimal, time.Time, error)) (decimal.Decimal, time.Time, error) {
+	value, on, err := call()
 	var w waitRequest
 	if errors.As(err, &w) {
 		// A wait of 0 or less, such as a time in the past, still gets the
 		// shortest wait.
 		wait := max(w.RetryAfter(), minWait)
 		if wait > maxWait {
-			return NewPrice{}, fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err)
+			return decimal.Decimal{}, time.Time{}, fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err)
 		}
 		if err := sleep(ctx, wait); err != nil {
-			return NewPrice{}, err
+			return decimal.Decimal{}, time.Time{}, err
 		}
-		value, on, err = src.Latest(ctx, a.Code, a.Currency)
+		value, on, err = call()
 		if errors.As(err, &w) {
-			return NewPrice{}, fmt.Errorf("the source asked to wait again after a wait of %s: %w", wait, err)
+			return decimal.Decimal{}, time.Time{}, fmt.Errorf("the source asked to wait again after a wait of %s: %w", wait, err)
 		}
 	}
-	if err != nil {
-		return NewPrice{}, err
-	}
-	return a.Price(value, on, today)
+	return value, on, err
 }
 
 // sleep waits for d, and returns the error of ctx when ctx ends first.

@@ -199,6 +199,14 @@ func priceSources(mufgFundURL, yahooFinanceURL string) map[string]price.Source {
 	}
 }
 
+// rateSource returns the source of the rates of retrieve-prices: the chart
+// API of Yahoo Finance at the base address yahooFinanceURL, with the name of
+// the source yahoo_finance. Only runWorker calls Yahoo Finance, through the
+// job retrieve-prices.
+func rateSource(yahooFinanceURL string) price.Rates {
+	return price.Rates{Name: string(asset.SourceYahooFinance), Source: yahoofinance.New(yahooFinanceURL)}
+}
+
 // estimatePricesName is the name of the job that saves the estimated prices of
 // today.
 const estimatePricesName = "estimate-prices"
@@ -214,13 +222,14 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	var prices *price.Service
 	var healthcheck job.Job
 	sources := priceSources(mufgFundURL, yahooFinanceURL)
+	rates := rateSource(yahooFinanceURL)
 	// retrieve-prices comes before estimate-prices, so that an estimate of
 	// the same set time can use a retrieved price. daily-healthcheck is the
 	// last job, so that the jobs with the same set time run before it and it
 	// sees their runs.
 	jobs := append(slices.Clone(workerJobs), job.Job{
 		Name: retrievePricesName,
-		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources) },
+		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources, rates) },
 	}, job.Job{
 		Name: estimatePricesName,
 		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },

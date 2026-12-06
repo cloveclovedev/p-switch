@@ -262,3 +262,125 @@ func TestLatest_TimeLimit(t *testing.T) {
 		t.Errorf("Latest = %v, want the end of the time limit", err)
 	}
 }
+
+// Made-up daily bars of the currency market: 2026-01-05 and 2026-01-06 at
+// 00:00 in London, which is 00:00 UTC.
+const londonBars = `[1767571200,1767657600]`
+
+func TestRateInYen_AsksForTheSymbolAndKeepsEveryDigit(t *testing.T) {
+	api, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer("JPY", "Europe/London", londonBars, `[150.5,150.123456789012345678901]`))
+
+	value, on, err := c.RateInYen(t.Context(), "USD")
+	if err != nil {
+		t.Fatalf("RateInYen = %v, want nil", err)
+	}
+
+	got := api.requests()
+	if want := "GET /v8/finance/chart/USDJPY=X?interval=1d&range=5d"; len(got) != 1 || got[0].target != want {
+		t.Fatalf("requests = %q, want one %q", got, want)
+	}
+	if value.String() != "150.123456789012345678901" {
+		t.Errorf("value = %s, want 150.123456789012345678901", value)
+	}
+	if y, m, d := on.Date(); y != 2026 || m != time.January || d != 6 || on.Location().String() != "Europe/London" {
+		t.Errorf("day = %s, want 2026-01-06 in Europe/London", on)
+	}
+}
+
+func TestRateInYen_SkipsTheBarOfADayThatHasNotEnded(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		now  time.Time
+		want string
+		day  int
+	}{
+		// 2026-01-06 at 21:15 UTC is 06:15 on 2026-01-07 in Tokyo, the time
+		// of the job, and still 2026-01-06 in London.
+		{"during the day of the newest bar", time.Date(2026, 1, 6, 21, 15, 0, 0, time.UTC), "150.5", 5},
+		{"after the day of the newest bar", time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC), "151.25", 6},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer("JPY", "Europe/London", londonBars, `[150.5,151.25]`))
+			c.now = func() time.Time { return tt.now }
+
+			value, on, err := c.RateInYen(t.Context(), "USD")
+			if err != nil {
+				t.Fatalf("RateInYen = %v, want nil", err)
+			}
+
+			if value.String() != tt.want {
+				t.Errorf("value = %s, want %s", value, tt.want)
+			}
+			if y, m, d := on.Date(); y != 2026 || m != time.January || d != tt.day {
+				t.Errorf("day = %s, want 2026-01-%02d", on, tt.day)
+			}
+		})
+	}
+}
+
+func TestRateInYen_OnlyAnUnfinishedBarFails(t *testing.T) {
+	_, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer("JPY", "Europe/London", `[1767657600]`, `[151.25]`))
+	c.now = func() time.Time { return time.Date(2026, 1, 6, 21, 15, 0, 0, time.UTC) }
+
+	_, _, err := c.RateInYen(t.Context(), "USD")
+	if err == nil || !strings.Contains(err.Error(), "no finished bar has a close") {
+		t.Errorf("RateInYen = %v, want an error for no finished bar", err)
+	}
+}
+
+func TestLatest_KeepsTheBarOfToday(t *testing.T) {
+	_, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer("JPY", "Asia/Tokyo", tokyoBars, `[1001.5,1002.5,1003.5]`))
+	// 2026-01-07 at 06:00 UTC is 15:00 in Tokyo, during the day of the
+	// newest bar. A listed asset takes the newest bar as before.
+	c.now = func() time.Time { return time.Date(2026, 1, 7, 6, 0, 0, 0, time.UTC) }
+
+	value, _, err := c.Latest(t.Context(), "9999", "JPY")
+	if err != nil || value.String() != "1003.5" {
+		t.Errorf("Latest = %s, %v, want 1003.5", value, err)
+	}
+}
+
+func TestRateInYen_Failures(t *testing.T) {
+	for _, tt := range []struct {
+		name, body, want string
+	}{
+		{"answer in another currency", chartAnswer("USD", "Europe/London", londonBars, `[1,2]`), `the currency "USD", not JPY`},
+		{"no bar with a close", chartAnswer("JPY", "Europe/London", londonBars, `[null,null]`), "no finished bar has a close"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, c := newFakeAPI(t, http.StatusOK, nil, tt.body)
+
+			_, _, err := c.RateInYen(t.Context(), "USD")
+			if err == nil || !strings.Contains(err.Error(), tt.want) ||
+				!strings.Contains(err.Error(), "Yahoo Finance, symbol USDJPY=X") {
+				t.Errorf("RateInYen = %v, want an error with the source, the symbol, and %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRateInYen_YenSendsNoRequest(t *testing.T) {
+	for _, currency := range []string{"JPY", ""} {
+		api, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer("JPY", "Europe/London", londonBars, `[1,2]`))
+
+		if _, _, err := c.RateInYen(t.Context(), currency); err == nil {
+			t.Errorf("RateInYen(%q) = nil, want an error", currency)
+		}
+		if got := api.requests(); len(got) != 0 {
+			t.Errorf("requests = %q, want none", got)
+		}
+	}
+}
+
+func TestRateInYen_RequestToWait(t *testing.T) {
+	_, c := newFakeAPI(t, http.StatusTooManyRequests, http.Header{"Retry-After": {"30"}}, `Too Many Requests`)
+
+	_, _, err := c.RateInYen(t.Context(), "USD")
+	var wait interface{ RetryAfter() time.Duration }
+	if !errors.As(err, &wait) || wait.RetryAfter() != 30*time.Second {
+		t.Fatalf("RateInYen = %v, want an error with RetryAfter of 30s", err)
+	}
+	if !strings.Contains(err.Error(), "USDJPY=X") {
+		t.Errorf("error = %q, want it to name the symbol", err)
+	}
+}

@@ -181,6 +181,47 @@ func (s *Store) sourcedAssets(ctx context.Context, lock string) ([]sourced, erro
 	return assets, nil
 }
 
+// RateCurrencies returns every price currency other than JPY that an asset
+// definition of any price method has, once each, in the order of the
+// currency codes.
+func (s *Store) RateCurrencies(ctx context.Context) ([]string, error) {
+	return s.rateCurrencies(ctx, "")
+}
+
+// LockRateCurrencies is RateCurrencies, and locks the asset definitions with
+// such a currency against a change until the end of the transaction.
+func (s *Store) LockRateCurrencies(ctx context.Context) ([]string, error) {
+	return s.rateCurrencies(ctx, " FOR SHARE")
+}
+
+// rateCurrencies reads the price currencies other than JPY, with the locking
+// clause lock.
+func (s *Store) rateCurrencies(ctx context.Context, lock string) ([]string, error) {
+	const action = "list the price currencies other than JPY"
+	// A locking clause does not go with DISTINCT, so the loop drops the
+	// repeated currencies of the sorted rows.
+	rows, err := s.q.QueryContext(ctx, `SELECT price_currency FROM asset_definitions
+		WHERE price_currency <> 'JPY' ORDER BY price_currency`+lock)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var currencies []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		if n := len(currencies); n == 0 || currencies[n-1] != c {
+			currencies = append(currencies, c)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return currencies, nil
+}
+
 // Prices returns every price of the asset definition with id, the newest
 // date first, with the name and the code of the base asset of an estimated
 // price.
@@ -274,9 +315,19 @@ func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 		WHERE excluded.record_method <> 'automatic' OR prices.record_method <> 'manual'`,
 		p.AssetID, p.PricedOn.Format(time.DateOnly), p.Value, p.Currency, p.Method, source, baseID, coefficient)
 	var pgErr *pgconn.PgError
-	switch {
-	case errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "prices_asset_definition_id_fkey":
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "prices_asset_definition_id_fkey" {
 		return false, ErrNotFound
+	}
+	// The WHERE of the update keeps a manual price and changes no row.
+	return wroteRow(action, res, err)
+}
+
+// wroteRow returns whether an upsert of one price wrote its row, or the
+// error of the upsert. It wraps errConstraint when PostgreSQL refused the
+// row.
+func wroteRow(action string, res sql.Result, err error) (bool, error) {
+	var pgErr *pgconn.PgError
+	switch {
 	case errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")):
 		// Class 23 is the violation of an integrity constraint, and class 22
 		// a value that the column cannot hold.
@@ -284,12 +335,29 @@ func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 	case err != nil:
 		return false, fmt.Errorf("%s: %w", action, err)
 	}
-	// The WHERE of the update keeps a manual price and changes no row.
 	n, err := res.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", action, err)
 	}
 	return n == 1, nil
+}
+
+// SaveRate saves r in yen, with the record method automatic and the time of
+// saving now. A rate of the same currency on the same date gets the value,
+// the source, and the new time of saving, as Save does for a price, and a
+// manual rate stays unchanged. It reports whether it wrote r, which is false
+// only for a manual rate. It wraps errConstraint when PostgreSQL refuses r.
+func (s *Store) SaveRate(ctx context.Context, r NewRate) (bool, error) {
+	action := fmt.Sprintf("save a rate of %s", r.Currency)
+	res, err := s.q.ExecContext(ctx,
+		`INSERT INTO prices (target_currency, priced_on, value, currency, record_method, source, recorded_at)
+		VALUES ($1, $2, $3, 'JPY', 'automatic', $4, now())
+		ON CONFLICT (target_currency, priced_on) DO UPDATE
+		SET value = excluded.value, record_method = excluded.record_method,
+		source = excluded.source, recorded_at = excluded.recorded_at
+		WHERE prices.record_method <> 'manual'`,
+		r.Currency, r.PricedOn.Format(time.DateOnly), r.Value, r.Source)
+	return wroteRow(action, res, err)
 }
 
 // GetPrice returns the price of an asset with id, with its asset definition.

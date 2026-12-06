@@ -57,6 +57,12 @@ func (f *fakeSource) Latest(ctx context.Context, code, currency string) (decimal
 	return decimal.RequireFromString(q.Value), time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, japan), nil
 }
 
+// RateInYen gives the made-up rate of currency as the quote of the code
+// currency, and counts the call under that code.
+func (f *fakeSource) RateInYen(ctx context.Context, currency string) (decimal.Decimal, time.Time, error) {
+	return f.Latest(ctx, currency, yen)
+}
+
 // insertSourced saves an asset definition with the price method source, with
 // the source and the currency, and returns its id.
 func (p *pricePages) insertSourced(t *testing.T, code, source, currency string) int64 {
@@ -67,8 +73,16 @@ func (p *pricePages) insertSourced(t *testing.T, code, source, currency string) 
 }
 
 // retrievePrices runs the retrieval once with sources and returns its error.
+// The source of the rates gives a made-up rate of USD on yesterday.
 func (p *pricePages) retrievePrices(ctx context.Context, sources map[string]Source) error {
-	return NewService(NewStore(p.db)).RetrievePrices(ctx, sources)
+	rates := newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: yesterdayText()}})
+	return p.retrieveWithRates(ctx, sources, rates)
+}
+
+// retrieveWithRates runs the retrieval once with sources and the source of
+// the rates rates, with the name yahoo_finance, and returns its error.
+func (p *pricePages) retrieveWithRates(ctx context.Context, sources map[string]Source, rates RateSource) error {
+	return NewService(NewStore(p.db)).RetrievePrices(ctx, sources, Rates{Name: "yahoo_finance", Source: rates})
 }
 
 // yesterdayText is the day before today in Japan time, as a date.

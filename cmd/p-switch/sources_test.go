@@ -58,7 +58,7 @@ func TestPriceSources_SaveTheNAVOfTheFundAPI(t *testing.T) {
 	day := time.Now().In(time.FixedZone("JST", 9*60*60)).AddDate(0, 0, -1)
 	api := fakeFundAPI(t, map[string]string{"EXF00001": "12345.678901234567890123"}, day.Format("20060102"))
 
-	err = price.NewService(price.NewStore(db)).RetrievePrices(t.Context(), priceSources(api.URL, ""))
+	err = price.NewService(price.NewStore(db)).RetrievePrices(t.Context(), priceSources(api.URL, ""), rateSource(""))
 	if err == nil || !strings.Contains(err.Error(), "EXF00002") || !strings.Contains(err.Error(), "result.status 404") {
 		t.Errorf("RetrievePrices = %v, want an error that names EXF00002 and result.status 404", err)
 	}
@@ -136,7 +136,7 @@ func TestPriceSources_SaveTheCloseOfYahooFinance(t *testing.T) {
 	day := time.Now().In(time.FixedZone("JST", 9*60*60)).AddDate(0, 0, -1)
 	api := fakeChartAPI(t, map[string]string{"9999.T": "1234.5678901234567890123"}, day)
 
-	err = price.NewService(price.NewStore(db)).RetrievePrices(t.Context(), priceSources("", api.URL))
+	err = price.NewService(price.NewStore(db)).RetrievePrices(t.Context(), priceSources("", api.URL), rateSource(api.URL))
 	if err != nil {
 		t.Fatalf("RetrievePrices = %v, want nil", err)
 	}
@@ -151,5 +151,39 @@ func TestPriceSources_SaveTheCloseOfYahooFinance(t *testing.T) {
 	want := [5]string{day.Format(time.DateOnly), "1234.5678901234567890123", "JPY", "automatic", "yahoo_finance"}
 	if got != want {
 		t.Errorf("price of 9999 = %v, want %v", got, want)
+	}
+}
+
+func TestRateSource_SavesTheRateOfYahooFinance(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	_, err = db.ExecContext(t.Context(), `INSERT INTO asset_definitions
+		(name, code, kind, price_method, price_currency, is_estimate)
+		VALUES ('Example US Stock', 'EXUS', 'stock', 'manual', 'USD', false)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The day before today in Japan time is never after today.
+	day := time.Now().In(time.FixedZone("JST", 9*60*60)).AddDate(0, 0, -1)
+	api := fakeChartAPI(t, map[string]string{"USDJPY=X": "150.1234567890123456789"}, day)
+
+	err = price.NewService(price.NewStore(db)).RetrievePrices(t.Context(), priceSources("", api.URL), rateSource(api.URL))
+	if err != nil {
+		t.Fatalf("RetrievePrices = %v, want nil", err)
+	}
+
+	var got [5]string
+	err = db.QueryRowContext(t.Context(), `SELECT priced_on::text, value::text, currency,
+		record_method, coalesce(source, '') FROM prices WHERE target_currency = 'USD'`).
+		Scan(&got[0], &got[1], &got[2], &got[3], &got[4])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [5]string{day.Format(time.DateOnly), "150.1234567890123456789", "JPY", "automatic", "yahoo_finance"}
+	if got != want {
+		t.Errorf("rate of USD = %v, want %v", got, want)
 	}
 }
