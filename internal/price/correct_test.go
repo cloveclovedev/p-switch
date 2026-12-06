@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// insertPrice saves a price of the asset with the record method and an old
+// insertMethodPrice saves a price of the asset with the record method and an old
 // time of saving with SQL, and returns its id.
-func (p *pricePages) insertPrice(t *testing.T, asset int64, pricedOn, value, method string) int64 {
+func (p *pricePages) insertMethodPrice(t *testing.T, asset int64, pricedOn, value, method string) int64 {
 	t.Helper()
 	var id int64
 	err := p.db.QueryRowContext(t.Context(),
@@ -77,7 +77,7 @@ var priceDeleteForm = regexp.MustCompile(`<form[^>]*action="[^"]*/delete"`)
 func TestPriceCorrection_EditValue(t *testing.T) {
 	p := newPricePages(t)
 	asset := p.insertAsset(t, "Example Fund", "EXF", PriceManual, 0)
-	id := p.insertPrice(t, asset, "2026-02-02", "100.5", "manual")
+	id := p.insertMethodPrice(t, asset, "2026-02-02", "100.5", "manual")
 	before, _ := p.priceRow(t, id)
 
 	if body := p.show(t, pricesPath(asset)); !strings.Contains(body, `href="`+priceAction(id)+`/edit"`) {
@@ -102,7 +102,7 @@ func TestPriceCorrection_EditValue(t *testing.T) {
 func TestPriceCorrection_WrongValueAndUnknownID(t *testing.T) {
 	p := newPricePages(t)
 	asset := p.insertAsset(t, "Example Fund", "EXF", PriceManual, 0)
-	id := p.insertPrice(t, asset, "2026-02-02", "100", "manual")
+	id := p.insertMethodPrice(t, asset, "2026-02-02", "100", "manual")
 	before, _ := p.priceRow(t, id)
 
 	for _, tc := range []struct{ value, message string }{
@@ -124,7 +124,7 @@ func TestPriceCorrection_WrongValueAndUnknownID(t *testing.T) {
 	}
 	// The price pages treat an asset with the price method fixed as unknown.
 	fixed := p.insertAsset(t, "Example Yen", "JPY", PriceFixed, 0)
-	fixedPrice := p.insertPrice(t, fixed, "2026-02-02", "1", "manual")
+	fixedPrice := p.insertMethodPrice(t, fixed, "2026-02-02", "1", "manual")
 	fixedBefore, _ := p.priceRow(t, fixedPrice)
 	for _, base := range []string{priceAction(id + 1000), priceAction(rate), priceAction(fixedPrice), "/prices/0", "/prices/x"} {
 		for _, path := range []string{base + "/edit", base + "/delete"} {
@@ -166,9 +166,9 @@ func TestPriceCorrection_Delete(t *testing.T) {
 	p := newPricePages(t)
 	asset := p.insertAsset(t, "Example Fund", "EXF", PriceManual, 0)
 	other := p.insertAsset(t, "Example Other Fund", "EXO", PriceManual, 0)
-	id := p.insertPrice(t, asset, "2026-02-02", "100.25", "manual")
-	keep := p.insertPrice(t, asset, "2026-02-03", "101", "manual")
-	keepOther := p.insertPrice(t, other, "2026-02-02", "7", "manual")
+	id := p.insertMethodPrice(t, asset, "2026-02-02", "100.25", "manual")
+	keep := p.insertMethodPrice(t, asset, "2026-02-03", "101", "manual")
+	keepOther := p.insertMethodPrice(t, other, "2026-02-02", "7", "manual")
 	kept, _ := p.priceRow(t, keep)
 	keptOther, _ := p.priceRow(t, keepOther)
 
@@ -208,7 +208,7 @@ func TestPriceCorrection_OtherRecordMethods(t *testing.T) {
 	asset := p.insertAsset(t, "Example Fund", "EXF", PriceSource, 0)
 	for i, method := range []string{"automatic", "import"} {
 		t.Run(method, func(t *testing.T) {
-			id := p.insertPrice(t, asset, "2026-02-0"+strconv.Itoa(i+1), "7", method)
+			id := p.insertMethodPrice(t, asset, "2026-02-0"+strconv.Itoa(i+1), "7", method)
 			before, _ := p.priceRow(t, id)
 
 			body := p.show(t, pricesPath(asset))
