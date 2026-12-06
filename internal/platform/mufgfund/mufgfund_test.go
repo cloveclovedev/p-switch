@@ -102,8 +102,11 @@ func TestLatest_Failures(t *testing.T) {
 		{"result.status 404 with HTTP 200", http.StatusOK,
 			`{"result":{"status":404,"retcount":0,"errcd":"MADEUP1","errmsg":"made-up"},"errors":{"count":1},"datasets":null}`,
 			"JPY", "result.status 404"},
-		{"nav of null", http.StatusOK, fundAnswer("datasets", "null", "20260105"), "JPY", "nav is null"},
-		{"nav of a hyphen", http.StatusOK, fundAnswer("datasets", `"-"`, "20260105"), "JPY", "decode the answer"},
+		{"nav of null", http.StatusOK, fundAnswer("datasets", "null", "20260105"), "JPY", "nav is missing"},
+		{"nav of a hyphen", http.StatusOK, fundAnswer("datasets", `"-"`, "20260105"), "JPY", "nav is missing"},
+		{"nav of a word", http.StatusOK, fundAnswer("datasets", `"abc"`, "20260105"), "JPY", `nav "abc" is not a number`},
+		{"no nav", http.StatusOK, `{"result":{"status":200},"datasets":[{"association_fund_cd":"EXF00001","base_date":"20260105"}]}`, "JPY", "nav is missing"},
+		{"another fund", http.StatusOK, strings.Replace(fundAnswer("datasets", "12345", "20260105"), "EXF00001", "EXF00009", 1), "JPY", `the answer is for the fund "EXF00009"`},
 		{"empty list", http.StatusOK, `{"result":{"status":200},"datasets":[]}`, "JPY", "the list of funds is empty"},
 		{"no result", http.StatusOK, `{"datasets":[]}`, "JPY", "result.status 0"},
 		{"wrong date", http.StatusOK, fundAnswer("datasets", "12345", "2026-01-05"), "JPY", `base_date "2026-01-05"`},
@@ -160,6 +163,19 @@ func TestLatest_RequestToWait(t *testing.T) {
 				t.Errorf("error = %q, want it to name the source and the code", err)
 			}
 		})
+	}
+}
+
+func TestLatest_VeryLargeRetryAfterStaysLong(t *testing.T) {
+	_, c := newFakeAPI(t, http.StatusTooManyRequests, http.Header{"Retry-After": {"10000000000"}}, `{}`)
+
+	_, _, err := c.Latest(t.Context(), "EXF00001", "JPY")
+	var wait interface{ RetryAfter() time.Duration }
+	if !errors.As(err, &wait) {
+		t.Fatalf("Latest = %v, want an error with RetryAfter", err)
+	}
+	if got := wait.RetryAfter(); got != time.Hour {
+		t.Errorf("RetryAfter = %s, want the cap of 1h0m0s", got)
 	}
 }
 

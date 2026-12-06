@@ -25,6 +25,11 @@ const callLimit = 10 * time.Second
 // one fund is a few kilobytes.
 const bodyReadLimit = 1 << 20
 
+// maxRetryAfter caps the wait of Retry-After before the conversion to a
+// time.Duration, so that a very large number does not overflow. The job
+// refuses any wait above one minute, so a cap of one hour changes no result.
+const maxRetryAfter = 60 * 60
+
 // yen is the only currency of the NAVs of the fund API.
 const yen = "JPY"
 
@@ -81,8 +86,11 @@ type answer struct {
 
 // fund is one item of the list of funds.
 type fund struct {
-	// NAV is a JSON number, and nil for null.
-	NAV *json.Number `json:"nav"`
+	// Code is the association code of the fund.
+	Code string `json:"association_fund_cd"`
+	// NAV is a JSON number. The fund API gives null, or a hyphen as a
+	// string, for a missing value.
+	NAV json.RawMessage `json:"nav"`
 	// BaseDate is the date of the NAV as YYYYMMDD.
 	BaseDate string `json:"base_date"`
 }
@@ -91,7 +99,7 @@ type fund struct {
 // (協会コード), as the fund API gives it, and its date in Japan time. It
 // sends one GET, limited to 10 seconds. A currency other than JPY, an HTTP
 // status other than 200, a result.status other than 200, an empty list, a
-// nav of null, and a wrong date are errors. The status 429 or 503 with
+// fund with another code, a missing nav, and a wrong date are errors. The status 429 or 503 with
 // Retry-After in seconds gives a *WaitError. Every error names the source and
 // the code.
 func (c *Client) Latest(ctx context.Context, code, currency string) (decimal.Decimal, time.Time, error) {
@@ -140,7 +148,7 @@ func (c *Client) latest(ctx context.Context, code, currency string) (decimal.Dec
 		return decimal.Decimal{}, time.Time{}, fmt.Errorf("decode the answer: %w", err)
 	}
 	_, _ = io.Copy(io.Discard, body)
-	return a.latest()
+	return a.latest(code)
 }
 
 // retryAfter returns the wait of an answer with the status 429 or 503 and
@@ -153,11 +161,12 @@ func retryAfter(resp *http.Response) (time.Duration, bool) {
 	if err != nil || seconds < 0 {
 		return 0, false
 	}
-	return time.Duration(seconds) * time.Second, true
+	return time.Duration(min(seconds, maxRetryAfter)) * time.Second, true
 }
 
-// latest returns the NAV and the date of the first fund of a.
-func (a answer) latest() (decimal.Decimal, time.Time, error) {
+// latest returns the NAV and the date of the first fund of a, which must be
+// the fund with the association code code.
+func (a answer) latest(code string) (decimal.Decimal, time.Time, error) {
 	if a.Result.Status != http.StatusOK {
 		return decimal.Decimal{}, time.Time{}, fmt.Errorf("result.status %d", a.Result.Status)
 	}
@@ -169,16 +178,34 @@ func (a answer) latest() (decimal.Decimal, time.Time, error) {
 		return decimal.Decimal{}, time.Time{}, errors.New("the list of funds is empty")
 	}
 	f := funds[0]
-	if f.NAV == nil {
-		return decimal.Decimal{}, time.Time{}, errors.New("nav is null")
+	if f.Code != code {
+		return decimal.Decimal{}, time.Time{}, fmt.Errorf("the answer is for the fund %q", f.Code)
 	}
-	value, err := decimal.NewFromString(f.NAV.String())
+	value, err := f.nav()
 	if err != nil {
-		return decimal.Decimal{}, time.Time{}, fmt.Errorf("nav %q is not a decimal number", f.NAV.String())
+		return decimal.Decimal{}, time.Time{}, err
 	}
 	on, err := time.ParseInLocation("20060102", f.BaseDate, japan)
 	if err != nil {
 		return decimal.Decimal{}, time.Time{}, fmt.Errorf("base_date %q is not a date as YYYYMMDD", f.BaseDate)
 	}
 	return value, on, nil
+}
+
+// nav returns the NAV of f as a decimal, with no floating point. A missing
+// nav, null, and a hyphen are "nav is missing".
+func (f fund) nav() (decimal.Decimal, error) {
+	raw := strings.TrimSpace(string(f.NAV))
+	if raw == "" || raw == "null" || raw == `"-"` {
+		return decimal.Decimal{}, errors.New("nav is missing")
+	}
+	var n json.Number
+	if err := json.Unmarshal(f.NAV, &n); err != nil {
+		return decimal.Decimal{}, fmt.Errorf("nav %s is not a number", raw)
+	}
+	value, err := decimal.NewFromString(n.String())
+	if err != nil {
+		return decimal.Decimal{}, fmt.Errorf("nav %s is not a decimal number", raw)
+	}
+	return value, nil
 }
