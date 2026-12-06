@@ -113,7 +113,9 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 			Host: "postgres", Port: 5432, Name: "p_switch", User: "p_switch",
 			SSLMode: "disable", PasswordFile: "/run/secrets/postgres_password",
 		},
-		Worker:       Worker{TimeZone: "Asia/Tokyo"},
+		Worker: Worker{TimeZone: "Asia/Tokyo", Jobs: map[string]Job{
+			"daily-healthcheck": {Times: []string{"07:00"}, TimesOfDay: []TimeOfDay{{Hour: 7, Minute: 0}}},
+		}},
 		Healthchecks: Healthchecks{PingURL: "https://hc-ping.com"},
 	}
 	checkConfig(t, got, want)
