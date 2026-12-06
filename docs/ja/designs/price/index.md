@@ -1,0 +1,66 @@
+# 価格の設計
+
+Status: Draft
+
+資産と通貨の価格を保存するテーブルを決める。今は価格のテーブル`prices`と、その制約を書く。価格を保存し、読む画面とジョブは、まだない。
+
+## 要件
+
+- [価格](../../requirements/price/index.md)
+  - `PSW-PRICE-002` 価格の内容
+  - `PSW-PRICE-003` 日ごとに1つの価格（1つの対象と日付に1つの価格の部分）
+
+## 全体像
+
+[ソースコード全体構成](../../architecture/overview.md)の`internal/core/database/schema`にあたる。スキーマを1か所に置く理由とマイグレーションの作り方は、[口座と資産の定義の設計](../asset/index.md)の「スキーマはSQLで書き、マイグレーションはAtlasで作る」に書く。
+
+![資産の定義と価格のテーブル](price-tables.svg)
+
+図の元ファイル: [price-tables.puml](price-tables.puml)
+
+赤い箱がこの変更で加えたテーブル`prices`である。白い箱は今あるテーブル`asset_definitions`で、価格に関わる列だけを出す。
+
+## 決めたこと
+
+### 価格の規則は、PostgreSQLの制約で守る
+
+1行は、1つの対象の1つの日付の価格である（`PSW-PRICE-002`）。対象は資産の定義か、通貨である。通貨の価格は為替であり、同じテーブルに持つ。
+
+| 列 | 型 | 制約 |
+|---|---|---|
+| `id` | `bigint` | `GENERATED ALWAYS AS IDENTITY`、主キー |
+| `asset_definition_id` | `bigint`、`NULL`可 | 対象の資産の定義。`asset_definitions`の`id`（`prices_asset_definition_id_fkey`） |
+| `target_currency` | `text`、`NULL`可 | 対象の通貨。`JPY`か`USD`（`prices_target_currency_check`） |
+| `priced_on` | `date` | その価格の日。情報源が示す日付 |
+| `value` | `numeric` | 0より大きい（`prices_value_positive`）、`NaN`と`Infinity`でない（`prices_value_finite`） |
+| `currency` | `text` | 値の通貨。`JPY`か`USD`（`prices_currency_check`） |
+| `record_method` | `text` | `automatic`（自動取得）、`manual`（手動入力）、`import`（インポート）のどれか（`prices_record_method_check`） |
+| `source` | `text`、`NULL`可 | 自動取得の情報源の名前。空でない（`prices_source_not_empty`） |
+| `estimate_base_id` | `bigint`、`NULL`可 | 推定に使った資産。`asset_definitions`の`id`（`prices_estimate_base_id_fkey`） |
+| `estimate_coefficient` | `numeric`、`NULL`可 | 推定に使った係数。0より大きい（`prices_estimate_coefficient_positive`） |
+| `recorded_at` | `timestamptz` | p-switchが保存した時刻 |
+
+行をまたがない規則は、次の`CHECK`で守る。
+
+| 制約 | 規則 |
+|---|---|
+| `prices_target_items` | `asset_definition_id`と`target_currency`のちょうど1つに値がある |
+| `prices_target_currency_other` | 通貨の価格では、`target_currency`と`currency`が違う |
+| `prices_source_items` | 情報源を持つのは、記録方法が`automatic`の価格だけである |
+| `prices_estimate_items` | `estimate_base_id`と`estimate_coefficient`は、両方に値があるか、両方が`NULL`である |
+
+`(asset_definition_id, priced_on)`と`(target_currency, priced_on)`は、それぞれ一意である（`prices_asset_definition_id_priced_on_key`、`prices_target_currency_priced_on_key`）。
+
+- 理由: `PSW-PRICE-003`が、1つの対象に1つの日付の価格を1つだけ認める。一意の制約なら、同時に保存した2つの価格も断る。一意の制約は`NULL`を互いに違う値として扱うので、資産の価格と通貨の価格は、もう一方の制約にかからない。
+- 理由: 対象を2つの列に分けると、資産の定義への外部キーを置ける。1つの`text`の列に資産のコードと通貨を混ぜると、外部キーを置けず、コードを変えると価格が資産から離れる。
+- 理由: 値は[技術要素](../../requirements/technology.md)のとおり`NUMERIC`にし、桁数を決めない。小数点以下20桁の値もそのまま読み戻せる（`PSW-PRICE-002`）。係数も同じである。
+- 理由: 保有記録の数量と同じく、`NaN`は`Infinity`より大きく並ぶので、`value < 'Infinity'`の1つの`CHECK`で両方を断る。`-Infinity`は0より大きいという制約が断る。
+- 理由: 日付は[技術要素](../../requirements/technology.md)のとおり時刻ではなく`DATE`で持ち、保存した時刻は`TIMESTAMPTZ`で持つ。
+- 理由: 推定した価格は、推定に使った資産と係数を持つ価格である（`PSW-PRICE-002`）。片方だけの価格は、推定した価格かどうかが決まらないので断る。
+- 理由: 2つの外部キーは既定の`ON DELETE NO ACTION`なので、価格の対象か、推定に使った資産である資産の定義の削除を断る。`CASCADE`にすると、資産の定義を削除したときに過去の価格まで消えてしまう。
+- 理由: 推定した価格は、推定に使った資産と係数を自分の行に写して持つ。あとで資産の定義の推定に使う資産や係数を変えても、保存した価格の内容は変わらない。
+- 通貨は、資産の定義の価格の通貨と同じく`JPY`と`USD`だけを認める。通貨を足すときは、両方の`CHECK`を同じマイグレーションで変える。
+- 同じ日付の2回目の保存で前の価格を置き換えることと、手動入力の価格を自動取得で置き換えないこと（`PSW-PRICE-003`）は、価格を保存するコードを書くときに決める。
+- `estimate_base_id`から始まる索引は置かない。資産の定義を削除するときは表全体を読む。1人で使い、行は1日に資産と通貨の数だけ増えるので、10年でも数十万行ほどである。
+- 採らなかった案: `record_method`をPostgreSQLの`ENUM`にする。口座の`update_method`と同じ理由で`CHECK`にする。
+- 採らなかった案: 為替を別のテーブルに持つ。`PSW-PRICE-002`が為替を通貨の価格として同じ形で持つと決めている。
