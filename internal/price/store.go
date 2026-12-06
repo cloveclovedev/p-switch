@@ -118,6 +118,32 @@ func (s *Store) asset(ctx context.Context, id int64, lock string) (Asset, error)
 	return a, nil
 }
 
+// LockEstimates returns every asset definition with the price method
+// estimate, with its base asset and its coefficient, in the order of
+// registration. It locks the asset definitions against a change until the end
+// of the transaction.
+func (s *Store) LockEstimates(ctx context.Context) ([]estimate, error) {
+	const action = "list the asset definitions with the price method estimate"
+	rows, err := s.q.QueryContext(ctx, `SELECT id, estimate_base_id, estimate_coefficient
+		FROM asset_definitions WHERE price_method = 'estimate' ORDER BY id FOR SHARE`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var estimates []estimate
+	for rows.Next() {
+		var e estimate
+		if err := rows.Scan(&e.AssetID, &e.BaseID, &e.Coefficient); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		estimates = append(estimates, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return estimates, nil
+}
+
 // Prices returns every price of the asset definition with id, the newest
 // date first, with the name and the code of the base asset of an estimated
 // price.

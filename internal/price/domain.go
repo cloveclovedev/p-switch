@@ -215,6 +215,24 @@ type NewPrice struct {
 	Coefficient decimal.Decimal
 }
 
+// estimate is an asset definition with the price method estimate, with the
+// items that its estimated price needs.
+type estimate struct {
+	AssetID     int64
+	BaseID      int64
+	Coefficient decimal.Decimal
+}
+
+// Price returns the estimated price of e on the day on, from baseYen, the
+// price in yen of the base asset on that day. The product is exact, without
+// rounding.
+func (e estimate) Price(on time.Time, baseYen decimal.Decimal) NewPrice {
+	return NewPrice{
+		AssetID: e.AssetID, PricedOn: on, Value: baseYen.Mul(e.Coefficient), Currency: yen,
+		Method: RecordAutomatic, BaseID: e.BaseID, Coefficient: e.Coefficient,
+	}
+}
+
 // Price returns the price of manual entry of a that in describes, or every
 // wrong field. today is the day in Japan time, at midnight in UTC. A date
 // after today is wrong.

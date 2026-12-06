@@ -169,22 +169,31 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 	return mux
 }
 
-// workerJobs is the list of the jobs that worker knows, before the job
-// daily-healthcheck. The settings give each job its times. The test binary adds
-// its own jobs before it runs main.
+// workerJobs is the list of the jobs that worker knows, before the jobs that
+// read the database, which runWorker adds. The settings give each job its
+// times. The test binary adds its own jobs before it runs main.
 var workerJobs []job.Job
+
+// estimatePricesName is the name of the job that saves the estimated prices of
+// today.
+const estimatePricesName = "estimate-prices"
 
 // runWorker matches the jobs with the settings, reads the secret files of
 // cfg, and then runs worker. Every error of the settings names configPath, and
 // comes before the read of a secret file. Every error of a secret file names
 // the file.
 func runWorker(ctx context.Context, cfg config.Config, configPath string) error {
-	// The job daily-healthcheck reads the run records through the database,
-	// which opens only after the match. healthcheck holds the job by then.
+	// The jobs estimate-prices and daily-healthcheck read the database, which
+	// opens only after the match. prices and healthcheck hold their work by
+	// then.
+	var prices *price.Service
 	var healthcheck job.Job
 	// daily-healthcheck is the last job, so that the jobs with the same set
 	// time run before it and it sees their runs.
 	jobs := append(slices.Clone(workerJobs), job.Job{
+		Name: estimatePricesName,
+		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },
+	}, job.Job{
 		Name: job.DailyHealthcheckName,
 		Run:  func(ctx context.Context) error { return healthcheck.Run(ctx) },
 	})
@@ -200,6 +209,7 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	if err != nil {
 		return err
 	}
+	prices = price.NewService(price.NewStore(db))
 	healthcheck = job.DailyHealthcheck(job.NewStore(db), cfg.Worker, pinger)
 	return worker(ctx, db, cfg.Database.Host, pingLimit, schedule)
 }
