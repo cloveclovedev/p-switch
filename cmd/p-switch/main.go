@@ -199,9 +199,10 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration, sched
 	slog.Info("worker started", "database_host", cfg.Host)
 	if err := schedule.Run(ctx, job.NewStore(db)); err != nil {
 		db.Close()
-		if ctx.Err() != nil {
+		if errors.Is(err, context.Canceled) {
 			// The signal cancelled the read of the run records, so this is a
-			// clean stop.
+			// clean stop. Any other error, such as a missing table, is a
+			// failure also when the signal came during the read.
 			slog.Info("worker stopped before it read the run records", "error", err)
 			return nil
 		}

@@ -122,26 +122,34 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 	}
 
 	// startOnce runs worker once with the records, and returns the number of
-	// starts of the job prices. It stops worker after the row of the run
-	// appears, or after a short time when the job does not run.
-	startOnce := func(t *testing.T) int {
+	// starts of the job prices. When the job starts, startOnce waits for the
+	// row of the run before it stops worker, because the write of the row
+	// uses the context of worker. When the job does not start within wait,
+	// startOnce stops worker.
+	startOnce := func(t *testing.T, wait time.Duration) int {
 		t.Helper()
 		var mu sync.Mutex
 		starts := 0
+		started := make(chan struct{}, 1)
 		s := Schedule{Location: time.UTC, Jobs: []Scheduled{{Job{Name: "prices", Run: func(context.Context) error {
 			mu.Lock()
 			starts++
 			mu.Unlock()
+			started <- struct{}{}
 			return nil
 		}}, []config.TimeOfDay{tod}}}}
 		before := len(recordedRuns(t, db))
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx, store) }()
-		for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			if len(recordedRuns(t, db)) > before {
-				break
+		select {
+		case <-started:
+			// The job returns and then the row is written, within recordLimit.
+			deadline := time.Now().Add(2 * recordLimit)
+			for len(recordedRuns(t, db)) == before && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
 			}
+		case <-time.After(wait):
 		}
 		cancel()
 		if err := <-done; err != nil {
@@ -152,14 +160,16 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 		return starts
 	}
 
-	if got := startOnce(t); got != 1 {
+	// The first start runs the job, so a long wait does not slow the test.
+	if got := startOnce(t, 30*time.Second); got != 1 {
 		t.Errorf("first start: %d runs of the job, want 1", got)
 	}
 	runs := recordedRuns(t, db)
 	if last := runs[len(runs)-1]; len(runs) != 3 || last.jobName != "prices" || last.result != "success" {
 		t.Errorf("rows after the first start: %v, want one more row of prices", runs)
 	}
-	if got := startOnce(t); got != 0 {
+	// The job would start right after the read of the records.
+	if got := startOnce(t, time.Second); got != 0 {
 		t.Errorf("second start: %d runs of the job, want 0", got)
 	}
 	if got := len(recordedRuns(t, db)); got != 3 {
@@ -178,6 +188,12 @@ func TestStore_LastStarts(t *testing.T) {
 	got, err := store.LastStarts(t.Context())
 	if err != nil || len(got) != 0 {
 		t.Fatalf("LastStarts = %v, %v, want an empty map with no rows", got, err)
+	}
+	// worker stops cleanly when the error of the read is context.Canceled.
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := store.LastStarts(cancelled); !errors.Is(err, context.Canceled) {
+		t.Errorf("LastStarts with a cancelled context = %v, want context.Canceled", err)
 	}
 	first := time.Date(2026, 1, 10, 6, 0, 0, 0, time.UTC)
 	later := time.Date(2026, 1, 10, 18, 0, 0, 0, time.UTC)
