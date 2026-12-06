@@ -16,6 +16,7 @@ entity "job_runs" as runs #FFE0E0 {
   * ended_at : timestamptz, finite,\n  not before started_at
   * result : text,\n  'success' or 'failure'
   failure_reason : text,\n  only for a failure,\n  not only white space
+  outside_reason : text,\n  only for a failure, may be NULL,\n  not only white space
   --
   index (job_name, started_at)
 }
