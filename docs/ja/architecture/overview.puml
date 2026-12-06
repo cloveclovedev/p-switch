@@ -37,6 +37,14 @@ package "internal/monitor/" {
   [templates/job_runs.html] as monitorTemplates
 }
 
+package "internal/price/" {
+  [handler.go\nGET /prices and\nGET /assets/{id}/prices, adds its routes] as priceHandler
+  [service.go\nread the assets and\nthe prices of an asset] as priceService
+  [domain.go\nasset, price, labels,\ntime of saving in Japan time] as priceDomain
+  [store.go\nSQL of asset_definitions\nand prices: read only] as priceStore
+  [templates/prices.html\ntemplates/asset_prices.html] as priceTemplates
+}
+
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
   [healthchecks\nread the ping key file,\nPOST a ping to Healthchecks.io] as healthchecks
@@ -65,6 +73,7 @@ web --> handler : wires
 web --> dashboard : wires
 web --> assetHandler : wires with the database
 web --> monitorHandler : wires with the database
+web --> priceHandler : wires with the database
 worker --> service : wires
 web --> config : loads
 web --> httpserver : starts
@@ -108,6 +117,12 @@ monitorHandler --> monitorTemplates : embeds
 monitorHandler --> page : renders with
 monitorStore --> monitorDomain
 monitorStore --> db
+priceHandler --> priceService
+priceService --> priceStore
+priceHandler --> priceTemplates : embeds
+priceHandler --> page : renders with
+priceStore --> priceDomain
+priceStore --> db
 handler --> page
 page --> css : embeds
 tailwind --> input : reads
