@@ -80,11 +80,21 @@ func (h *Handler) AssetPrices(w http.ResponseWriter, r *http.Request) {
 }
 
 // SavePrice answers POST /assets/{id}/prices. It saves the price of manual
-// entry and redirects to the prices of the asset. A wrong field answers 422
-// with the entered values.
+// entry and redirects to the prices of the asset. It checks the asset (404),
+// then the body (400), then the fields (422, with the entered values).
 func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	// The save checks the asset again under a lock.
+	_, err := h.service.Asset(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	if err := r.ParseForm(); err != nil {

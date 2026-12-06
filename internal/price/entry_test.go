@@ -331,12 +331,22 @@ func TestPriceEntry_NotFoundAndBadRequest(t *testing.T) {
 			}
 		}
 	}
-	req := httptest.NewRequest(http.MethodPost, pricesPath(asset), strings.NewReader("%zz"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	p.mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("POST with an unreadable body = %d, want %d", rec.Code, http.StatusBadRequest)
+	// The asset comes first (404), then the body (400).
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{pricesPath(asset + 1000), http.StatusNotFound},
+		{pricesPath(fixed), http.StatusNotFound},
+		{pricesPath(asset), http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader("date=2026-02-02&value=%zz"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		p.mux.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("POST %s with an unreadable body = %d, want %d", tc.path, rec.Code, tc.want)
+		}
 	}
 	var n int
 	if err := p.db.QueryRowContext(t.Context(), `SELECT count(*) FROM prices`).Scan(&n); err != nil {

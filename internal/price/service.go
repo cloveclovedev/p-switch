@@ -30,6 +30,12 @@ func (s *Service) Assets(ctx context.Context) ([]Asset, error) {
 	return s.store.Assets(ctx)
 }
 
+// Asset returns the asset definition with id. It returns ErrNotFound when no
+// asset definition has the id, or when the asset has the price method fixed.
+func (s *Service) Asset(ctx context.Context, id int64) (Asset, error) {
+	return s.store.Asset(ctx, id)
+}
+
 // AssetPrices returns the asset definition with id and every price of it,
 // the newest date first. It returns ErrNotFound when no asset definition has
 // the id, or when the asset has the price method fixed.
