@@ -152,7 +152,11 @@ func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today
 			return err
 		}
 		ap.Asset = a
-		ap.Price.ID, err = st.PriceID(ctx, id, p.PricedOn)
+		// Only an estimated asset needs the id, for the page of the new
+		// coefficient.
+		if a.PriceMethod == PriceEstimate {
+			ap.Price.ID, err = st.PriceID(ctx, id, p.PricedOn)
+		}
 		return err
 	})
 	switch {
