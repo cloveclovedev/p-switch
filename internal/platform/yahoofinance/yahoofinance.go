@@ -48,6 +48,9 @@ type Client struct {
 	base  string
 	limit time.Duration
 	http  *http.Client
+	// now gives the time of a call. RateInYen skips the bar of a day that
+	// has not ended at that time.
+	now func() time.Time
 }
 
 // New returns a client of the chart API at the base address base, such as
@@ -57,6 +60,7 @@ func New(base string) *Client {
 		base:  strings.TrimRight(base, "/"),
 		limit: callLimit,
 		http:  &http.Client{},
+		now:   time.Now,
 	}
 }
 
@@ -125,27 +129,30 @@ func (c *Client) Latest(ctx context.Context, code, currency string) (decimal.Dec
 	if code == "" {
 		return decimal.Decimal{}, time.Time{}, errors.New("Yahoo Finance: the code is empty")
 	}
-	return c.call(ctx, code+suffix, currency)
+	return c.call(ctx, code+suffix, currency, time.Time{})
 }
 
 // RateInYen returns the price in yen of one unit of currency: the close of
-// the newest daily bar with a close of the symbol <currency>JPY=X, as the
-// chart API gives it, and the day of that bar in the time zone of the
-// answer. It sends one GET, limited to 10 seconds, with the rules and the
-// errors of Latest. The currency of the answer must be JPY. An empty
-// currency and JPY are errors.
+// the newest finished daily bar with a close of the symbol <currency>JPY=X,
+// as the chart API gives it, and the day of that bar in the time zone of the
+// answer. A bar is finished when its day is before the day of the call in
+// that time zone. The currency market trades at the time of the job, so the
+// bar of the current day holds a live value, not a close. It sends one GET,
+// limited to 10 seconds, with the rules and the errors of Latest. The
+// currency of the answer must be JPY. An empty currency and JPY are errors.
 func (c *Client) RateInYen(ctx context.Context, currency string) (decimal.Decimal, time.Time, error) {
 	if currency == "" || currency == "JPY" {
 		return decimal.Decimal{}, time.Time{}, fmt.Errorf("Yahoo Finance: no rate in yen of the currency %q", currency)
 	}
-	return c.call(ctx, currency+"JPY=X", "JPY")
+	return c.call(ctx, currency+"JPY=X", "JPY", c.now())
 }
 
 // call returns the close of the newest bar with a close of symbol, which
-// must be in currency. Every error other than a *WaitError names the source
-// and the symbol.
-func (c *Client) call(ctx context.Context, symbol, currency string) (decimal.Decimal, time.Time, error) {
-	value, on, err := c.latest(ctx, symbol, currency)
+// must be in currency. A nonzero before skips each bar whose day is not
+// before the day of before. Every error other than a *WaitError names the
+// source and the symbol.
+func (c *Client) call(ctx context.Context, symbol, currency string, before time.Time) (decimal.Decimal, time.Time, error) {
+	value, on, err := c.latest(ctx, symbol, currency, before)
 	if err != nil {
 		var wait *WaitError
 		if errors.As(err, &wait) {
@@ -156,7 +163,7 @@ func (c *Client) call(ctx context.Context, symbol, currency string) (decimal.Dec
 	return value, on, nil
 }
 
-func (c *Client) latest(ctx context.Context, symbol, currency string) (decimal.Decimal, time.Time, error) {
+func (c *Client) latest(ctx context.Context, symbol, currency string, before time.Time) (decimal.Decimal, time.Time, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.limit)
 	defer cancel()
 	address := c.base + "/v8/finance/chart/" + url.PathEscape(symbol) + "?interval=1d&range=5d"
@@ -192,7 +199,7 @@ func (c *Client) latest(ctx context.Context, symbol, currency string) (decimal.D
 		return decimal.Decimal{}, time.Time{}, fmt.Errorf("decode the answer: %w", err)
 	}
 	_, _ = io.Copy(io.Discard, body)
-	return a.latest(currency)
+	return a.latest(currency, before)
 }
 
 func (e *chartError) String() string {
@@ -214,8 +221,10 @@ func retryAfter(resp *http.Response) (time.Duration, bool) {
 
 // latest returns the close of the newest bar with a close of the first chart
 // of a, and the day of that bar in the time zone of the exchange, at
-// midnight in that time zone. The chart must be in currency.
-func (a answer) latest(currency string) (decimal.Decimal, time.Time, error) {
+// midnight in that time zone. The chart must be in currency. A nonzero
+// before skips each bar whose day in that time zone is not before the day of
+// before, so that only a finished bar counts.
+func (a answer) latest(currency string, before time.Time) (decimal.Decimal, time.Time, error) {
 	if e := a.Chart.Error; e != nil {
 		return decimal.Decimal{}, time.Time{}, errors.New(e.String())
 	}
@@ -237,6 +246,11 @@ func (a answer) latest(currency string) (decimal.Decimal, time.Time, error) {
 		return decimal.Decimal{}, time.Time{}, errors.New("no bar has a close")
 	}
 	closes := r.Indicators.Quote[0].Close
+	var cut time.Time
+	if !before.IsZero() {
+		y, m, d := before.In(zone).Date()
+		cut = time.Date(y, m, d, 0, 0, 0, 0, zone)
+	}
 	for i := min(len(closes), len(r.Timestamp)) - 1; i >= 0; i-- {
 		// A bar with no start or no close has no usable close, so the bar
 		// before it counts.
@@ -253,7 +267,15 @@ func (a answer) latest(currency string) (decimal.Decimal, time.Time, error) {
 			continue
 		}
 		y, m, d := time.Unix(*start, 0).In(zone).Date()
-		return value, time.Date(y, m, d, 0, 0, 0, 0, zone), nil
+		day := time.Date(y, m, d, 0, 0, 0, 0, zone)
+		// The bar of a day that has not ended holds a live value.
+		if !cut.IsZero() && !day.Before(cut) {
+			continue
+		}
+		return value, day, nil
+	}
+	if !cut.IsZero() {
+		return decimal.Decimal{}, time.Time{}, errors.New("no finished bar has a close")
 	}
 	return decimal.Decimal{}, time.Time{}, errors.New("no bar has a close")
 }
