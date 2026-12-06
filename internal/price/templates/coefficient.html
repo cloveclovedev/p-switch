@@ -6,7 +6,7 @@
 <div><dt class="text-sm">推定に使う資産</dt><dd class="wrap-anywhere">{{.BaseName}}（<code>{{.BaseCode}}</code>）</dd></div>
 <div><dt class="text-sm">推定に使う資産の価格</dt><dd class="wrap-anywhere tabular-nums">{{with .BasePrice}}{{if .On.IsZero}}固定{{else}}{{.On.Format "2006-01-02"}}{{end}}　{{.Value.String}} {{.Currency}}{{else}}なし{{end}}</dd></div>
 {{with .Rate}}<div><dt class="text-sm">為替</dt><dd class="wrap-anywhere tabular-nums">{{.On.Format "2006-01-02"}}　{{.Value.String}} {{.Currency}}</dd></div>
-{{end}}{{if .OK}}<div><dt class="text-sm">推定に使う資産の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
+{{end}}{{if or .OK .OutOfRange}}<div><dt class="text-sm">推定に使う資産の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
 {{end}}<div><dt class="text-sm">今の係数</dt><dd class="wrap-anywhere tabular-nums">{{.Coefficient.String}}（{{.ChangedOn.Format "2006-01-02"}}に更新）</dd></div>
 {{if .OK}}<div><dt class="text-sm">新しい係数</dt><dd class="wrap-anywhere tabular-nums">{{.New.String}}</dd></div>
 {{end}}</dl>
@@ -16,6 +16,8 @@
 <button class="border px-4 py-2" type="submit">新しい係数を適用する</button>
 <a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a>
 </form>
+{{else if .OutOfRange}}<p class="my-4" role="status">新しい係数が小数点以下16桁で0に丸められるか、100文字より長いので、適用できません。手動入力した価格と推定に使う資産の価格を確かめてください。</p>
+<p class="my-4"><a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
 {{else}}<p class="my-4" role="status">推定に使う資産の円での価格がないので、新しい係数を計算できません。{{if .BasePrice}}為替がありません。{{else}}推定に使う資産の価格がありません。{{end}}</p>
 <p class="my-4"><a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
 {{end}}{{end}}

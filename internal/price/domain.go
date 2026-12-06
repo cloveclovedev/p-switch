@@ -348,10 +348,13 @@ type Proposal struct {
 	// nil for a price in yen or when no such rate exists.
 	Rate *Dated
 	// BaseYen is the price in yen of the base asset, and New the new
-	// coefficient. Both are valid only when OK is true.
+	// coefficient. Both are valid only when OK or OutOfRange is true.
 	BaseYen decimal.Decimal
 	New     decimal.Decimal
-	OK      bool
+	// OutOfRange reports that New rounds to 0 or is longer than
+	// MaxValueLength, so that the apply refuses it.
+	OutOfRange bool
+	OK         bool
 }
 
 // basePriceDay returns the latest date of the price of the base asset for a

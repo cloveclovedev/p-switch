@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 )
@@ -235,7 +236,8 @@ func (s *Service) DeletePrice(ctx context.Context, id int64) (AssetPrice, error)
 
 // Proposal returns the new coefficient for the asset of the price of manual
 // entry with id, from that price and the price in yen of the base asset. It
-// changes nothing. A proposal without such a price in yen has OK false. It
+// changes nothing. A proposal without such a price in yen, or with a new
+// coefficient that the apply refuses, has OK false. It
 // returns ErrNotFound when no price of manual entry of an asset with the
 // price method estimate has the id.
 func (s *Service) Proposal(ctx context.Context, id int64) (Proposal, error) {
@@ -261,9 +263,14 @@ func (s *Service) Proposal(ctx context.Context, id int64) (Proposal, error) {
 			rate = decimal.NewNullDecimal(p.Rate.Value)
 		}
 	}
-	if p.BaseYen, p.OK = InYen(p.BasePrice.Quote, rate); p.OK {
-		p.New = NewCoefficient(e.Price.Value, p.BaseYen)
+	var inYen bool
+	if p.BaseYen, inYen = InYen(p.BasePrice.Quote, rate); !inYen {
+		return p, nil
 	}
+	p.New = NewCoefficient(e.Price.Value, p.BaseYen)
+	// The apply refuses a coefficient that rounds to 0 or is too long.
+	p.OutOfRange = !p.New.IsPositive() || utf8.RuneCountInString(p.New.String()) > MaxValueLength
+	p.OK = !p.OutOfRange
 	return p, nil
 }
 
