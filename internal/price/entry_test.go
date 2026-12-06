@@ -221,19 +221,24 @@ func TestStoreSave_AutomaticKeepsManual(t *testing.T) {
 	asset := p.insertAsset(t, "Example Estimated Fund", "EXEST", PriceEstimate, base)
 	store := NewStore(p.db)
 	day := func(d int) time.Time { return time.Date(2026, time.February, d, 0, 0, 0, 0, time.UTC) }
-	save := func(price NewPrice) {
+	// save saves price and checks whether Save wrote it.
+	save := func(price NewPrice, wantWritten bool) {
 		t.Helper()
-		if err := store.Save(t.Context(), price); err != nil {
+		written, err := store.Save(t.Context(), price)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if written != wantWritten {
+			t.Errorf("Save(%s %s %s) wrote = %v, want %v", price.Method, price.PricedOn.Format(time.DateOnly), price.Value, written, wantWritten)
 		}
 	}
 	manual := NewPrice{AssetID: asset, PricedOn: day(2), Value: dec("100"), Currency: "JPY", Method: RecordManual}
-	save(manual)
+	save(manual, true)
 	keptAt := p.prices(t, asset)[0].RecordedAt
 
 	automatic := NewPrice{AssetID: asset, PricedOn: day(2), Value: dec("90"), Currency: "JPY", Method: RecordAutomatic,
 		BaseID: base, Coefficient: dec("0.5")}
-	save(automatic)
+	save(automatic, false)
 	got := p.prices(t, asset)
 	if len(got) != 1 || !got[0].equal(savedPrice{Asset: asset, PricedOn: "2026-02-02", Value: dec("100"),
 		Currency: "JPY", Method: "manual", RecordedAt: keptAt}) {
@@ -241,9 +246,9 @@ func TestStoreSave_AutomaticKeepsManual(t *testing.T) {
 	}
 
 	automatic.PricedOn = day(3)
-	save(automatic)
+	save(automatic, true)
 	automatic.Value, automatic.Coefficient = dec("95"), dec("0.25")
-	save(automatic)
+	save(automatic, true)
 	p.checkPrices(t, asset, []savedPrice{
 		{Asset: asset, PricedOn: "2026-02-02", Value: dec("100"), Currency: "JPY", Method: "manual"},
 		{Asset: asset, PricedOn: "2026-02-03", Value: dec("95"), Currency: "JPY", Method: "automatic", Base: base},
@@ -260,8 +265,8 @@ func TestStoreSave_AutomaticKeepsManual(t *testing.T) {
 	// A source save replaces the whole price, and a manual save removes the
 	// source.
 	source := NewPrice{AssetID: base, PricedOn: day(3), Value: dec("10"), Currency: "JPY", Method: RecordAutomatic, Source: "yahoo_finance"}
-	save(source)
-	save(NewPrice{AssetID: base, PricedOn: day(3), Value: dec("11"), Currency: "JPY", Method: RecordManual})
+	save(source, true)
+	save(NewPrice{AssetID: base, PricedOn: day(3), Value: dec("11"), Currency: "JPY", Method: RecordManual}, true)
 	p.checkPrices(t, base, []savedPrice{
 		{Asset: base, PricedOn: "2026-02-03", Value: dec("11"), Currency: "JPY", Method: "manual"},
 	})

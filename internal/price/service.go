@@ -53,8 +53,9 @@ var errRefused = errors.New("price: wrong fields")
 // gets the new value and time of saving, whatever its record method. When a
 // field is wrong, it saves nothing and returns the wrong fields. It returns
 // ErrNotFound when no asset definition has the id, or when the asset has the
-// price method fixed, also with wrong fields.
-func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput) (FieldErrors, error) {
+// price method fixed, also with wrong fields. today is the day in Japan
+// time, at midnight in UTC, and the latest date that it takes.
+func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput, today time.Time) (FieldErrors, error) {
 	var fieldErrs FieldErrors
 	err := s.store.InTx(ctx, func(st *Store) error {
 		// The lock keeps the price method and the currency of the asset
@@ -63,12 +64,13 @@ func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput) (Fiel
 		if err != nil {
 			return err
 		}
-		p, errs := in.Price(a, today())
+		p, errs := in.Price(a, today)
 		if errs != nil {
 			fieldErrs = errs
 			return errRefused
 		}
-		return st.Save(ctx, p)
+		_, err = st.Save(ctx, p)
+		return err
 	})
 	switch {
 	case errors.Is(err, errRefused):

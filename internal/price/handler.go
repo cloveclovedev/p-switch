@@ -75,7 +75,8 @@ func (h *Handler) AssetPrices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.renderPrices(w, r, http.StatusOK, id, PriceInput{Date: today().Format(time.DateOnly)}, nil)
+	now := today()
+	h.renderPrices(w, r, http.StatusOK, id, now, PriceInput{Date: now.Format(time.DateOnly)}, nil)
 }
 
 // SavePrice answers POST /assets/{id}/prices. It saves the price of manual
@@ -91,7 +92,9 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := PriceInput{Date: r.PostForm.Get(FieldDate), Value: r.PostForm.Get(FieldValue)}
-	errs, err := h.service.SaveManual(r.Context(), id, in)
+	// One day for the check and the form, also at the change of the day.
+	now := today()
+	errs, err := h.service.SaveManual(r.Context(), id, in, now)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -101,7 +104,7 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errs != nil {
-		h.renderPrices(w, r, http.StatusUnprocessableEntity, id, in, errs)
+		h.renderPrices(w, r, http.StatusUnprocessableEntity, id, now, in, errs)
 		return
 	}
 	http.Redirect(w, r, "/assets/"+strconv.FormatInt(id, 10)+"/prices", http.StatusSeeOther)
@@ -119,8 +122,9 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 // renderPrices answers status with every price of the asset with id and the
-// price form with the values of in and errs.
-func (h *Handler) renderPrices(w http.ResponseWriter, r *http.Request, status int, id int64, in PriceInput, errs FieldErrors) {
+// price form with the values of in and errs. today is the latest date of the
+// form.
+func (h *Handler) renderPrices(w http.ResponseWriter, r *http.Request, status int, id int64, today time.Time, in PriceInput, errs FieldErrors) {
 	ap, err := h.service.AssetPrices(r.Context(), id)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
@@ -130,7 +134,7 @@ func (h *Handler) renderPrices(w http.ResponseWriter, r *http.Request, status in
 		serverError(w, err)
 		return
 	}
-	data := assetPricesData{AssetPrices: ap, Today: today(), Input: in, Posted: r.Method == http.MethodPost, Errors: errs}
+	data := assetPricesData{AssetPrices: ap, Today: today, Input: in, Posted: r.Method == http.MethodPost, Errors: errs}
 	page.RenderStatus(w, h.assetPrices, status, data)
 }
 

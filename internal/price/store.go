@@ -151,10 +151,11 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 
 // Save saves p with the time of saving now. A price of the same asset on the
 // same date gets every item of p and the new time of saving, with one
-// exception: an automatic p leaves a manual price unchanged. It returns
+// exception: an automatic p leaves a manual price unchanged. It reports
+// whether it wrote p, which is false only for that exception. It returns
 // ErrNotFound when the asset definition is gone, and wraps errConstraint
 // when PostgreSQL refuses p.
-func (s *Store) Save(ctx context.Context, p NewPrice) error {
+func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 	action := fmt.Sprintf("save a price of the asset definition %d", p.AssetID)
 	var source, baseID, coefficient any
 	if p.Source != "" {
@@ -163,7 +164,7 @@ func (s *Store) Save(ctx context.Context, p NewPrice) error {
 	if p.BaseID != 0 {
 		baseID, coefficient = p.BaseID, p.Coefficient
 	}
-	_, err := s.q.ExecContext(ctx,
+	res, err := s.q.ExecContext(ctx,
 		`INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method,
 		source, estimate_base_id, estimate_coefficient, recorded_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
@@ -176,13 +177,18 @@ func (s *Store) Save(ctx context.Context, p NewPrice) error {
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.ConstraintName == "prices_asset_definition_id_fkey":
-		return ErrNotFound
+		return false, ErrNotFound
 	case errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")):
 		// Class 23 is the violation of an integrity constraint, and class 22
 		// a value that the column cannot hold.
-		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+		return false, fmt.Errorf("%s: %w: %w", action, errConstraint, err)
 	case err != nil:
-		return fmt.Errorf("%s: %w", action, err)
+		return false, fmt.Errorf("%s: %w", action, err)
 	}
-	return nil
+	// The WHERE of the update keeps a manual price and changes no row.
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", action, err)
+	}
+	return n == 1, nil
 }
