@@ -76,6 +76,41 @@ CREATE TABLE holding_records (
   CONSTRAINT holding_records_record_method_check CHECK (record_method IN ('automatic', 'manual', 'import'))
 );
 
+-- One row is the price of one target on one date. The target is an asset
+-- definition, or a currency for the rate of that currency.
+CREATE TABLE prices (
+  id bigint GENERATED ALWAYS AS IDENTITY,
+  asset_definition_id bigint,
+  target_currency text,
+  priced_on date NOT NULL,
+  value numeric NOT NULL,
+  currency text NOT NULL,
+  record_method text NOT NULL,
+  source text,
+  estimate_base_id bigint,
+  estimate_coefficient numeric,
+  recorded_at timestamptz NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT prices_asset_definition_id_priced_on_key UNIQUE (asset_definition_id, priced_on),
+  CONSTRAINT prices_target_currency_priced_on_key UNIQUE (target_currency, priced_on),
+  -- Both keys refuse the delete of an asset definition that has prices.
+  CONSTRAINT prices_asset_definition_id_fkey FOREIGN KEY (asset_definition_id) REFERENCES asset_definitions (id),
+  CONSTRAINT prices_estimate_base_id_fkey FOREIGN KEY (estimate_base_id) REFERENCES asset_definitions (id),
+  CONSTRAINT prices_target_items CHECK (num_nonnulls(asset_definition_id, target_currency) = 1),
+  CONSTRAINT prices_target_currency_check CHECK (target_currency IN ('JPY', 'USD')),
+  CONSTRAINT prices_currency_check CHECK (currency IN ('JPY', 'USD')),
+  CONSTRAINT prices_target_currency_other CHECK (target_currency <> currency),
+  CONSTRAINT prices_value_positive CHECK (value > 0),
+  -- PostgreSQL orders NaN above Infinity, so the check refuses both.
+  CONSTRAINT prices_value_finite CHECK (value < 'Infinity'),
+  CONSTRAINT prices_record_method_check CHECK (record_method IN ('automatic', 'manual', 'import')),
+  CONSTRAINT prices_source_not_empty CHECK (source <> ''),
+  CONSTRAINT prices_source_items CHECK (source IS NULL OR record_method = 'automatic'),
+  -- An estimated price has both its base asset and its coefficient.
+  CONSTRAINT prices_estimate_items CHECK ((estimate_base_id IS NULL) = (estimate_coefficient IS NULL)),
+  CONSTRAINT prices_estimate_coefficient_positive CHECK (estimate_coefficient > 0)
+);
+
 -- One row is one finished run of a job. A run in progress has no row.
 CREATE TABLE job_runs (
   id bigint GENERATED ALWAYS AS IDENTITY,
