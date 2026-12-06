@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C62828"/></marker>
+  </defs>
+  <rect width="900" height="430" fill="#ffffff"/>
+  <text x="200" y="28" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="660" y="28" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="420" y1="10" x2="420" y2="420" stroke="#bbb" stroke-dasharray="4 4"/>
+
+  <!-- Before -->
+  <rect x="60" y="50" width="280" height="40" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="200" y="75" text-anchor="middle">SIGTERM during a job</text>
+  <line x1="200" y1="90" x2="200" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <rect x="60" y="120" width="280" height="40" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="200" y="145" text-anchor="middle">Context of the job ends; job returns</text>
+  <line x1="200" y1="160" x2="200" y2="188" stroke="#333" marker-end="url(#a)"/>
+  <rect x="60" y="190" width="280" height="54" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="200" y="212" text-anchor="middle">Insert the row with the same context:</text>
+  <text x="200" y="230" text-anchor="middle">it fails, so no row for any result</text>
+  <line x1="200" y1="244" x2="200" y2="272" stroke="#333" marker-end="url(#a)"/>
+  <rect x="60" y="274" width="280" height="40" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="200" y="299" text-anchor="middle">Close the database, exit 0</text>
+  <text x="200" y="350" text-anchor="middle" fill="#555">Behavior not decided or tested</text>
+
+  <!-- After -->
+  <rect x="520" y="50" width="280" height="40" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="660" y="75" text-anchor="middle">SIGTERM during a job</text>
+  <line x1="660" y1="90" x2="660" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <rect x="520" y="120" width="280" height="40" rx="8" fill="#f1f1f1" stroke="#333"/>
+  <text x="660" y="145" text-anchor="middle">Context of the job ends; job returns</text>
+  <line x1="660" y1="160" x2="660" y2="183" stroke="#333" marker-end="url(#a)"/>
+  <polygon points="660,185 790,215 660,245 530,215" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="660" y="219" text-anchor="middle">Error after the end?</text>
+  <line x1="530" y1="215" x2="510" y2="215" stroke="#C62828"/>
+  <line x1="510" y1="215" x2="510" y2="268" stroke="#C62828" marker-end="url(#r)"/>
+  <text x="488" y="245" fill="#C62828">yes</text>
+  <rect x="436" y="270" width="200" height="54" rx="8" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="536" y="292" text-anchor="middle">Stopped run: log it,</text>
+  <text x="536" y="310" text-anchor="middle">no row; runs at next start</text>
+  <line x1="790" y1="215" x2="810" y2="215" stroke="#C62828"/>
+  <line x1="810" y1="215" x2="810" y2="268" stroke="#C62828" marker-end="url(#r)"/>
+  <text x="818" y="245" fill="#C62828">no</text>
+  <rect x="650" y="270" width="240" height="54" rx="8" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="770" y="292" text-anchor="middle">Insert the row with a context</text>
+  <text x="770" y="310" text-anchor="middle">the signal does not end, max 5 s</text>
+  <line x1="536" y1="324" x2="640" y2="358" stroke="#333" marker-end="url(#a)"/>
+  <line x1="770" y1="324" x2="680" y2="358" stroke="#333" marker-end="url(#a)"/>
+  <rect x="520" y="360" width="280" height="54" rx="8" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="660" y="382" text-anchor="middle">Start no other job;</text>
+  <text x="660" y="400" text-anchor="middle">close the database, exit 0</text>
+</svg>
