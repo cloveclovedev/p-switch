@@ -58,6 +58,10 @@ services:
     pull_policy: never
     image: ${COMPOSE_PROJECT_NAME}-app
     command: ["worker"]
+    # Docker starts worker again after an exit with an error, at most three
+    # times. A job that always ends the process then stops worker, and
+    # daily-healthcheck sends no ping, so Healthchecks.io notices the stop.
+    restart: on-failure:3
     secrets:
       - postgres_password
     depends_on:
