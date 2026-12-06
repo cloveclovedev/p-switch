@@ -19,7 +19,7 @@
 - p-switchは、ホームサーバで動く1つのComposeプロジェクトである。画面を出す`web`、ジョブを動かす`worker`、データを持つ`postgres`からなる
 - ユーザーは、ホームサーバのリバースプロキシを通して、家のネットワーク（tailnet）の中からだけ画面を開く。リバースプロキシの設定は、ホームサーバの基盤を管理するリポジトリ（home-infra）が持つ
 - p-switchが外へ出す接続は、すべて家から外向きである。インターネットから家へ入る接続はない
-- PostgreSQLへの接続は、同じホストのp-switchだけのネットワークを通る間は暗号化しない。別のホストに移すときは`ssl_mode`を`verify-full`にする
+- PostgreSQLへの接続は、同じホストのp-switchだけのネットワークを通る間は暗号化しない。PostgreSQLのイメージの既定の認証（scram-sha-256）を使うので、パスワードはそのままの形では流れない。別のホストに移すときは`ssl_mode`を`verify-full`にする
 
 ## 使う技術
 
@@ -41,13 +41,14 @@
 | 暗号資産取引所との接続 | `net/http`でBinanceのAPIを直接呼ぶ。署名は`crypto/ed25519`。本番のAPIキーはホームサーバでだけ使う。ローカルで本物と同じ形のAPIを試すときは、BinanceのSpot Testnetを使う | v0.1で要るのは、保有を読むことと価格を読むことだけである。大きなライブラリ（ccxt）を入れる理由がない。ローカルから本番の口座とキーに触れない。Binance JapanのAPIの形と、Spot Testnetで同じように試せるかは、設計のときに公式ドキュメントで確かめる |
 | 価格の情報源 | 上場している資産の価格と為替は、Yahoo Financeの非公式のAPIを`net/http`で直接呼んで取得する。三菱UFJアセットマネジメントの投資信託は、同社の投信情報APIから基準価額を取得する。ほかの投資信託は、別の資産の価格に係数を掛けて推定する | Yahoo Financeは過去のプロダクトでも使っており、上場している資産と為替を1つの情報源で取得できる。Yahooの利用規約は自動的な手段でのデータの取得を禁じているが、p-switchの頻度であれば問題ないとMaintainerが判断した。投信情報APIは公式で無料であり、基準価額をそのまま返す。ほかの運用会社の投資信託は、運用会社ごとに情報源を足す手間に見合わないので推定にする。候補と確かめたことは[価格](price/index.md)のページに書く |
 | 設定 | TOMLファイル。デプロイ先で変わる値だけ環境変数で上書きする | シークレットでない設定を1か所に置く。ユーザーが画面から直す値（資産の定義など）は、TOMLではなくPostgreSQLに持つ。過去のプロダクトは、画面がTOMLを書き換えていた |
-| シークレット | 管理元はBitwarden Secrets Manager。名前には`P_SWITCH_`を付ける。ローカルでは`bws run`で開発用の値（Spot Testnetのキー）だけを渡す。ホームサーバでは、本番のマシンアカウントのトークンをsystemd-credsに置き、起動するときに`bws`で値を取り出してファイルで渡す（`*_FILE`）。PostgreSQLのパスワードのように、ホームサーバでしか使わない値はsystemd-credsに置く。リポジトリには名前だけを書く | シークレットをコンテナの環境変数とリポジトリに残さない。ほかのプロダクトとBitwardenのプロジェクトを共有するので、名前で区別する。ホームサーバへの届け方はhome-infraが決める |
+| シークレット | 管理元はBitwarden Secrets Manager。名前には`P_SWITCH_`を付ける。ローカルでは`bws run`で開発用の値（Spot Testnetのキー）だけを渡す。ホームサーバでは、home-infraが値を暗号化して置き、起動するときに復号してファイルで渡す（`*_FILE`）。リポジトリには名前だけを書く | シークレットをコンテナの環境変数とリポジトリに残さない。ほかのプロダクトとBitwardenのプロジェクトを共有するので、名前で区別する。ホームサーバへの届け方はhome-infraが決める（[個人プロダクトのシークレット](https://github.com/mkuri/home-infra/blob/main/docs/operations/host/app-secrets.md)） |
 | 環境 | ローカルと本番（ホームサーバ）の2つ。ステージング環境は置かない | 外部のOAuthや決済と連携せず、tailnetの中だけで動くので、本物の外部サービスとの連携をステージングで確かめる必要がない |
-| 実行環境 | Docker Compose | 同じイメージが、ローカルでもホームサーバでも動く。ホームサーバへの載せ方はhome-infraで追跡する（[home-infra#154](https://github.com/mkuri/home-infra/issues/154)） |
+| 実行環境 | Docker Compose | 同じイメージが、ローカルでもホームサーバでも動く。ホームサーバへの載せ方はhome-infraが決める（[個人プロダクトのデプロイ](https://github.com/mkuri/home-infra/blob/main/docs/designs/host/app-deployment.md)） |
 | ポート | コンテナの中は既定のポート（`web`は8080、PostgreSQLは5432）を使う。ローカルでは、ホスト側のポートをDockerに選ばせ（`127.0.0.1::8080`）、worktreeごとにComposeのプロジェクト名（`p-switch-<ブランチ名>`）で分ける。ホームサーバではホストにポートを公開せず、Caddyが独自ドメインで受けて`web`に渡す | プロダクトごとにポートを割り振らずに済み、同じプロダクトの複数のworktreeも同時に動かせる。PostgreSQLは、家のネットワークにも出さない |
-| イメージの配布 | GitHub Container Registry（GHCR）に非公開で置く。ホームサーバは、読むだけの権限のトークンでpullする | イメージはCIで作り、ホームサーバではビルドしない。pullのトークンはシークレットとして扱い、home-infraが置く |
-| バックアップ | `worker`が1日1回、論理ダンプ（`pg_dump`）を取り、home-infraのバックアップの受け渡し場所に置く。スナップショット、保持、家の外へのコピーはhome-infraが行う（[home-infra#158](https://github.com/mkuri/home-infra/issues/158)） | お金のデータであり、失ってよいのは最大1日分までとする。p-switchは、置く中身、復元の手順、復元のテストを持つ。ダンプの失敗はp-switchのHealthchecks.ioで、コピーの失敗はhome-infraのHealthchecks.ioで知らせる |
+| イメージの配布 | GitHub Actionsでイメージを作り、`docker save`したイメージとホームサーバ用のComposeの定義を、Actionsの成果物として置く。ホームサーバでは、ユーザーがhome-infraのデプロイの手順を起動し、成果物を取得して入れ替える | イメージはCIで作り、ホームサーバではビルドしない。GHCRは、読むだけの権限に絞ったfine-grainedのトークンを受け付けないので、成果物で渡す（[home-infra#238](https://github.com/mkuri/home-infra/issues/238)）。成果物を読むトークンはhome-infraが持つ |
+| バックアップ | `worker`が1日1回、論理ダンプ（`pg_dump`）を取り、home-infraのバックアップの受け渡し場所に置く。スナップショット、保持、家の外へのコピーはhome-infraが行う（[個人プロダクトのバックアップ](https://github.com/mkuri/home-infra/blob/main/docs/designs/backup/backup-inbox.md)） | お金のデータであり、失ってよいのは最大1日分までとする。p-switchは、置く中身、復元の手順、復元のテストを持つ。ダンプの失敗はp-switchのHealthchecks.ioで、コピーの失敗はhome-infraのHealthchecks.ioで知らせる |
 | 監視と通知 | Healthchecks.io。失敗と未実行は、Healthchecks.ioからDiscordに知らせる。`/livez`と`/readyz`も出す | 標準技術スタックと同じ監視を使える。ジョブが動かなかったことにも気づける |
+| 依存関係の更新 | 更新のPull RequestはRenovate（Mendのクラウド版）が作り、脆弱性はGitHubのDependabot alertsで知る。設定は共通のプリセットを読む。マージは人が行う | 個人プロダクトとcloveclovedevのリポジトリで、同じやり方で更新する（[依存関係の更新](https://github.com/cloveclovedev/cloveclove-business/blob/main/docs/ja/devops/dependency-updates.md)）。p-switchに入れる時期は、その導入の順番に従う |
 | テスト | Goの`testing`。DBにつなぐテストは、Testcontainersで使い捨てのPostgreSQLを立て、毎回同じ状態から始める。外部のAPIは`net/http/httptest`のフェイクサーバで、時刻は`testing/synctest`のフェイクの時計でテストする | 計算の規則は、外部に触れない関数にして単体でテストする。SQLは、モックでは正しさを確かめられない。Testcontainersなら、ローカルでもCIでも同じコードで動き、worktreeを並べても干渉しない。外部のAPIは、フェイクサーバを使うと、署名とHTTPの処理まで本物のコードでテストできる |
 
 ## コードの構成の方針

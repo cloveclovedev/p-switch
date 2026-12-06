@@ -14,7 +14,7 @@ node "Home server" {
 }
 database "Empty PostgreSQL" as fresh
 worker --> db : daily logical dump
-worker --> drop : complete file only
+worker --> drop : latest complete dump only,\nno compression\n(daily, and once before a deploy)
 drop --> keep
 drop ..> fresh : restore by the written procedure
 @enduml
