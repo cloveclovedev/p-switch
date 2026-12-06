@@ -17,6 +17,7 @@ Status: Draft
   - `PSW-DEPLOY-003` 終了シグナルで止まる（`worker`のジョブの途中の部分）
 - [セキュリティ](../../requirements/security/index.md)
   - `PSW-SECURITY-001` シークレットはファイルで受け取る（pingキーの部分）
+  - `PSW-SECURITY-010` 外部に送る失敗の理由（`job_runs`の列`outside_reason`の部分）
 
 ## 全体像
 
@@ -84,7 +85,7 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 - `worker`は終了時刻を`startedAt.Add(time.Since(startedAt))`で決める。`time.Since`は単調な時計を使うので、実行の途中でNTPが時計を戻しても、終了時刻は開始時刻より前にならない。`time.Now()`で決めると、そのときに制約が記録を断り、終わった実行に行が残らない。
 - 理由: `TIMESTAMPTZ`は`infinity`と`-infinity`も持てる。`started_at`が`infinity`の行は、索引の中でいつもそのジョブの最後の実行になり、画面にはない時刻が出る。Goの`time.Time`はこの値を持てないので、SQLを直接書いたときだけ入る。
 - 理由: 成功には理由がなく、失敗には必ず理由がある。失敗の理由が空か空白だけだと、画面と通知で原因がわからない。空白の文字は、口座の名前の制約`accounts_name_trimmed`と同じ一覧で`btrim`に渡す。
-- 理由: `failure_reason`は金額を含みうるので、そのままHealthchecks.ioに送らない（`PSW-SECURITY-010`）。`outside_reason`は外に送る安全な文を別に持つ列である。理由を分けられない失敗もあるので、`failure`でも`NULL`を認める。空白の文字は`job_runs_failure_reason_not_empty`と同じ一覧で`btrim`に渡し、テストが2つの一覧を同じに保つ。まだこの列を書くコードはない。
+- 理由: `failure_reason`は金額を含みうるので、そのままHealthchecks.ioに送らない（`PSW-SECURITY-010`）。`outside_reason`は外に送る安全な文を別に持つ列である。理由を分けられない失敗もあるので、`failure`でも`NULL`を認める。空白の文字は`job_runs_failure_reason_not_empty`と同じ一覧で`btrim`に渡し、テストが2つの一覧を`accounts_name_trimmed`の一覧と同じに保つ。まだこの列を書くコードはない。
 - 理由: 索引は、ジョブごとに最後の実行を探す問い合わせのためである。止まっていた間のジョブを探す問い合わせ（下の「起動したときに、止まっていた間のジョブを1回だけ動かす」）が使える。実行の記録の画面の問い合わせには使えない（下の「実行の記録の画面は、ジョブごとに最後に始めた実行だけを出す」）。
 - 採らなかった案: `job_name`を設定のジョブの一覧で`CHECK`する。ジョブを足すたびにマイグレーションが要る。知らないジョブの名前は設定の読み込みが断る。
 - 採らなかった案: `result`をPostgreSQLの`ENUM`にする。口座の`update_method`と同じ理由で`CHECK`にする。
