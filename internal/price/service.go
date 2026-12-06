@@ -55,11 +55,12 @@ func (s *Service) AssetPrices(ctx context.Context, id int64) (AssetPrices, error
 	return AssetPrices{Asset: a, Prices: prices}, nil
 }
 
-// PriceInYen returns the price in yen of the asset definition with id on the
-// day on, and whether one exists. on is a date: its calendar day in its own
-// location is the day. The price is the newest price on or before the day. A
-// price in another currency is multiplied by the newest rate on or before the
-// day. No price, or no rate for a price in another currency, gives no price in
+// PriceInYen returns the price in yen of one unit of the asset definition
+// with id on the day on, and whether one exists. on is a date: its calendar
+// day in its own location is the day. The price is the newest price on or
+// before the day. A price in another currency is multiplied by the newest
+// rate on or before the day. The result is divided by the price unit size of
+// the asset definition, as InYen divides. No price, or no rate for a price in another currency, gives no price in
 // yen and no error. It returns ErrNotFound when no asset definition has the
 // id.
 func (s *Service) PriceInYen(ctx context.Context, id int64, on time.Time) (decimal.Decimal, bool, error) {
@@ -82,13 +83,13 @@ func priceInYen(ctx context.Context, st *Store, id int64, on time.Time) (decimal
 			return decimal.Decimal{}, false, err
 		}
 	}
-	yenPrice, ok := InYen(price, rate)
+	yenPrice, ok := InYen(price, rate, a.UnitSize)
 	return yenPrice, ok, nil
 }
 
 // SaveEstimates saves the estimated price of today in Japan time of each
 // asset definition with the price method estimate. The price is the price in
-// yen of the base asset on today times the coefficient, in yen, with the
+// yen of one unit of the base asset on today times the coefficient, in yen, with the
 // record method automatic and the base asset and the coefficient of the
 // definition. An asset whose base asset has no price in yen on today gets no
 // price. A manual price of today stays, and an automatic one gets the new
@@ -338,8 +339,8 @@ func (s *Service) DeletePrice(ctx context.Context, id int64) (AssetPrice, error)
 }
 
 // Proposal returns the new coefficient for the asset of the price of manual
-// entry with id, from that price and the price in yen of the base asset. It
-// changes nothing. A proposal without such a price in yen, or with a new
+// entry with id, from that price and the price in yen of one unit of the
+// base asset. It changes nothing. A proposal without such a price in yen, or with a new
 // coefficient that the apply refuses, has OK false. It
 // returns ErrNotFound when no price of manual entry of an asset with the
 // price method estimate has the id.
@@ -367,7 +368,7 @@ func (s *Service) Proposal(ctx context.Context, id int64) (Proposal, error) {
 		}
 	}
 	var inYen bool
-	if p.BaseYen, inYen = InYen(p.BasePrice.Quote, rate); !inYen {
+	if p.BaseYen, inYen = InYen(p.BasePrice.Quote, rate, e.BaseUnitSize); !inYen {
 		return p, nil
 	}
 	p.New = NewCoefficient(e.Price.Value, p.BaseYen)

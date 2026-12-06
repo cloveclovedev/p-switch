@@ -23,6 +23,12 @@ func (p *pricePages) insertRate(t *testing.T, currency, pricedOn, value string) 
 		VALUES ($1, $2, $3, 'JPY', 'manual', now())`, currency, pricedOn, value)
 }
 
+// setUnitSize sets the price unit size of the asset definition with id.
+func (p *pricePages) setUnitSize(t *testing.T, id int64, size int) {
+	t.Helper()
+	p.exec(t, `UPDATE asset_definitions SET price_unit_size = $1 WHERE id = $2`, size, id)
+}
+
 // checkPriceInYen checks the price in yen of asset on the day on. want is
 // empty when the asset has no price in yen on that day.
 func (p *pricePages) checkPriceInYen(t *testing.T, asset int64, on, want string) {
@@ -123,6 +129,26 @@ func TestPriceInYen_ProductHoldsEveryDigit(t *testing.T) {
 	p.checkPriceInYen(t, coin, "2026-01-05", "1851768.5185183518518522068537037036703703703673")
 }
 
+func TestPriceInYen_DividesYenPriceByUnitSize(t *testing.T) {
+	p := newPricePages(t)
+	fund := p.insertAsset(t, "Example Fund", "EXF", PriceSource, 0)
+	p.setUnitSize(t, fund, 10000)
+	p.insertPrice(t, fund, "2026-01-05", "12345", "JPY")
+
+	p.checkPriceInYen(t, fund, "2026-01-05", "1.2345")
+}
+
+func TestPriceInYen_DividesProductByUnitSize(t *testing.T) {
+	p := newPricePages(t)
+	stock := p.insertUSDAsset(t, "Example US Fund", "EXUF")
+	p.setUnitSize(t, stock, 10000)
+	p.insertPrice(t, stock, "2026-01-05", "250", "USD")
+	p.insertRate(t, "USD", "2026-01-05", "150.5")
+
+	// 250 × 150.5 / 10000
+	p.checkPriceInYen(t, stock, "2026-01-05", "3.7625")
+}
+
 func TestPriceInYen_UnknownAsset(t *testing.T) {
 	p := newPricePages(t)
 	_, _, err := NewService(NewStore(p.db)).PriceInYen(t.Context(), 1, time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC))
@@ -146,7 +172,7 @@ func TestInYen(t *testing.T) {
 		{"many decimal places", Quote{decimal.RequireFromString("0.00000000000000000001"), "USD"},
 			decimal.NewNullDecimal(decimal.RequireFromString("0.00000000000000000003")), "0.0000000000000000000000000000000000000003", true},
 	} {
-		got, ok := InYen(tc.price, tc.rate)
+		got, ok := InYen(tc.price, tc.rate, 1)
 		if ok != tc.wantOK || (ok && got.String() != tc.want) {
 			t.Errorf("%s: InYen = %s, %v, want %s, %v", tc.name, got, ok, tc.want, tc.wantOK)
 		}
