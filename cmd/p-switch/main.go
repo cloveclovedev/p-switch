@@ -28,6 +28,7 @@ import (
 	"github.com/mkuri/p-switch/internal/monitor"
 	"github.com/mkuri/p-switch/internal/platform/healthchecks"
 	"github.com/mkuri/p-switch/internal/platform/mufgfund"
+	"github.com/mkuri/p-switch/internal/platform/yahoofinance"
 	"github.com/mkuri/p-switch/internal/price"
 )
 
@@ -183,13 +184,18 @@ const retrievePricesName = "retrieve-prices"
 // Management.
 const mufgFundURL = "https://developer.am.mufg.jp"
 
+// yahooFinanceURL is the base address of the chart API of Yahoo Finance.
+const yahooFinanceURL = "https://query1.finance.yahoo.com"
+
 // priceSources returns the price sources of retrieve-prices by the names of
 // the asset definitions. mufgFundURL is the base address of the fund API of
-// Mitsubishi UFJ Asset Management. yahoo_finance has no adapter yet, so each
-// asset with that source fails each run.
-func priceSources(mufgFundURL string) map[string]price.Source {
+// Mitsubishi UFJ Asset Management, and yahooFinanceURL is the base address
+// of the chart API of Yahoo Finance. Only runWorker calls Yahoo Finance,
+// through the job retrieve-prices.
+func priceSources(mufgFundURL, yahooFinanceURL string) map[string]price.Source {
 	return map[string]price.Source{
-		string(asset.SourceMUFGFundAPI): mufgfund.New(mufgFundURL),
+		string(asset.SourceMUFGFundAPI):  mufgfund.New(mufgFundURL),
+		string(asset.SourceYahooFinance): yahoofinance.New(yahooFinanceURL),
 	}
 }
 
@@ -207,7 +213,7 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	// hold their work by then.
 	var prices *price.Service
 	var healthcheck job.Job
-	sources := priceSources(mufgFundURL)
+	sources := priceSources(mufgFundURL, yahooFinanceURL)
 	// retrieve-prices comes before estimate-prices, so that an estimate of
 	// the same set time can use a retrieved price. daily-healthcheck is the
 	// last job, so that the jobs with the same set time run before it and it
