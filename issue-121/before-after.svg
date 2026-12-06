@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d32f2f"/></marker></defs>
+  <rect width="760" height="300" fill="#fff"/>
+  <text x="180" y="24" text-anchor="middle" font-weight="600">Before</text>
+  <text x="570" y="24" text-anchor="middle" font-weight="600">After</text>
+  <line x1="380" y1="10" x2="380" y2="290" stroke="#bbb" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="30" y="45" width="300" height="190" rx="6" fill="#f5f5f5" stroke="#555"/>
+  <text x="45" y="65">worker (no restart setting)</text>
+  <rect x="90" y="150" width="180" height="40" rx="4" fill="#fff" stroke="#555"/>
+  <text x="180" y="174" text-anchor="middle">daily-healthcheck 07:00</text>
+  <text x="180" y="110" text-anchor="middle" fill="#666">no job saves a price</text>
+  <text x="180" y="270" text-anchor="middle" fill="#666">a crash stops worker until a manual start</text>
+  <!-- after -->
+  <rect x="420" y="45" width="310" height="190" rx="6" fill="#f5f5f5" stroke="#555"/>
+  <text x="435" y="65" fill="#d32f2f">worker, restart: on-failure:3</text>
+  <rect x="480" y="85" width="190" height="40" rx="4" fill="#fff" stroke="#d32f2f" stroke-width="2"/>
+  <text x="575" y="103" text-anchor="middle" fill="#d32f2f">estimate-prices 06:30</text>
+  <text x="575" y="118" text-anchor="middle" fill="#d32f2f" font-size="11">base price in yen x coefficient</text>
+  <line x1="575" y1="125" x2="575" y2="148" stroke="#333" marker-end="url(#a)"/>
+  <rect x="480" y="150" width="190" height="40" rx="4" fill="#fff" stroke="#555"/>
+  <text x="575" y="174" text-anchor="middle">daily-healthcheck 07:00</text>
+  <rect x="470" y="200" width="210" height="26" rx="4" fill="#fff" stroke="#555"/>
+  <text x="575" y="218" text-anchor="middle">prices (automatic, one transaction)</text>
+  <path d="M670,105 C710,105 710,213 682,213" fill="none" stroke="#d32f2f" marker-end="url(#r)"/>
+  <text x="570" y="262" text-anchor="middle" fill="#d32f2f">a crash restarts worker, at most three times;</text>
+  <text x="570" y="280" text-anchor="middle" fill="#d32f2f">then no ping, so Healthchecks.io notices</text>
+</svg>
