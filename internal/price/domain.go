@@ -190,7 +190,9 @@ func (a assetOn) Price() (Quote, bool) {
 // units that price covers. The price in yen is price, times rate for a
 // price in another currency, divided by unitSize. The product is exact. The
 // quotient is exact when the division ends, and is rounded half up to 16
-// decimal places (decimal.DivisionPrecision) otherwise.
+// decimal places (decimal.DivisionPrecision) otherwise. A positive price
+// whose quotient rounds to 0 has no price in yen, because a price of 0 cannot
+// be saved or divided by.
 func InYen(price Quote, rate decimal.NullDecimal, unitSize int64) (decimal.Decimal, bool) {
 	v := price.Value
 	if price.Currency != yen {
@@ -199,7 +201,11 @@ func InYen(price Quote, rate decimal.NullDecimal, unitSize int64) (decimal.Decim
 		}
 		v = v.Mul(rate.Decimal)
 	}
-	return perUnit(v, unitSize), true
+	q := perUnit(v, unitSize)
+	if q.IsZero() && !v.IsZero() {
+		return decimal.Decimal{}, false
+	}
+	return q, true
 }
 
 // perUnit returns v divided by unitSize, 1 or more. The quotient is exact
@@ -278,7 +284,7 @@ type estimate struct {
 }
 
 // Price returns the estimated price of e on the day on, from baseYen, the
-// price in yen of the base asset on that day. The product is exact, without
+// price in yen of one unit of the base asset on that day. The product is exact, without
 // rounding.
 func (e estimate) Price(on time.Time, baseYen decimal.Decimal) NewPrice {
 	return NewPrice{

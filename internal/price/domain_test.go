@@ -65,3 +65,19 @@ func TestInYen_DividesByUnitSize(t *testing.T) {
 		}
 	}
 }
+
+func TestInYen_QuotientThatRoundsToZero(t *testing.T) {
+	rate := decimal.NewNullDecimal(decimal.RequireFromString("0.1"))
+	for _, tc := range []struct {
+		name  string
+		price Quote
+		rate  decimal.NullDecimal
+	}{
+		{"yen", Quote{decimal.RequireFromString("0.00000000000000001"), "JPY"}, decimal.NullDecimal{}},
+		{"dollar", Quote{decimal.RequireFromString("0.0000000000000001"), "USD"}, rate},
+	} {
+		if got, ok := InYen(tc.price, tc.rate, 3); ok {
+			t.Errorf("%s: InYen = %s, true, want no price in yen", tc.name, got)
+		}
+	}
+}
