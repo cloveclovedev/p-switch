@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C00000"/></marker>
+  </defs>
+  <rect width="720" height="300" fill="#FFFFFF"/>
+  <text x="170" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="540" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="355" y1="15" x2="355" y2="285" stroke="#999999" stroke-dasharray="4 4"/>
+  <rect x="80" y="60" width="180" height="50" rx="4" fill="#FFFFFF" stroke="#333333"/>
+  <text x="170" y="90" text-anchor="middle">asset_definitions</text>
+  <text x="170" y="170" text-anchor="middle" fill="#555555">No table can hold a price</text>
+  <rect x="450" y="60" width="180" height="50" rx="4" fill="#FFFFFF" stroke="#333333"/>
+  <text x="540" y="90" text-anchor="middle">asset_definitions</text>
+  <rect x="430" y="190" width="220" height="80" rx="4" fill="#FFE0E0" stroke="#C00000" stroke-width="2"/>
+  <text x="540" y="215" text-anchor="middle" font-weight="bold">prices</text>
+  <text x="540" y="238" text-anchor="middle" font-size="12">one price of an asset or a currency</text>
+  <text x="540" y="256" text-anchor="middle" font-size="12">on one date, value above 0</text>
+  <line x1="490" y1="190" x2="490" y2="112" stroke="#C00000" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="484" y="155" text-anchor="end" font-size="12" fill="#C00000">target</text>
+  <line x1="590" y1="190" x2="590" y2="112" stroke="#C00000" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="596" y="155" font-size="12" fill="#C00000">estimate base</text>
+  <text x="540" y="290" text-anchor="middle" font-size="12" fill="#C00000">both keys refuse the delete of a used asset</text>
+</svg>
