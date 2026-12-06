@@ -52,6 +52,20 @@ func (s *answeringSource) Latest(ctx context.Context, code, currency string) (de
 	return decimal.RequireFromString(a.Value), today().AddDate(0, 0, -1), nil
 }
 
+// answeringRates is a source of rates that gives the answers of the
+// answering source for each currency.
+type answeringRates struct {
+	*answeringSource
+}
+
+func newAnsweringRates(answers map[string][]answer) answeringRates {
+	return answeringRates{newAnsweringSource(answers)}
+}
+
+func (s answeringRates) RateInYen(ctx context.Context, currency string) (decimal.Decimal, time.Time, error) {
+	return s.Latest(ctx, currency, yen)
+}
+
 // fundAssets returns an asset definition with the source mufg_fund_api and
 // the currency JPY for each code, with the ids 1, 2, and so on.
 func fundAssets(codes ...string) []sourced {

@@ -1,5 +1,5 @@
-// Package yahoofinance reads the closing price of a listed asset from the
-// unofficial chart API of Yahoo Finance.
+// Package yahoofinance reads the closing price of a listed asset and the
+// rate in yen of a currency from the unofficial chart API of Yahoo Finance.
 package yahoofinance
 
 import (
@@ -125,7 +125,26 @@ func (c *Client) Latest(ctx context.Context, code, currency string) (decimal.Dec
 	if code == "" {
 		return decimal.Decimal{}, time.Time{}, errors.New("Yahoo Finance: the code is empty")
 	}
-	symbol := code + suffix
+	return c.call(ctx, code+suffix, currency)
+}
+
+// RateInYen returns the price in yen of one unit of currency: the close of
+// the newest daily bar with a close of the symbol <currency>JPY=X, as the
+// chart API gives it, and the day of that bar in the time zone of the
+// answer. It sends one GET, limited to 10 seconds, with the rules and the
+// errors of Latest. The currency of the answer must be JPY. An empty
+// currency and JPY are errors.
+func (c *Client) RateInYen(ctx context.Context, currency string) (decimal.Decimal, time.Time, error) {
+	if currency == "" || currency == "JPY" {
+		return decimal.Decimal{}, time.Time{}, fmt.Errorf("Yahoo Finance: no rate in yen of the currency %q", currency)
+	}
+	return c.call(ctx, currency+"JPY=X", "JPY")
+}
+
+// call returns the close of the newest bar with a close of symbol, which
+// must be in currency. Every error other than a *WaitError names the source
+// and the symbol.
+func (c *Client) call(ctx context.Context, symbol, currency string) (decimal.Decimal, time.Time, error) {
 	value, on, err := c.latest(ctx, symbol, currency)
 	if err != nil {
 		var wait *WaitError

@@ -310,6 +310,23 @@ type Source interface {
 	Latest(ctx context.Context, code, currency string) (value decimal.Decimal, on time.Time, err error)
 }
 
+// RateSource gives the latest rate in yen of a currency from one price
+// source, with the same rules as Source: its own time limit on each call, no
+// secret in the text of an error, and an error with RetryAfter() to ask the
+// job to wait.
+type RateSource interface {
+	// RateInYen returns the latest price in yen of one unit of currency,
+	// and the date of the rate as the source gives it.
+	RateInYen(ctx context.Context, currency string) (value decimal.Decimal, on time.Time, err error)
+}
+
+// Rates is the source of the rates of the job, with the name of the source
+// that each saved rate holds.
+type Rates struct {
+	Name   string
+	Source RateSource
+}
+
 // waitRequest is an error of a source that asks the caller to wait before
 // the next call. An adapter returns such an error with the method
 // RetryAfter, so that it does not import this package.
@@ -345,21 +362,56 @@ type sourced struct {
 // on, and a day after today are errors. today is the day in Japan time, at
 // midnight in UTC.
 func (s sourced) Price(value decimal.Decimal, on, today time.Time) (NewPrice, error) {
-	if !value.IsPositive() {
-		return NewPrice{}, fmt.Errorf("the value %s is not greater than 0", value)
-	}
-	if on.IsZero() {
-		return NewPrice{}, errors.New("the source gave no date")
-	}
-	y, m, d := on.Date()
-	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	if day.After(today) {
-		return NewPrice{}, fmt.Errorf("the date %s is after today (%s)", day.Format(time.DateOnly), today.Format(time.DateOnly))
+	day, err := sourceDay(value, on, today)
+	if err != nil {
+		return NewPrice{}, err
 	}
 	return NewPrice{
 		AssetID: s.AssetID, PricedOn: day, Value: value,
 		Currency: s.Currency, Method: RecordAutomatic, Source: s.Source,
 	}, nil
+}
+
+// sourceDay checks the value and the date on that a source gave, and
+// returns the calendar day of on in its own location, at midnight in UTC. A
+// value of 0 or less, a zero on, and a day after today are errors. today is
+// the day in Japan time, at midnight in UTC.
+func sourceDay(value decimal.Decimal, on, today time.Time) (time.Time, error) {
+	if !value.IsPositive() {
+		return time.Time{}, fmt.Errorf("the value %s is not greater than 0", value)
+	}
+	if on.IsZero() {
+		return time.Time{}, errors.New("the source gave no date")
+	}
+	y, m, d := on.Date()
+	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	if day.After(today) {
+		return time.Time{}, fmt.Errorf("the date %s is after today (%s)", day.Format(time.DateOnly), today.Format(time.DateOnly))
+	}
+	return day, nil
+}
+
+// NewRate is an automatic rate of a currency before it is saved: the price
+// in yen of one unit of the currency. The store sets the time of saving.
+type NewRate struct {
+	// Currency is the currency of the rate, never JPY.
+	Currency string
+	// PricedOn is the date of the rate, at midnight in UTC.
+	PricedOn time.Time
+	Value    decimal.Decimal
+	// Source is the name of the source of the rate.
+	Source string
+}
+
+// rate returns the automatic rate of currency from the value and the date on
+// that the source with the name source gave, with the checks of
+// sourced.Price. today is the day in Japan time, at midnight in UTC.
+func rate(currency, source string, value decimal.Decimal, on, today time.Time) (NewRate, error) {
+	day, err := sourceDay(value, on, today)
+	if err != nil {
+		return NewRate{}, err
+	}
+	return NewRate{Currency: currency, PricedOn: day, Value: value, Source: source}, nil
 }
 
 // Price returns the price of manual entry of a that in describes, or every

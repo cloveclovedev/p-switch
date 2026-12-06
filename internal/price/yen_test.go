@@ -15,8 +15,8 @@ func (p *pricePages) insertPrice(t *testing.T, asset int64, pricedOn, value, cur
 		VALUES ($1, $2, $3, $4, 'manual', now())`, asset, pricedOn, value, currency)
 }
 
-// insertRate saves the price in yen of one unit of currency with SQL, because
-// no code writes a rate yet.
+// insertRate saves a manual price in yen of one unit of currency with SQL,
+// because no code writes a manual rate.
 func (p *pricePages) insertRate(t *testing.T, currency, pricedOn, value string) {
 	t.Helper()
 	p.exec(t, `INSERT INTO prices (target_currency, priced_on, value, currency, record_method, recorded_at)

@@ -181,6 +181,30 @@ func (s *Store) sourcedAssets(ctx context.Context, lock string) ([]sourced, erro
 	return assets, nil
 }
 
+// RateCurrencies returns every price currency other than JPY that an asset
+// definition of any price method has, in the order of the currency codes.
+func (s *Store) RateCurrencies(ctx context.Context) ([]string, error) {
+	const action = "list the price currencies other than JPY"
+	rows, err := s.q.QueryContext(ctx, `SELECT DISTINCT price_currency FROM asset_definitions
+		WHERE price_currency <> 'JPY' ORDER BY price_currency`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var currencies []string
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		currencies = append(currencies, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return currencies, nil
+}
+
 // Prices returns every price of the asset definition with id, the newest
 // date first, with the name and the code of the base asset of an estimated
 // price.
@@ -285,6 +309,37 @@ func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 		return false, fmt.Errorf("%s: %w", action, err)
 	}
 	// The WHERE of the update keeps a manual price and changes no row.
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", action, err)
+	}
+	return n == 1, nil
+}
+
+// SaveRate saves r in yen, with the record method automatic and the time of
+// saving now. A rate of the same currency on the same date gets the value,
+// the source, and the new time of saving, as Save does for a price, and a
+// manual rate stays unchanged. It reports whether it wrote r, which is false
+// only for a manual rate. It wraps errConstraint when PostgreSQL refuses r.
+func (s *Store) SaveRate(ctx context.Context, r NewRate) (bool, error) {
+	action := fmt.Sprintf("save a rate of %s", r.Currency)
+	res, err := s.q.ExecContext(ctx,
+		`INSERT INTO prices (target_currency, priced_on, value, currency, record_method, source, recorded_at)
+		VALUES ($1, $2, $3, 'JPY', 'automatic', $4, now())
+		ON CONFLICT (target_currency, priced_on) DO UPDATE
+		SET value = excluded.value, record_method = excluded.record_method,
+		source = excluded.source, recorded_at = excluded.recorded_at
+		WHERE prices.record_method <> 'manual'`,
+		r.Currency, r.PricedOn.Format(time.DateOnly), r.Value, r.Source)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")):
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return false, fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	case err != nil:
+		return false, fmt.Errorf("%s: %w", action, err)
+	}
 	n, err := res.RowsAffected()
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", action, err)
