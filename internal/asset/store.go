@@ -357,10 +357,22 @@ func (s *Store) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
 	return has, nil
 }
 
+// AssetHasPrices reports whether a price is of the asset definition with id
+// or was estimated from it.
+func (s *Store) AssetHasPrices(ctx context.Context, id int64) (bool, error) {
+	var has bool
+	err := s.q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT FROM prices WHERE asset_definition_id = $1 OR estimate_base_id = $1)`, id).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find the prices of the asset definition %d: %w", id, err)
+	}
+	return has, nil
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
 // when no asset definition has the id, ErrIsBase when another asset
-// definition estimates its price from it, and ErrHasRecords when holding
-// records refer to it.
+// definition estimates its price from it, ErrHasRecords when holding records
+// refer to it, and ErrHasPrices when prices refer to it.
 func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
 	res, err := s.q.ExecContext(ctx, `DELETE FROM asset_definitions WHERE id = $1`, id)
 	switch {
@@ -368,6 +380,9 @@ func (s *Store) DeleteAsset(ctx context.Context, id int64) error {
 		return ErrIsBase
 	case foreignKeyViolation(err, "holding_records_asset_definition_id_fkey"):
 		return ErrHasRecords
+	case foreignKeyViolation(err, "prices_asset_definition_id_fkey"),
+		foreignKeyViolation(err, "prices_estimate_base_id_fkey"):
+		return ErrHasPrices
 	}
 	return oneRow(fmt.Sprintf("delete the asset definition %d", id), res, err)
 }

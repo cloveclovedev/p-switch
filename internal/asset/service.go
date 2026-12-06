@@ -221,10 +221,16 @@ func (s *Service) AssetHasRecords(ctx context.Context, id int64) (bool, error) {
 	return s.store.AssetHasRecords(ctx, id)
 }
 
+// AssetHasPrices reports whether a price is of the asset definition with id
+// or was estimated from it.
+func (s *Service) AssetHasPrices(ctx context.Context, id int64) (bool, error) {
+	return s.store.AssetHasPrices(ctx, id)
+}
+
 // DeleteAsset removes the asset definition with id. It returns ErrNotFound
 // when no asset definition has the id, ErrIsBase when another asset
-// definition estimates its price from it, and ErrHasRecords when holding
-// records refer to it.
+// definition estimates its price from it, ErrHasRecords when holding records
+// refer to it, and ErrHasPrices when prices refer to it.
 func (s *Service) DeleteAsset(ctx context.Context, id int64) error {
 	return s.store.DeleteAsset(ctx, id)
 }
