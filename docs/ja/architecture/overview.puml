@@ -39,7 +39,7 @@ package "internal/monitor/" {
 
 package "internal/price/" {
   [handler.go\nGET /prices and\nGET /assets/{id}/prices, adds its routes] as priceHandler
-  [service.go\nread the assets and\nthe prices of an asset] as priceService
+  [service.go\nread the assets and\nthe prices of an asset,\nestimate-prices: save the\nestimated prices of today] as priceService
   [domain.go\nasset, price, labels,\ntime of saving in Japan time] as priceDomain
   [store.go\nSQL of asset_definitions\nand prices: read only] as priceStore
   [templates/prices.html\ntemplates/asset_prices.html] as priceTemplates
@@ -83,6 +83,7 @@ web --> database : opens
 worker --> config : loads
 worker --> database : opens and pings
 worker --> job : runs the list of jobs\nwith the database
+worker --> priceService : wires the job\nestimate-prices
 job --> config : takes the times\nand the time zone
 job --> db : inserts one row\nafter each run
 web ..> platform : wires
