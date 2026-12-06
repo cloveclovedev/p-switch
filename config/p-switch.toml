@@ -24,6 +24,13 @@ time_zone = "Asia/Tokyo"
 # [worker.jobs.<job name>]
 # times = ["06:00", "18:00"]
 
+# Saves the latest price of each asset with the price method source, from its
+# price source. It runs before estimate-prices, so that an estimate can use a
+# retrieved price, and before daily-healthcheck, so that the ping reports its
+# run.
+[worker.jobs.retrieve-prices]
+times = ["06:15"]
+
 # Saves the estimated price of today of each asset with the price method
 # estimate, from the price in yen of its base asset. It runs before
 # daily-healthcheck, so that the ping reports its run.

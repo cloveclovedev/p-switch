@@ -27,6 +27,7 @@ import (
 	"github.com/mkuri/p-switch/internal/dashboard"
 	"github.com/mkuri/p-switch/internal/monitor"
 	"github.com/mkuri/p-switch/internal/platform/healthchecks"
+	"github.com/mkuri/p-switch/internal/platform/mufgfund"
 	"github.com/mkuri/p-switch/internal/price"
 )
 
@@ -178,6 +179,20 @@ var workerJobs []job.Job
 // the assets with the price method source.
 const retrievePricesName = "retrieve-prices"
 
+// mufgFundURL is the base address of the fund API of Mitsubishi UFJ Asset
+// Management.
+const mufgFundURL = "https://developer.am.mufg.jp"
+
+// priceSources returns the price sources of retrieve-prices by the names of
+// the asset definitions. mufgFundURL is the base address of the fund API of
+// Mitsubishi UFJ Asset Management. yahoo_finance has no adapter yet, so each
+// asset with that source fails each run.
+func priceSources(mufgFundURL string) map[string]price.Source {
+	return map[string]price.Source{
+		string(asset.SourceMUFGFundAPI): mufgfund.New(mufgFundURL),
+	}
+}
+
 // estimatePricesName is the name of the job that saves the estimated prices of
 // today.
 const estimatePricesName = "estimate-prices"
@@ -192,14 +207,14 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	// hold their work by then.
 	var prices *price.Service
 	var healthcheck job.Job
+	sources := priceSources(mufgFundURL)
 	// retrieve-prices comes before estimate-prices, so that an estimate of
-	// the same set time can use a retrieved price. No adapter of a source
-	// exists yet, so retrieve-prices has no source. daily-healthcheck is the
+	// the same set time can use a retrieved price. daily-healthcheck is the
 	// last job, so that the jobs with the same set time run before it and it
 	// sees their runs.
 	jobs := append(slices.Clone(workerJobs), job.Job{
 		Name: retrievePricesName,
-		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, nil) },
+		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources) },
 	}, job.Job{
 		Name: estimatePricesName,
 		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },

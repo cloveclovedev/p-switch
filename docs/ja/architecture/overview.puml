@@ -48,6 +48,7 @@ package "internal/price/" {
 package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
   [healthchecks\nread the ping key file,\nPOST a ping to Healthchecks.io] as healthchecks
+  [mufgfund\nGET the latest NAV of a fund\nfrom the MUFG fund API] as mufgfund
 }
 
 package "internal/core/" {
@@ -93,6 +94,9 @@ healthchecks ..|> job : implements Pinger
 healthchecks --> config : takes the settings
 healthchecks --> pingKey : reads
 healthchecks --> ext : pings Healthchecks.io
+worker --> mufgfund : wires as the Source\nmufg_fund_api of retrieve-prices
+mufgfund ..|> priceService : implements Source
+mufgfund --> ext : reads the NAV\nfrom the MUFG fund API
 
 handler --> service
 service --> domain

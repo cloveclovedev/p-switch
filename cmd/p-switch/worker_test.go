@@ -392,6 +392,30 @@ func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 	}
 }
 
+func TestCommittedSettings_RetrievePricesRunsBeforeEstimatePrices(t *testing.T) {
+	cfg, err := config.Load("../../" + defaultConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retrieve, ok := cfg.Worker.Jobs[retrievePricesName]
+	if !ok {
+		t.Fatalf("the committed settings give %s no times", retrievePricesName)
+	}
+	estimate, ok := cfg.Worker.Jobs[estimatePricesName]
+	if !ok {
+		t.Fatalf("the committed settings give %s no times", estimatePricesName)
+	}
+	// From the start of a day, the first run of retrieve-prices comes before
+	// the first run of estimate-prices.
+	start := time.Date(2026, 1, 5, 0, 0, 0, 0, cfg.Worker.Location)
+	first := job.Next(retrieve.TimesOfDay, cfg.Worker.Location, start)
+	next := job.Next(estimate.TimesOfDay, cfg.Worker.Location, start)
+	if !first.Before(next) {
+		t.Errorf("first run of %s = %v, want it before the first run of %s, %v",
+			retrievePricesName, first, estimatePricesName, next)
+	}
+}
+
 func TestRun_WorkerRejectsUnknownJob(t *testing.T) {
 	path := writeConfig(t, `
 [http]
