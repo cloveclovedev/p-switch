@@ -4,15 +4,17 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 
 package "worker (cmd/p-switch)" {
-  component "job retrieve-prices\nService.RetrievePrices" as job #FFE0E0
+  component "job retrieve-prices\nService.RetrievePrices\n(times 06:15)" as job
 }
 
 interface "Source\nLatest(code, currency)" as source
 
-package "price sources (later issues)" {
-  component "mufg_fund_api adapter" as mufg
-  component "yahoo_finance adapter" as yahoo
+package "price sources" {
+  component "mufg_fund_api adapter\ninternal/platform/mufgfund" as mufg #FFE0E0
+  component "yahoo_finance adapter\n(later issue)" as yahoo
 }
+
+cloud "MUFG fund API\ndeveloper.am.mufg.jp" as mufgAPI #FFE0E0
 
 database "PostgreSQL" {
   component "asset_definitions\n(price method source)" as assets
@@ -20,10 +22,11 @@ database "PostgreSQL" {
   component "job_runs" as runs
 }
 
-job -[#red]-> assets : 1. read source, code,\ncurrency
-job -[#red]-> source : 2. one call for each\nasset, no database
-source <|.. mufg
+job --> assets : 1. read source, code,\ncurrency
+job --> source : 2. one call for each\nasset, no database
+source <|.[#red]. mufg
+mufg -[#red]-> mufgAPI : GET /fund_information_latest/\nassociation_fund_cd/{code},\nonce a day for each fund
 source <|.. yahoo
-job -[#red]-> prices : 3. one transaction:\nlock FOR SHARE, Save
+job --> prices : 3. one transaction:\nlock FOR SHARE, Save
 job ..> runs : error that names each\nfailed asset (by worker)
 @enduml

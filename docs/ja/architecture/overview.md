@@ -37,6 +37,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる。コミットしたマイグレーションを適用したPostgreSQLも立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
 | `internal/platform/healthchecks` | Healthchecks.ioのpingのクライアント。pingキーをファイルから読み、前後の空白と改行を除く。読めないファイル、空のファイル、中に空白を含むキーは、ファイル名を書いたエラーにする。`<ping_url>/<pingキー>/<slug>`と`/fail`に`POST`を1回だけ送り、長くても10秒で打ち切る。エラーと2xxでない状態コードはエラーにする。エラーの文にアドレスとpingキーを入れない。`internal/core/job`の`Pinger`を実装する | [workerの共通の動作](../designs/worker/index.md) |
+| `internal/platform/mufgfund` | 三菱UFJアセットマネジメントのファンドAPIのクライアント。基のアドレスを引数に取り、キーを持たない。協会コードごとに`GET /fund_information_latest/association_fund_cd/{code}`を1回だけ送り、長くても10秒で打ち切る。一覧の最初の項目の`nav`を浮動小数点を通さずに十進数で読み、`base_date`（`YYYYMMDD`）を日本時間の日付にする。円でない通貨、200でないHTTPの状態コードと`result.status`、空の一覧、`null`の`nav`、日付でない`base_date`は、情報源とコードを書いたエラーにする。`Retry-After`が秒の429と503は、`RetryAfter()`を持つエラーにする。`internal/price`の`Source`を、そのパッケージをインポートせずに実装する | [価格](../designs/price/index.md) |
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 
@@ -85,7 +86,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 
 `web`は起動するときにPostgreSQLへ接続しない。PostgreSQLがなくても起動し、`/livez`は成功を返す。パスワードファイルが読めなければ起動しない。`/readyz`は2秒以内にPostgreSQLへ接続できれば200を、できなければ503を返す。503の本文に原因は書かず、ログに残す。接続元が先にリクエストを終えたときは、ログに残さない。データベースへの接続は同時に4つまで開き、1回の接続は2秒で打ち切る。応答しない接続が残っても、PostgreSQLが戻れば`/readyz`は回復する。HTTPサーバが止まったあとに、データベースを閉じる。
 
-`worker`は起動したら、設定のジョブを`cmd/p-switch`のジョブの一覧と照らす。一覧にないジョブが設定にあれば、設定ファイルとジョブの名前をエラーに書き、0以外のコードで終わる。次に10秒以内にPostgreSQLへ接続できることを確かめる。接続できなければ、0以外のコードで終わる。接続できたら、`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。そのあとは、終了シグナルを受けるまで、各ジョブを設定の時刻に1つずつ動かし、実行ごとに`job_runs`に1行を足す（[workerの共通の動作](../designs/worker/index.md)）。`job_runs`を読めなければ、0以外のコードで終わる。ジョブは、価格の情報源から価格を保存する`retrieve-prices`と、推定した価格を保存する`estimate-prices`（どちらも`internal/price`、[価格の設計](../designs/price/index.md)）と、Healthchecks.ioに結果を送る`daily-healthcheck`（`internal/core/job`）である。`retrieve-prices`には情報源のアダプタがまだなく、設定に時刻もないので、動かない。終了シグナルを受けたら、動いているジョブの`context`を終わらせ、ジョブが返るのを待つ。`context`が終わったあとにエラーを返したジョブの行は足さず、次の起動でまた動かす。ほかのジョブは始めず、接続を閉じて0のコードで止まる。
+`worker`は起動したら、設定のジョブを`cmd/p-switch`のジョブの一覧と照らす。一覧にないジョブが設定にあれば、設定ファイルとジョブの名前をエラーに書き、0以外のコードで終わる。次に10秒以内にPostgreSQLへ接続できることを確かめる。接続できなければ、0以外のコードで終わる。接続できたら、`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。そのあとは、終了シグナルを受けるまで、各ジョブを設定の時刻に1つずつ動かし、実行ごとに`job_runs`に1行を足す（[workerの共通の動作](../designs/worker/index.md)）。`job_runs`を読めなければ、0以外のコードで終わる。ジョブは、価格の情報源から価格を保存する`retrieve-prices`と、推定した価格を保存する`estimate-prices`（どちらも`internal/price`、[価格の設計](../designs/price/index.md)）と、Healthchecks.ioに結果を送る`daily-healthcheck`（`internal/core/job`）である。`retrieve-prices`は、情報源`mufg_fund_api`（`internal/platform/mufgfund`）から投資信託の基準価額を読む。ほかの情報源のアダプタはまだない。終了シグナルを受けたら、動いているジョブの`context`を終わらせ、ジョブが返るのを待つ。`context`が終わったあとにエラーを返したジョブの行は足さず、次の起動でまた動かす。ほかのジョブは始めず、接続を閉じて0のコードで止まる。
 
 ## 画面と静的ファイル
 
