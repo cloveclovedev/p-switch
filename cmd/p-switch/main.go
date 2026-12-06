@@ -174,6 +174,10 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 // times. The test binary adds its own jobs before it runs main.
 var workerJobs []job.Job
 
+// retrievePricesName is the name of the job that saves the latest prices of
+// the assets with the price method source.
+const retrievePricesName = "retrieve-prices"
+
 // estimatePricesName is the name of the job that saves the estimated prices of
 // today.
 const estimatePricesName = "estimate-prices"
@@ -183,14 +187,20 @@ const estimatePricesName = "estimate-prices"
 // comes before the read of a secret file. Every error of a secret file names
 // the file.
 func runWorker(ctx context.Context, cfg config.Config, configPath string) error {
-	// The jobs estimate-prices and daily-healthcheck read the database, which
-	// opens only after the match. prices and healthcheck hold their work by
-	// then.
+	// The jobs retrieve-prices, estimate-prices, and daily-healthcheck read
+	// the database, which opens only after the match. prices and healthcheck
+	// hold their work by then.
 	var prices *price.Service
 	var healthcheck job.Job
-	// daily-healthcheck is the last job, so that the jobs with the same set
-	// time run before it and it sees their runs.
+	// retrieve-prices comes before estimate-prices, so that an estimate of
+	// the same set time can use a retrieved price. No adapter of a source
+	// exists yet, so retrieve-prices has no source. daily-healthcheck is the
+	// last job, so that the jobs with the same set time run before it and it
+	// sees their runs.
 	jobs := append(slices.Clone(workerJobs), job.Job{
+		Name: retrievePricesName,
+		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, nil) },
+	}, job.Job{
 		Name: estimatePricesName,
 		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },
 	}, job.Job{

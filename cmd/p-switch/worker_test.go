@@ -358,6 +358,23 @@ func TestWorker_FailsWhenTheRunRecordsCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestWorker_KnowsRetrievePricesWithoutTimes(t *testing.T) {
+	db := databasetest.StartMigrated(t, rand.Text())
+	p := startWorker(t, writeDatabaseConfig(t, db))
+	// The settings give no job a time, so worker logs each job of its list
+	// in the order of the list.
+	retrieve := p.waitLine(t, "job="+retrievePricesName)
+	if !strings.Contains(retrieve, "no times in the settings") {
+		t.Errorf("line of %s = %q, want no times", retrievePricesName, retrieve)
+	}
+	p.waitLine(t, "job="+estimatePricesName)
+	p.waitLine(t, "worker started")
+	p.signal(t, syscall.SIGTERM)
+	if code, output := p.end(t); code != 0 {
+		t.Errorf("worker ended with code %d, want 0:\n%s", code, output)
+	}
+}
+
 func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
