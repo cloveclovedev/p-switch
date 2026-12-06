@@ -179,6 +179,19 @@ func TestWebRoutes_JobRunsPage(t *testing.T) {
 	}
 }
 
+func TestWebRoutes_PricePages(t *testing.T) {
+	mux := webRoutes(nil)
+	for _, route := range []struct{ path, want string }{
+		{"/prices", "GET /prices"},
+		{"/assets/1/prices", "GET /assets/{id}/prices"},
+	} {
+		_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, route.path, nil))
+		if pattern != route.want {
+			t.Errorf("GET %s: pattern = %q, want %q", route.path, pattern, route.want)
+		}
+	}
+}
+
 func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), timeout)
 	if err != nil {
