@@ -144,6 +144,43 @@ func (s *Store) LockEstimates(ctx context.Context) ([]estimate, error) {
 	return estimates, nil
 }
 
+// SourcedAssets returns every asset definition with the price method source,
+// with its code, its price currency, and its price source, in the order of
+// registration.
+func (s *Store) SourcedAssets(ctx context.Context) ([]sourced, error) {
+	return s.sourcedAssets(ctx, "")
+}
+
+// LockSourcedAssets is SourcedAssets, and locks the asset definitions
+// against a change until the end of the transaction.
+func (s *Store) LockSourcedAssets(ctx context.Context) ([]sourced, error) {
+	return s.sourcedAssets(ctx, " FOR SHARE")
+}
+
+// sourcedAssets reads the asset definitions with the price method source,
+// with the locking clause lock.
+func (s *Store) sourcedAssets(ctx context.Context, lock string) ([]sourced, error) {
+	const action = "list the asset definitions with the price method source"
+	rows, err := s.q.QueryContext(ctx, `SELECT id, code, price_currency, price_source
+		FROM asset_definitions WHERE price_method = 'source' ORDER BY id`+lock)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var assets []sourced
+	for rows.Next() {
+		var a sourced
+		if err := rows.Scan(&a.AssetID, &a.Code, &a.Currency, &a.Source); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		assets = append(assets, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return assets, nil
+}
+
 // Prices returns every price of the asset definition with id, the newest
 // date first, with the name and the code of the base asset of an estimated
 // price.

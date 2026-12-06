@@ -3,6 +3,7 @@ package price
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 	"unicode/utf8"
@@ -10,8 +11,8 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Service reads the prices, and saves the prices of manual entry and the
-// estimated prices.
+// Service reads the prices, and saves the prices of manual entry, the
+// estimated prices, and the prices from the price sources.
 type Service struct {
 	store *Store
 }
@@ -118,6 +119,100 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 		// commit, so that a stopped run saves nothing.
 		return ctx.Err()
 	})
+}
+
+// RetrievePrices saves the latest price of each asset definition with the
+// price method source, from the source in sources that its price_source
+// names. It works in three steps:
+//
+//  1. It reads the asset definitions.
+//  2. It calls the source once for each asset definition, without the
+//     database.
+//  3. It saves every price in one transaction.
+//
+// A price has the date and the value of the source, the price currency of
+// the definition, the record method automatic, and the name of the source. A
+// manual price of the same date stays, and an automatic one gets the new
+// value. An asset fails when its source returns an error, when sources has no
+// source with its name, or when the value is 0 or less. A failed asset gets
+// no price, and the other assets go on. The transaction locks the asset
+// definitions, and skips an asset whose source, code, or currency changed
+// during the calls. After the save, it returns one error that names each
+// failed asset by its source and code, with the reason. It saves nothing and
+// returns the error of ctx when ctx ends before the commit.
+func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source) error {
+	assets, err := s.store.SourcedAssets(ctx)
+	if err != nil {
+		return err
+	}
+	var (
+		prices   []NewPrice
+		failures []error
+	)
+	called := make(map[int64]sourced, len(assets))
+	for _, a := range assets {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		p, err := retrieve(ctx, sources, a)
+		if ctx.Err() != nil {
+			// A source that stops for the end of ctx is not a failure of
+			// the asset.
+			return ctx.Err()
+		}
+		if err != nil {
+			slog.Error("no retrieved price", "asset_definition_id", a.AssetID,
+				"source", a.Source, "code", a.Code, "error", err)
+			failures = append(failures, fmt.Errorf("%s %s: %w", a.Source, a.Code, err))
+			continue
+		}
+		called[a.AssetID] = a
+		prices = append(prices, p)
+	}
+	err = s.store.InTx(ctx, func(st *Store) error {
+		locked, err := st.LockSourcedAssets(ctx)
+		if err != nil {
+			return err
+		}
+		current := make(map[int64]sourced, len(locked))
+		for _, a := range locked {
+			current[a.AssetID] = a
+		}
+		for _, p := range prices {
+			if current[p.AssetID] != called[p.AssetID] {
+				slog.Info("no retrieved price: the asset definition changed during the retrieval",
+					"asset_definition_id", p.AssetID)
+				continue
+			}
+			if _, err := st.Save(ctx, p); err != nil {
+				return err
+			}
+		}
+		// A context that ended after the last statement still stops the
+		// commit, so that a stopped run saves nothing.
+		return ctx.Err()
+	})
+	if err != nil {
+		return err
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("retrieve the prices: %d of %d assets failed:\n%w",
+			len(failures), len(assets), errors.Join(failures...))
+	}
+	return nil
+}
+
+// retrieve calls the source of a once and returns the price of a.
+func retrieve(ctx context.Context, sources map[string]Source, a sourced) (NewPrice, error) {
+	src, ok := sources[a.Source]
+	if !ok {
+		return NewPrice{}, errors.New("no source with this name")
+	}
+	value, on, err := src.Latest(ctx, a.Code, a.Currency)
+	if err != nil {
+		return NewPrice{}, err
+	}
+	return a.Price(value, on)
 }
 
 // errRefused means that a field of the form is wrong.
