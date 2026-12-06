@@ -300,7 +300,7 @@ Status: Draft
 | 呼び出し | `Latest`ごとに`GET /v8/finance/chart/{symbol}?interval=1d&range=5d`（5日分の日足）を1回だけ送る。時間の制限は10秒。`User-Agent`はブラウザの形の決まった文字列 |
 | シンボル | 価格の通貨が`JPY`ならコードに`.T`を付ける（東京）。`USD`ならコードのまま（米国）。ほかの通貨は、呼ばずに失敗にする |
 | 読む項目 | `chart.result[0]`の`meta.currency`（通貨）、`meta.exchangeTimezoneName`（取引所の時間帯）、`timestamp[]`（日足の始まり、Unix時間の秒）、`indicators.quote[0].close[]`（日足の終値）と、`chart.error` |
-| 値 | 終値のある最も新しい日足の終値。`null`の日足は飛ばす。`json.Number`を通して、浮動小数点を通さずに十進数にする。丸めない |
+| 値 | 終値のある最も新しい日足の終値。終値が`null`か0以下の日足と、`timestamp`が`null`か0以下の日足は飛ばす。`json.Number`を通して、浮動小数点を通さずに十進数にする。丸めない |
 | 日付 | その日足の`timestamp`を、`meta.exchangeTimezoneName`の時間帯での暦の日にする |
 | 通貨 | `meta.currency`が資産の定義の価格の通貨と違えば、失敗にする |
 

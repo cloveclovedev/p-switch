@@ -92,6 +92,14 @@ func TestLatest_GivesTheCloseAndTheDayOfTheNewestBar(t *testing.T) {
 			"1003.8999938964843750123456789", time.Date(2026, 1, 7, 0, 0, 0, 0, tokyo(t))},
 		{"null close of the newest bar", "JPY", "Asia/Tokyo", tokyoBars, `[1001.5,1002.5,null]`, "1002.5",
 			time.Date(2026, 1, 6, 0, 0, 0, 0, tokyo(t))},
+		{"null timestamp of the newest bar", "JPY", "Asia/Tokyo", `[1767571200,1767657600,null]`,
+			`[1001.5,1002.5,1003.5]`, "1002.5", time.Date(2026, 1, 6, 0, 0, 0, 0, tokyo(t))},
+		{"zero timestamp of the newest bar", "JPY", "Asia/Tokyo", `[1767571200,1767657600,0]`,
+			`[1001.5,1002.5,1003.5]`, "1002.5", time.Date(2026, 1, 6, 0, 0, 0, 0, tokyo(t))},
+		{"zero close of the newest bar", "JPY", "Asia/Tokyo", tokyoBars, `[1001.5,1002.5,0]`, "1002.5",
+			time.Date(2026, 1, 6, 0, 0, 0, 0, tokyo(t))},
+		{"negative close of the newest bar", "JPY", "Asia/Tokyo", tokyoBars, `[1001.5,1002.5,-1]`, "1002.5",
+			time.Date(2026, 1, 6, 0, 0, 0, 0, tokyo(t))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, c := newFakeAPI(t, http.StatusOK, nil, chartAnswer(tt.currency, tt.zone, tt.timestamps, tt.closes))
@@ -153,6 +161,8 @@ func TestLatest_Failures(t *testing.T) {
 		{"different currency", http.StatusOK, chartAnswer("USD", "Asia/Tokyo", tokyoBars, `[1,2,3]`),
 			"JPY", `the answer is in the currency "USD", not JPY`},
 		{"no close", http.StatusOK, chartAnswer("JPY", "Asia/Tokyo", tokyoBars, `[null,null,null]`),
+			"JPY", "no bar has a close"},
+		{"no usable bar", http.StatusOK, chartAnswer("JPY", "Asia/Tokyo", `[null,1767657600,1767744000]`, `[1001,0,null]`),
 			"JPY", "no bar has a close"},
 		{"no bar", http.StatusOK, chartAnswer("JPY", "Asia/Tokyo", `[]`, `[]`), "JPY", "no bar has a close"},
 		{"no quote", http.StatusOK,

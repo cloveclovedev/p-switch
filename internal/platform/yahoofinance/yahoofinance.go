@@ -98,8 +98,8 @@ type result struct {
 		ExchangeTimezoneName string `json:"exchangeTimezoneName"`
 	} `json:"meta"`
 	// Timestamp holds the start of each daily bar, in seconds since the Unix
-	// epoch.
-	Timestamp  []int64 `json:"timestamp"`
+	// epoch. A JSON null, which leaves nil, is a bar with no start.
+	Timestamp  []*int64 `json:"timestamp"`
 	Indicators struct {
 		Quote []struct {
 			// Close holds the close of each daily bar. A JSON null, which
@@ -219,14 +219,21 @@ func (a answer) latest(currency string) (decimal.Decimal, time.Time, error) {
 	}
 	closes := r.Indicators.Quote[0].Close
 	for i := min(len(closes), len(r.Timestamp)) - 1; i >= 0; i-- {
-		if closes[i] == "" {
+		// A bar with no start or no close has no usable close, so the bar
+		// before it counts.
+		start := r.Timestamp[i]
+		if start == nil || *start <= 0 || closes[i] == "" {
 			continue
 		}
 		value, err := decimal.NewFromString(closes[i].String())
 		if err != nil {
 			return decimal.Decimal{}, time.Time{}, fmt.Errorf("close %s is not a decimal number", closes[i])
 		}
-		y, m, d := time.Unix(r.Timestamp[i], 0).In(zone).Date()
+		// A close of 0 or less is no price, like a JSON null.
+		if !value.IsPositive() {
+			continue
+		}
+		y, m, d := time.Unix(*start, 0).In(zone).Date()
 		return value, time.Date(y, m, d, 0, 0, 0, 0, zone), nil
 	}
 	return decimal.Decimal{}, time.Time{}, errors.New("no bar has a close")
