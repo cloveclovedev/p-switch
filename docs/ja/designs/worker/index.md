@@ -2,7 +2,7 @@
 
 Status: Draft
 
-`worker`がすべてのジョブに共通して行うことを決める。今は、実行の記録を保存するテーブル`job_runs`、実行の記録の画面、予定の時刻にジョブを動かすこと、実行の記録を書くこと、止まっていた間のジョブ、ジョブの途中で終了の合図を受けたときの止まり方を書く。Healthchecks.ioへの通知はまだ書かない。
+`worker`がすべてのジョブに共通して行うことを決める。今は、実行の記録を保存するテーブル`job_runs`、実行の記録の画面、予定の時刻にジョブを動かすこと、実行の記録を書くこと、止まっていた間のジョブ、ジョブの途中で終了の合図を受けたときの止まり方、Healthchecks.ioへの1日1回の通知を書く。
 
 ## 要件
 
@@ -12,8 +12,11 @@ Status: Draft
   - `PSW-WORKER-003` 実行の記録（テーブル、制約、記録を書くこと）
 - [監視](../../requirements/monitor/index.md)
   - `PSW-MONITOR-001` 実行の記録を画面で見る
+  - `PSW-MONITOR-002` ジョブの結果を知らせる
 - [デプロイ](../../requirements/deploy/index.md)
   - `PSW-DEPLOY-003` 終了シグナルで止まる（`worker`のジョブの途中の部分）
+- [セキュリティ](../../requirements/security/index.md)
+  - `PSW-SECURITY-001` シークレットはファイルで受け取る（pingキーの部分）
 
 ## 全体像
 
@@ -39,7 +42,15 @@ Status: Draft
 
 図の元ファイル: [schedule.puml](schedule.puml)
 
-図の箱は`internal/core/job`の待つ部分と動かす部分である。起動したときに`job_runs`を読み、止まっていた間のジョブを見つける部分も含む。赤い箱が、この変更で加えた、ジョブの途中で終了の合図を受けたときに止まる部分である。
+図の箱は`internal/core/job`の待つ部分と動かす部分である。起動したときに`job_runs`を読み、止まっていた間のジョブを見つける部分も含む。赤い箱が、ジョブの途中で終了の合図を受けたときに止まる部分である。
+
+Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthcheck`と、`internal/platform/healthchecks`にあたる。
+
+![daily-healthcheckが1日1回pingを送る流れ](healthcheck.svg)
+
+図の元ファイル: [healthcheck.puml](healthcheck.puml)
+
+赤い箱が、Healthchecks.ioに送るpingである。
 
 ## 決めたこと
 
@@ -49,7 +60,7 @@ Status: Draft
 
 - 理由: 行を足すのが終わってからなので、終了時刻と結果が欠けた行がない。そのため`failure_reason`のほかの列を`NOT NULL`にできる。
 - 理由: 終了の合図で止めた実行は記録しない（[issue #89](https://github.com/cloveclovedev/p-switch/issues/89)の制約）。途中の実行に行がなければ、止めたときに消す行も、半端な行も残らない。
-- 止まったまま終わらない実行と、実行の途中で`worker`が落ちた実行にも行がない。実行の記録の画面は、その前に終わった実行を出す。そのようなジョブは、Healthchecks.ioが`/start`のpingと猶予の時間で見つける（`PSW-MONITOR-002`）。
+- 止まったまま終わらない実行と、実行の途中で`worker`が落ちた実行にも行がない。実行の記録の画面は、その前に終わった実行を出す。止まったまま終わらないジョブがあると、`daily-healthcheck`が動かずpingが届かないので、Healthchecks.ioが期間と猶予の時間で見つける（`PSW-MONITOR-002`）。
 - 採らなかった案: 開始したときに行を足し、終わったときに更新する。動いている途中の行が、終わった実行と区別できない状態で残る。止まっていた間のジョブを探すときに、その行を除く規則が要る。
 
 ### 実行の記録の規則も、PostgreSQLの制約で守る
@@ -100,7 +111,7 @@ Status: Draft
 
 ### ジョブは名前と関数で、一覧は`cmd/p-switch`が持つ
 
-ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を返す。今は本物のジョブがないので、一覧は空である。
+ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を持ち、`worker`は起動するときに、その最後に`daily-healthcheck`を足す。今はほかに本物のジョブがない。
 
 `worker`は起動するときに、`job.Plan`で一覧を設定の`[worker.jobs]`と照らす。
 
@@ -206,3 +217,27 @@ Status: Draft
 - 理由: 5秒は、ジョブが返るまでの時間と合わせて`stop_grace_period`に収めるためである。合図の前に始めた`INSERT`も、合図で行を失わない。
 - 理由: 待つ時間の上限を`worker`が持つと、`stop_grace_period`と2か所で決めることになる。`context`に従わないジョブの上限は、まだ決めない（[issue #95](https://github.com/cloveclovedev/p-switch/issues/95)の範囲外）。
 - 理由: テストは2つに分ける。`internal/core/job`では、`testing/synctest`のフェイクの時計で、止めた実行の扱いと、次のジョブが始まらないことを確かめる。Testcontainersの本物のPostgreSQLで、合図のあとの`nil`の行が残り、エラーの行が残らないことを確かめる。`cmd/p-switch`では、テストのバイナリが`main`の前にテストのジョブを一覧に足し、本物のSIGTERMを`worker`のプロセスに送る。
+
+### 1日に1回、1つのチェックにすべてのジョブの結果を送る
+
+ジョブ`daily-healthcheck`は、Healthchecks.ioのチェック`daily-healthcheck`に、1日に1回pingを送る。
+
+| 見つけたもの | ping |
+|---|---|
+| なし | `POST <ping_url>/<pingキー>/daily-healthcheck` |
+| 失敗した実行、または最後の予定の時刻を逃したジョブ | `POST <ping_url>/<pingキー>/daily-healthcheck/fail`。本文の1行に、ジョブ、時刻、理由を1つずつ書く。理由の中の改行は`; `に変える |
+
+- 読む範囲: `job_runs`の、自分の前の実行の開始より後に始めた実行である。自分の実行がなければ、最近24時間である。前の実行で知らせた失敗は、もう一度知らせない。
+- 逃したジョブ: 設定の各ジョブ（自分を除く）について、止まっていた間のジョブと同じ規則で、最後の予定の時刻のあとに始めた実行がないものである（上の「起動したときに、止まっていた間のジョブを1回だけ動かす」）。比べるのは、今の時刻ではなく、いま動いている自分の予定の時刻までの予定の時刻である。
+  - 理由: 自分の予定の時刻より後の予定の時刻は、ほかのジョブの長い実行や、起動したときの実行の間に過ぎることがある。そのジョブは自分の後に順番を待っているだけで、逃していない。
+- 順番: ジョブの一覧の最後に置く。同じ予定の時刻のジョブが先に動くので、その結果を見てからpingを送る。
+- pingは1回だけ試し、長くても10秒で打ち切る。エラーか、2xxでない状態コードなら、`daily-healthcheck`の実行が失敗になり、`failure`の行が残る。くり返し送らない。
+- `?create=1`は使わない。チェックは、Maintainerが1日の期間と猶予の時間で手で作る（[issue #89](https://github.com/cloveclovedev/p-switch/issues/89)の制約）。
+- pingキーはシークレットである。`healthchecks.ping_key_file`のファイルから、前後の空白と改行を除いて読む。読めないファイル、空のファイル、中に空白を含むキーは、ファイル名を書いたエラーで`worker`を起動のときに止める（`PSW-SECURITY-001`）。キーに空白があると、すべてのpingが404になるためである。設定のジョブの確認は、シークレットのファイルを読む前に行う。
+- `net/http`のエラーはアドレスを含み、アドレスはpingキーを含む。そのエラーをそのままログにも`job_runs`にも残さない。アドレスを除いた原因だけを残し、その中のpingキーも隠す。
+- `ping_key_file`がなければ、`daily-healthcheck`はpingを送らずに成功する。`worker`は起動するときに、そのことを1回ログに残す。ローカルの環境とテストは、Healthchecks.ioに届かない。
+- 理由: Healthchecks.ioの無料のプランはチェックを20個までしか持てない。ジョブごとにチェックを作ると、ジョブが増えるたびに枠を使う。1つのチェックなら、ジョブを足しても枠は変わらない（[issue #89](https://github.com/cloveclovedev/p-switch/issues/89)でMaintainerが決めた）。
+- 理由: 1つのチェックでも、失敗と、動かなかったことの両方がわかる。失敗は`/fail`で、`worker`が止まったか`daily-healthcheck`が動かなかったことは、pingが届かないことで、Healthchecks.ioが知らせる。
+- 採らなかった案: ジョブの実行ごとにpingを送る。チェックが1つだと、あとの成功が前の失敗を上書きして見えなくなる。
+- 採らなかった案: `internal/core/job`が`internal/platform/healthchecks`を直接呼ぶ。`internal/core/job`は、使うメソッドだけを持つインターフェース`Pinger`を定義し、`cmd/p-switch`がクライアントをつなぐ（[ソースコード全体構成](../../architecture/overview.md)）。
+- APIは[Healthchecks.ioのPinging API](https://healthchecks.io/docs/http_api/)で確かめた（2026-12-06）。

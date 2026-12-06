@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/mkuri/p-switch/internal/core/page"
 	"github.com/mkuri/p-switch/internal/dashboard"
 	"github.com/mkuri/p-switch/internal/monitor"
+	"github.com/mkuri/p-switch/internal/platform/healthchecks"
 )
 
 const usage = `Usage: p-switch <subcommand> [flags]
@@ -104,11 +106,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		return err
 	}
 	if args[0] == "worker" {
-		schedule, err := job.Plan(workerJobs, cfg.Worker)
-		if err != nil {
-			return fmt.Errorf("settings file %s: %w", *configPath, err)
-		}
-		return worker(ctx, cfg.Database, pingLimit, schedule)
+		return runWorker(ctx, cfg, *configPath)
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
@@ -169,23 +167,66 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 	return mux
 }
 
-// workerJobs is the list of the jobs that worker knows. The settings give each
-// job its times. The test binary adds its own jobs before it runs main.
+// workerJobs is the list of the jobs that worker knows, before the job
+// daily-healthcheck. The settings give each job its times. The test binary adds
+// its own jobs before it runs main.
 var workerJobs []job.Job
 
-// worker connects to PostgreSQL and runs the jobs of schedule until ctx ends or
-// the process gets SIGTERM or SIGINT. It records each run in PostgreSQL. The
-// signal also ends the context of a running job, and worker waits until the
-// job returns, with no limit of its own. It fails when PostgreSQL does not
-// answer within limit, and when it cannot read the run records at the start.
-func worker(ctx context.Context, cfg config.Database, limit time.Duration, schedule job.Schedule) error {
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-
-	db, err := database.Open(cfg, limit)
+// runWorker matches the jobs with the settings, reads the secret files of
+// cfg, and then runs worker. Every error of the settings names configPath, and
+// comes before the read of a secret file. Every error of a secret file names
+// the file.
+func runWorker(ctx context.Context, cfg config.Config, configPath string) error {
+	// The job daily-healthcheck reads the run records through the database,
+	// which opens only after the match. healthcheck holds the job by then.
+	var healthcheck job.Job
+	// daily-healthcheck is the last job, so that the jobs with the same set
+	// time run before it and it sees their runs.
+	jobs := append(slices.Clone(workerJobs), job.Job{
+		Name: job.DailyHealthcheckName,
+		Run:  func(ctx context.Context) error { return healthcheck.Run(ctx) },
+	})
+	schedule, err := job.Plan(jobs, cfg.Worker)
+	if err != nil {
+		return fmt.Errorf("settings file %s: %w", configPath, err)
+	}
+	pinger, err := newPinger(cfg.Healthchecks)
 	if err != nil {
 		return err
 	}
+	db, err := database.Open(cfg.Database, pingLimit)
+	if err != nil {
+		return err
+	}
+	healthcheck = job.DailyHealthcheck(job.NewStore(db), cfg.Worker, pinger)
+	return worker(ctx, db, cfg.Database.Host, pingLimit, schedule)
+}
+
+// newPinger returns the client of Healthchecks.io. Without
+// healthchecks.ping_key_file, it logs that worker sends no ping, and returns a
+// nil Pinger.
+func newPinger(cfg config.Healthchecks) (job.Pinger, error) {
+	if cfg.PingKeyFile == "" {
+		slog.Info("healthchecks.ping_key_file is not set, so worker sends no ping to Healthchecks.io")
+		return nil, nil
+	}
+	client, err := healthchecks.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+// worker connects to PostgreSQL through db and runs the jobs of schedule until
+// ctx ends or the process gets SIGTERM or SIGINT. It records each run in
+// PostgreSQL, and closes db when it returns. The signal also ends the context
+// of a running job, and worker waits until the job returns, with no limit of
+// its own. It fails when PostgreSQL does not answer within limit, and when it
+// cannot read the run records at the start.
+func worker(ctx context.Context, db *sql.DB, host string, limit time.Duration, schedule job.Schedule) error {
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
 	if err := ping(ctx, db, limit); err != nil {
 		db.Close()
 		if ctx.Err() != nil {
@@ -195,7 +236,7 @@ func worker(ctx context.Context, cfg config.Database, limit time.Duration, sched
 		}
 		return err
 	}
-	slog.Info("worker started", "database_host", cfg.Host)
+	slog.Info("worker started", "database_host", host)
 	if err := schedule.Run(ctx, job.NewStore(db)); err != nil {
 		db.Close()
 		if errors.Is(err, context.Canceled) {

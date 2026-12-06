@@ -394,7 +394,8 @@ time_zone = "Asia/Tokyo"
 [worker.jobs.made-up-job]
 times = ["06:00"]
 `)
-	// The database is not reachable, so the error comes before worker connects.
+	// The database is not reachable and the password file is missing, so the
+	// error comes before worker reads a secret file or connects.
 	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, nil)
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "made-up-job") {
 		t.Errorf("run = %v, want an error that names %s and the job", err, path)
@@ -455,9 +456,13 @@ func TestWorker_StopsOnSignalDuringPing(t *testing.T) {
 }
 
 func TestWorker_PingOverTheLimitFails(t *testing.T) {
-	db := silentDatabase(t, make(chan struct{}, 1))
+	limit := 100 * time.Millisecond
+	db, err := database.Open(silentDatabase(t, make(chan struct{}, 1)), limit)
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
-	go func() { done <- worker(t.Context(), db, 100*time.Millisecond, job.Schedule{}) }()
+	go func() { done <- worker(t.Context(), db, "127.0.0.1", limit, job.Schedule{}) }()
 	if err := wait(t, done, "worker did not return"); err == nil {
 		t.Error("worker = nil, want an error")
 	}

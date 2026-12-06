@@ -24,6 +24,11 @@ time_zone = "Asia/Tokyo"
 # [worker.jobs.<job name>]
 # times = ["06:00", "18:00"]
 
+# Pings the check daily-healthcheck of Healthchecks.io with the result of every
+# job. The check expects one ping a day.
+[worker.jobs.daily-healthcheck]
+times = ["07:00"]
+
 [healthchecks]
 # The base address of the pings of the job results.
 ping_url = "https://hc-ping.com"

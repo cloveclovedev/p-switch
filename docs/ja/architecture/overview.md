@@ -30,11 +30,12 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して接続を閉じ、ハンドラーの終了を最大2秒待って止まる。それでも終わらないハンドラーがあれば、警告をログに残して止まる。`context`が終わる前にサーバが失敗したら、すぐに残りのリクエストを取り消して接続を閉じ、同じようにハンドラーの終了を待ってから、そのエラーを返す。`context`が終わるのと同時にサーバが失敗したら、通常どおり止まってから、サーバのエラーをログに残して返す | なし |
 | `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認を関数で受け取り、`internal/core/database`を知らない | なし |
 | `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | なし |
-| `internal/core/job` | ジョブの実行。ジョブは名前と`func(context.Context) error`である。ジョブの一覧を設定と照らし、一覧にないジョブの設定を断る。設定の時刻のないジョブは動かさず、ログに残す。設定のタイムゾーンで次の予定の時刻を求め、長くても1分の標準ライブラリのタイマーで待ち、ジョブを1つずつ動かす。開始と終了、失敗のエラーをログに残す。ジョブのpanicは失敗として扱う。ジョブが返るたびに、`store.go`で`job_runs`に1行を足す。足せなければログに残し、次のジョブを待つ。起動したときに`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。`context`が終わったあとにエラーを返した実行は、止めた実行として行を足さない | [workerの共通の動作](../designs/worker/index.md) |
+| `internal/core/job` | ジョブの実行。ジョブは名前と`func(context.Context) error`である。ジョブの一覧を設定と照らし、一覧にないジョブの設定を断る。設定の時刻のないジョブは動かさず、ログに残す。設定のタイムゾーンで次の予定の時刻を求め、長くても1分の標準ライブラリのタイマーで待ち、ジョブを1つずつ動かす。開始と終了、失敗のエラーをログに残す。ジョブのpanicは失敗として扱う。ジョブが返るたびに、`store.go`で`job_runs`に1行を足す。足せなければログに残し、次のジョブを待つ。起動したときに`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。`context`が終わったあとにエラーを返した実行は、止めた実行として行を足さない。ジョブ`daily-healthcheck`は、前の実行のあとの失敗した実行と、最後の予定の時刻を逃したジョブを`job_runs`から探し、自分の定義したインターフェース`Pinger`で、Healthchecks.ioに成功か`/fail`のpingを送る | [workerの共通の動作](../designs/worker/index.md) |
 | `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る | なし |
 | `internal/core/database/schema` | PostgreSQLのスキーマ。`schema.sql`を正とし、Atlasで作ったマイグレーションのファイルと`atlas.sum`を`migrations/`に置く。どちらも`embed`で持つ | [口座と資産の定義](../designs/asset/index.md)、[workerの共通の動作](../designs/worker/index.md) |
 | `internal/core/database/databasetest` | テストだけが使う。Testcontainersで使い捨てのPostgreSQLを立てる。コミットしたマイグレーションを適用したPostgreSQLも立てる | なし |
 | `internal/platform/` | 機能をまたいで使う、提供元ごとのもの。Binanceなど | なし |
+| `internal/platform/healthchecks` | Healthchecks.ioのpingのクライアント。pingキーをファイルから読み、前後の空白と改行を除く。読めないファイル、空のファイル、中に空白を含むキーは、ファイル名を書いたエラーにする。`<ping_url>/<pingキー>/<slug>`と`/fail`に`POST`を1回だけ送り、長くても10秒で打ち切る。エラーと2xxでない状態コードはエラーにする。エラーの文にアドレスとpingキーを入れない。`internal/core/job`の`Pinger`を実装する | [workerの共通の動作](../designs/worker/index.md) |
 
 機能のパッケージの中は、役割ごとのファイルに分ける。
 

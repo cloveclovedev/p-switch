@@ -1,0 +1,30 @@
+@startuml healthcheck
+title daily-healthcheck pings one check of Healthchecks.io once a day\nwith the result of every job
+skinparam shadowing false
+
+start
+:worker runs daily-healthcheck at its set time,\nafter the jobs with the same set time;
+if (healthchecks.ping_key_file is set?) then (no)
+  :Send no ping, and succeed.\nworker logged this once at the start;
+  stop
+endif
+:Read the start of its previous run from job_runs.\nWith no run: the last 24 hours;
+:Find each failed run that started after it;
+:Find each job of the settings that missed\nits last set time at or before the set time\nof daily-healthcheck that is due now;
+if (Found any?) then (no)
+  #FFE0E0:POST <ping_url>/<ping key>/daily-healthcheck;
+else (yes)
+  #FFE0E0:POST <ping_url>/<ping key>/daily-healthcheck/fail\nbody: each job, its time, and the reason;
+endif
+note right
+  One try, at most 10 seconds.
+  No create=1.
+end note
+if (An error, or a status other than 2xx?) then (yes)
+  :The run of daily-healthcheck fails.\nThe log and job_runs get the error\nwithout the address and the ping key;
+else (no)
+  :The run of daily-healthcheck succeeds;
+endif
+:Healthchecks.io notifies the user on /fail,\nand when no ping arrives within the period and the grace time;
+stop
+@enduml
