@@ -319,3 +319,75 @@ func TestCoefficient_NotFound(t *testing.T) {
 	}
 	p.checkDefinitionCoefficient(t, fund, "0.5", "2026-01-05")
 }
+
+func TestCoefficient_FixedBase(t *testing.T) {
+	p := newPricePages(t)
+	yenBase := p.insertAsset(t, "Example Yen", "JPY", PriceFixed, 0)
+	dollarBase := p.insertAsset(t, "Example Dollar", "USD", PriceFixed, 0)
+	yenFund := p.insertAsset(t, "Example Yen Fund", "EXYF", PriceEstimate, yenBase)
+	dollarFund := p.insertAsset(t, "Example Dollar Fund", "EXDF", PriceEstimate, dollarBase)
+	p.insertRate(t, "USD", "2026-01-08", "150")
+	p.insertRate(t, "USD", "2026-01-09", "160")
+	p.insertRate(t, "USD", "2026-01-10", "170")
+
+	t.Run("JPY", func(t *testing.T) {
+		id := p.insertMethodPrice(t, yenFund, "2026-01-09", "1000", "manual")
+		got := p.proposal(t, id)
+		if !got.OK || !got.New.Equal(dec("1000")) || got.Rate != nil || got.BasePrice == nil || !got.BasePrice.On.IsZero() {
+			t.Errorf("proposal = %+v, want 1000 from the price 1 without a date and a rate", got)
+		}
+		body := p.show(t, coefficientPath(id))
+		for _, want := range []string{"固定　1 JPY", `<input type="hidden" name="coefficient" value="1000">`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("body = %q, want %q in it", body, want)
+			}
+		}
+	})
+
+	t.Run("USD with a rate on the date", func(t *testing.T) {
+		id := p.insertMethodPrice(t, dollarFund, "2026-01-09", "4000", "manual")
+		got := p.proposal(t, id)
+		// 4000 / (1 × 160)
+		if !got.OK || !got.New.Equal(dec("25")) || got.Rate == nil || got.Rate.On.Format(time.DateOnly) != "2026-01-09" {
+			t.Errorf("proposal = %+v, want 25 with the rate of 2026-01-09", got)
+		}
+		body := p.show(t, coefficientPath(id))
+		for _, want := range []string{"固定　1 USD", "2026-01-09　160 JPY", `value="25"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("body = %q, want %q in it", body, want)
+			}
+		}
+	})
+
+	t.Run("USD without a rate", func(t *testing.T) {
+		id := p.insertMethodPrice(t, dollarFund, "2026-01-07", "4000", "manual")
+		body := p.show(t, coefficientPath(id))
+		if strings.Contains(body, "<form") {
+			t.Errorf("body = %q, want no form", body)
+		}
+		for _, want := range []string{"固定　1 USD", "為替がありません。"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("body = %q, want %q in it", body, want)
+			}
+		}
+	})
+}
+
+func TestCoefficient_RoundsToZero(t *testing.T) {
+	p := newPricePages(t)
+	base := p.insertAsset(t, "Example Index", "EXIDX", PriceSource, 0)
+	fund := p.insertAsset(t, "Example Estimated Fund", "EXEST", PriceEstimate, base)
+	p.insertPrice(t, base, "2026-01-09", "10000000000", "JPY")
+	id := p.insertMethodPrice(t, fund, "2026-01-09", "0.00000001", "manual")
+
+	if got := p.proposal(t, id); got.OK || !got.OutOfRange {
+		t.Errorf("proposal = %+v, want a new coefficient out of range", got)
+	}
+	body := p.show(t, coefficientPath(id))
+	if strings.Contains(body, "<form") {
+		t.Errorf("body = %q, want no form", body)
+	}
+	if want := "0に丸められるか、100文字より長いので、適用できません。"; !strings.Contains(body, want) {
+		t.Errorf("body = %q, want %q in it", body, want)
+	}
+}
