@@ -10,11 +10,12 @@ package "worker (cmd/p-switch)" {
 interface "Source\nLatest(code, currency)" as source
 
 package "price sources" {
-  component "mufg_fund_api adapter\ninternal/platform/mufgfund" as mufg #FFE0E0
-  component "yahoo_finance adapter\n(later issue)" as yahoo
+  component "mufg_fund_api adapter\ninternal/platform/mufgfund" as mufg
+  component "yahoo_finance adapter\ninternal/platform/yahoofinance" as yahoo #FFE0E0
 }
 
-cloud "MUFG fund API\ndeveloper.am.mufg.jp" as mufgAPI #FFE0E0
+cloud "MUFG fund API\ndeveloper.am.mufg.jp" as mufgAPI
+cloud "Yahoo Finance chart API\nquery1.finance.yahoo.com\n(unofficial)" as yahooAPI #FFE0E0
 
 database "PostgreSQL" {
   component "asset_definitions\n(price method source)" as assets
@@ -24,9 +25,10 @@ database "PostgreSQL" {
 
 job --> assets : 1. read source, code,\ncurrency
 job --> source : 2. one call for each\nasset, no database
-source <|.[#red]. mufg
-mufg -[#red]-> mufgAPI : GET /fund_information_latest/\nassociation_fund_cd/{code},\nonce a day for each fund
-source <|.. yahoo
+source <|.. mufg
+mufg --> mufgAPI : GET /fund_information_latest/\nassociation_fund_cd/{code},\nonce a day for each fund
+source <|.[#red]. yahoo
+yahoo -[#red]-> yahooAPI : GET /v8/finance/chart/{symbol}\n?interval=1d&range=5d,\nonce a day for each listed asset
 job --> prices : 3. one transaction:\nlock FOR SHARE, Save
 job ..> runs : error that names each\nfailed asset (by worker)
 @enduml

@@ -2,18 +2,19 @@
 
 Status: Draft
 
-資産と通貨の価格を保存するテーブルと、価格を出す画面と、価格を使う規則を決める。今は価格のテーブル`prices`とその制約と、資産ごとの価格の一覧を出し、価格を手動入力し、手動入力の価格を編集し、削除する画面と、価格を保存する規則と、ある日の円での価格の規則と、手動入力した基準価額から新しい係数を出す画面を書く。`worker`のジョブ`estimate-prices`が、推定した価格を毎日保存する。`worker`のジョブ`retrieve-prices`は、価格の情報源から価格を毎日保存する。今ある情報源は、投資信託の基準価額を出す三菱UFJアセットマネジメントのファンドAPIである。
+資産と通貨の価格を保存するテーブルと、価格を出す画面と、価格を使う規則を決める。今は価格のテーブル`prices`とその制約と、資産ごとの価格の一覧を出し、価格を手動入力し、手動入力の価格を編集し、削除する画面と、価格を保存する規則と、ある日の円での価格の規則と、手動入力した基準価額から新しい係数を出す画面を書く。`worker`のジョブ`estimate-prices`が、推定した価格を毎日保存する。`worker`のジョブ`retrieve-prices`は、価格の情報源から価格を毎日保存する。今ある情報源は、投資信託の基準価額を出す三菱UFJアセットマネジメントのファンドAPIと、上場している資産の終値を出すYahoo Financeの非公式のAPIである。
 
 ## 要件
 
 - [価格](../../requirements/price/index.md)
   - `PSW-PRICE-002` 価格の内容
   - `PSW-PRICE-003` 日ごとに1つの価格
-  - `PSW-PRICE-005` 投資信託、ETF、為替の価格の自動取得（ジョブ`retrieve-prices`と、三菱UFJアセットマネジメントのファンドAPI。上場している資産の情報源と為替は、まだない）
+  - `PSW-PRICE-005` 投資信託、ETF、為替の価格の自動取得（ジョブ`retrieve-prices`と、三菱UFJアセットマネジメントのファンドAPIと、Yahoo Finance。為替は、まだない）
   - `PSW-PRICE-005.1` 投資信託の基準価額はそのまま（ファンドAPIの`nav`を丸めずに保存する）
+  - `PSW-PRICE-005.2` 上場している資産の価格（Yahoo Financeの日足の終値と、取引所の日付）
   - `PSW-PRICE-007` 自動取得の失敗
   - `PSW-PRICE-008` 自動取得のやり直し
-  - `PSW-PRICE-009` 情報源に負荷をかけない（対象ごとに1回の呼び出しと、情報源が指定する待ち時間と、ファンドAPIの利用規約）
+  - `PSW-PRICE-009` 情報源に負荷をかけない（対象ごとに1回の呼び出しと、情報源が指定する待ち時間と、ファンドAPIの利用規約と、Yahoo Financeの利用規約の例外）
   - `PSW-PRICE-006` ある日の円での価格
   - `PSW-PRICE-010` 価格の手動入力（価格の一覧の画面と、入力と、手動入力の価格の編集と削除）
   - `PSW-PRICE-011` 推定した価格
@@ -217,9 +218,9 @@ Status: Draft
 
 図の元ファイル: [retrieve-prices-job.puml](retrieve-prices-job.puml)
 
-赤い箱と赤い矢印が、この変更で加えた情報源のアダプタ`mufg_fund_api`と、それが読む三菱UFJアセットマネジメントのファンドAPIである。白い箱のジョブ`retrieve-prices`は、3つの段階で動く。`yahoo_finance`のアダプタは、あとで作る。
+赤い箱と赤い矢印が、この変更で加えた情報源のアダプタ`yahoo_finance`と、それが読むYahoo FinanceのチャートAPIである。白い箱のジョブ`retrieve-prices`は、3つの段階で動く。
 
-`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`の`priceSources`は、情報源の名前`mufg_fund_api`（`internal/asset`の`SourceMUFGFundAPI`）に`internal/platform/mufgfund`のクライアントをつなぐ。`yahoo_finance`のアダプタはまだないので、情報源が`yahoo_finance`の資産は、そのアダプタができるまで、実行のたびに「その名前の情報源がない」失敗になる。そのため、そうした資産が1つでもあれば、ジョブは毎日失敗し、`daily-healthcheck`が失敗を知らせる。
+`cmd/p-switch`の`worker`のジョブ`retrieve-prices`が、`internal/price`の`Service.RetrievePrices`を呼ぶ（`PSW-PRICE-005`）。一覧では`estimate-prices`の前にあり、同じ時刻なら先に動く。時刻は設定の`[worker.jobs.retrieve-prices]`の`times`で、今は`06:15`（日本時間）である。`estimate-prices`（`06:30`）より前なので、その日の推定が取得した価格を使う。`cmd/p-switch`の`priceSources`は、情報源の名前`mufg_fund_api`（`internal/asset`の`SourceMUFGFundAPI`）に`internal/platform/mufgfund`のクライアントを、`yahoo_finance`（`SourceYahooFinance`）に`internal/platform/yahoofinance`のクライアントをつなぐ。`priceSources`を呼ぶのは`runWorker`だけなので、Yahoo Financeを呼ぶのはジョブ`retrieve-prices`だけである（`PSW-PRICE-009`）。
 
 情報源は`internal/price`のインターフェース`Source`である。`Latest(ctx, code, currency string) (value decimal.Decimal, on time.Time, err error)`は、資産のコードと価格の通貨から、最も新しい価格とその日付を返す。`internal/price`の型を使わないので、アダプタはこのパッケージをインポートしない。ジョブは情報源を1つずつ呼ぶので、アダプタは1回の呼び出しに自分の時間の制限を持ち、`context`が終わったら返る。エラーの文はログと`job_runs`に残るので、キーを含むURLのような秘密を含めない。ジョブは、`price_source`の名前（`mufg_fund_api`、`yahoo_finance`）から情報源を引く。
 
@@ -250,7 +251,7 @@ Status: Draft
 - 60秒より長い待ち時間は、待たず、2回目を呼ばず、その資産の失敗である。理由には待ち時間を書く（例: `the source asked to wait 1m1s, longer than the limit of 1m0s`）。
 - 1回の実行で、ジョブは対象を1回呼ぶ。待ち時間を指定した対象だけ、2回呼ぶ。
 - 待っている間に終了の合図で`context`が終わると、待つのをやめ、何も保存せず、`context`のエラーを返す。
-- 上場している資産の情報源、為替、過去の日の価格は、まだない。
+- 為替と過去の日の価格は、まだない。
 - 理由: 情報源の呼び出しは時間がかかる。呼び出しの間にトランザクションを開いたままにすると、資産の定義の変更を長く待たせる。そこで読む、呼ぶ、保存するを分け、保存のときに資産の定義が変わっていないことを確かめる。
 - 理由: テストは手で書いたフェイクの情報源を使い、呼び出しの数を数える（`job.Pinger`と同じ形）。テストは作った値を使う。
 - 理由: 待ち時間の指定をアダプタの型ではなくメソッドで見つけると、アダプタは`internal/price`をインポートしない。HTTPの応答を待ち時間に変えるのは、アダプタの仕事である。
@@ -289,6 +290,46 @@ Status: Draft
 | 同じ仕様書の10〜12ページ | 最新ファンド情報（指定ファンド）のパス、パラメータ、応答の例（`result`、`detaets`、`nav`、`base_date`） |
 | 同じ仕様書の22ページ | `nav`（基準価額）は数値 |
 | 同じ仕様書の23ページ | エラーはHTTPの状態コード200で、`status`が404、400、500 |
+
+### 上場している資産の終値は、Yahoo Financeから読む
+
+`internal/platform/yahoofinance`の`Client`が、情報源`yahoo_finance`である（`PSW-PRICE-005`、`PSW-PRICE-005.2`）。`internal/price`の`Source`を、そのパッケージをインポートせずに実装する。基のアドレスは引数で、`cmd/p-switch`が`https://query1.finance.yahoo.com`を渡す。キーはない。
+
+| 項目 | 決めたこと |
+|---|---|
+| 呼び出し | `Latest`ごとに`GET /v8/finance/chart/{symbol}?interval=1d&range=5d`（5日分の日足）を1回だけ送る。時間の制限は10秒。`User-Agent`はブラウザの形の決まった文字列 |
+| シンボル | 価格の通貨が`JPY`ならコードに`.T`を付ける（東京）。`USD`ならコードのまま（米国）。ほかの通貨は、呼ばずに失敗にする |
+| 読む項目 | `chart.result[0]`の`meta.currency`（通貨）、`meta.exchangeTimezoneName`（取引所の時間帯）、`timestamp[]`（日足の始まり、Unix時間の秒）、`indicators.quote[0].close[]`（日足の終値）と、`chart.error` |
+| 値 | 終値のある最も新しい日足の終値。`null`の日足は飛ばす。`json.Number`を通して、浮動小数点を通さずに十進数にする。丸めない |
+| 日付 | その日足の`timestamp`を、`meta.exchangeTimezoneName`の時間帯での暦の日にする |
+| 通貨 | `meta.currency`が資産の定義の価格の通貨と違えば、失敗にする |
+
+- 次は、その資産の失敗である。エラーの文は、情報源（`Yahoo Finance`）とシンボルを書く: 200でないHTTPの状態コード、本文の`chart.error`、空の`chart.result`、終値のある日足がないこと、価格の通貨と違う`meta.currency`、ない時間帯と知らない時間帯、数でない終値。
+- `Retry-After`が秒の、HTTPの状態コード429と503は、`RetryAfter()`を持つエラーにする。待ち時間は、ファンドAPIと同じく1時間で止める。
+- 取引時間中の実行は、その時点の値を保存する。次の実行が、同じ日の`automatic`の価格を置き換える（`PSW-PRICE-008`）。
+- APIが止まったときは、その資産の失敗になる。ジョブは失敗し、`daily-healthcheck`が知らせる（`PSW-PRICE-007`）。その間の価格は手動入力できる（`PSW-PRICE-010`）。情報源は選び直す（要件の「情報源の候補」）。
+- 理由: 公式の文書はない。応答の形は、過去のプロダクトが使ったライブラリ[yfinance](https://github.com/ranaroussi/yfinance)が読む形と、下の手での呼び出しで確かめた。
+- 理由: 利用規約は自動的な手段でのデータの取得を禁じる。p-switchの頻度なら問題ないと、Maintainerが判断した（`PSW-PRICE-009`の例外）。そのため、呼ぶのはジョブ`retrieve-prices`だけで、上場している資産ごとに1日1回である。
+- 理由: 2026年11月、チャートAPIはcurlの既定の`User-Agent`に429を、ブラウザの`User-Agent`に200を返した。
+- 理由: 東京の日足の`timestamp`は日本時間の9:00（UTCの0:00）で、UTCの暦の日と取引所の暦の日がずれることがある。そこで取引所の時間帯で日付を出す。
+- 理由: テストは`net/http/httptest`のフェイクのAPIを使い、本物のAPIに届かない。値は作った値である。フェイクのAPIでジョブを動かすテストは、`cmd/p-switch`に置く。
+
+手での呼び出し（2026-12-06、ブラウザの`User-Agent`）:
+
+| シンボル | 確かめたこと |
+|---|---|
+| `1306.T`（東京のETF） | 200。`chart`のキーは`result`と`error`。`meta.currency`は`JPY`、`meta.exchangeTimezoneName`は`Asia/Tokyo`。5本の日足で、`timestamp`はUTCの0:00（日本時間の9:00）。`indicators.quote[0]`に`open`、`high`、`low`、`close`、`volume`がある |
+| `VT`（米国のETF） | 200。`meta.currency`は`USD`、`meta.exchangeTimezoneName`は`America/New_York`。`timestamp`はニューヨークの9:30 |
+| 存在しないシンボル | 404。本文は`{"chart":{"result":null,"error":{"code":"Not Found",...}}}` |
+
+- 終値は`411.20001220703125`のように、32ビットの浮動小数点から広げた桁で返る。要件どおり、返った値をそのまま保存する（`PSW-PRICE-005`の「情報源が返す値」）。
+
+確かめたページ（2026-12-06）:
+
+| ページ | 確かめたこと |
+|---|---|
+| [Yahooの利用規約](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) | 2(d)(9)。許可のない自動的な手段でのデータの取得を禁じる。要件は、Maintainerの判断で例外として使うと決めた |
+| [yfinance](https://github.com/ranaroussi/yfinance) | READMEは、Yahooと提携も承認もされていないと書く。チャートAPIの応答の項目 |
 
 ### 手動入力した基準価額から新しい係数を出す
 
