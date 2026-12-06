@@ -12,7 +12,7 @@ Status: Approved
 
 ## 全体像
 
-この設計は、[ソースコード全体構成](../../architecture/overview.md)のGoのパッケージにはあたらない。関わるのは、このリポジトリの`site/`とGitHub Actionsのワークフロー、そしてhome-infraである。
+この設計は、[ソースコード全体構成](../../architecture/overview.md)のGoのパッケージにはあたらない。関わるのは、このリポジトリのGitHub Actionsのワークフローと、home-infraである。サイトのテンプレートは、ワークフローが`cumin-trace site`でcumin-traceのバイナリから`.cumin-trace/site/`に書き出す。
 
 ![ドキュメントサイトのビルドと配信](docs-site-flow.svg)
 
@@ -56,7 +56,7 @@ Status: Approved
 
 | 持つもの | リポジトリ |
 |---|---|
-| サイトのソース（`site/`）、ビルドのワークフロー、アーティファクト | p-switch |
+| ビルドのワークフロー、アーティファクト | p-switch |
 | アーティファクトを取るスクリプトとタイマー、トークンの保管、Caddyのサイトの定義、DNSのレコード、失敗の知らせ | home-infra |
 
 - 理由: リバースプロキシ、シークレットの届け方、監視はhome-infraが持つ、という[技術要素](../../requirements/technology.md)の分け方に合わせる。
