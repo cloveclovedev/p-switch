@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C62828"/></marker>
+  </defs>
+  <rect width="760" height="330" fill="#fff"/>
+  <text x="180" y="24" text-anchor="middle" font-weight="bold" font-size="15">Before</text>
+  <text x="560" y="24" text-anchor="middle" font-weight="bold" font-size="15">After</text>
+  <line x1="370" y1="10" x2="370" y2="320" stroke="#bbb" stroke-dasharray="4,4"/>
+  <!-- before -->
+  <rect x="100" y="45" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="180" y="70" text-anchor="middle">worker</text>
+  <rect x="100" y="125" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="180" y="150" text-anchor="middle">jobs of the settings</text>
+  <rect x="100" y="205" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="180" y="230" text-anchor="middle">job_runs</text>
+  <line x1="180" y1="85" x2="180" y2="123" stroke="#333" marker-end="url(#a)"/>
+  <text x="188" y="108">runs at set times</text>
+  <line x1="180" y1="165" x2="180" y2="203" stroke="#333" marker-end="url(#a)"/>
+  <text x="188" y="188">one row per run</text>
+  <text x="180" y="285" text-anchor="middle" fill="#555">No one tells the user about</text>
+  <text x="180" y="302" text-anchor="middle" fill="#555">a failed or missed job</text>
+  <!-- after -->
+  <rect x="400" y="45" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="480" y="70" text-anchor="middle">worker</text>
+  <rect x="400" y="125" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="480" y="150" text-anchor="middle">jobs of the settings</text>
+  <rect x="400" y="205" width="160" height="40" rx="8" fill="#F1F1F1" stroke="#333"/>
+  <text x="480" y="230" text-anchor="middle">job_runs</text>
+  <line x1="480" y1="85" x2="480" y2="123" stroke="#333" marker-end="url(#a)"/>
+  <line x1="480" y1="165" x2="480" y2="203" stroke="#333" marker-end="url(#a)"/>
+  <rect x="590" y="125" width="160" height="40" rx="8" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="670" y="143" text-anchor="middle">daily-healthcheck</text>
+  <text x="670" y="158" text-anchor="middle" font-size="11">(last job, once a day)</text>
+  <line x1="560" y1="70" x2="660" y2="123" stroke="#C62828" stroke-width="2" marker-end="url(#r)"/>
+  <line x1="600" y1="165" x2="562" y2="215" stroke="#C62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="590" y="200" fill="#C62828" font-size="11">reads failures</text>
+  <text x="590" y="213" fill="#C62828" font-size="11">and missed runs</text>
+  <rect x="590" y="255" width="160" height="40" rx="8" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/>
+  <text x="670" y="280" text-anchor="middle">Healthchecks.io</text>
+  <line x1="700" y1="165" x2="700" y2="253" stroke="#C62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="694" y="235" text-anchor="end" fill="#C62828" font-size="11">POST</text>
+  <text x="694" y="248" text-anchor="end" fill="#C62828" font-size="11">success or /fail</text>
+</svg>
