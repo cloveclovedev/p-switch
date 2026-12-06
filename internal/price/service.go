@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -141,12 +142,14 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 // same date stays, and an automatic one gets the new value. An asset fails
 // when its source returns an error, when sources has no source with its
 // name, when the value is 0 or less, or when the date is zero or after today
-// in Japan time. A rate fails in the same ways, and when rates has no source.
+// in Japan time. A rate fails in the same ways, and when rates has no source
+// or no name.
 // A request to wait longer than 60 seconds, and a second request to wait, are
 // errors of the source. A failed asset or rate gets no price, and the others
 // go on. An error of the database, also in the save of one price, stops the
 // run and saves nothing. The transaction locks the asset definitions, and
-// skips an asset whose source, code, or currency changed during the calls.
+// skips an asset whose source, code, or currency changed during the calls,
+// and a rate of a currency that no asset definition has any more.
 // After the save, it returns one error that names each failed asset by its
 // source and code, and each failed rate by its currency, with the reason. It
 // saves nothing and returns the error of ctx when ctx ends before the commit.
@@ -187,7 +190,16 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source,
 				return err
 			}
 		}
+		inUse, err := st.LockRateCurrencies(ctx)
+		if err != nil {
+			return err
+		}
 		for _, r := range newRates {
+			if !slices.Contains(inUse, r.Currency) {
+				slog.Info("no retrieved rate: no asset definition has the currency any more",
+					"currency", r.Currency)
+				continue
+			}
 			if _, err := st.SaveRate(ctx, r); err != nil {
 				return err
 			}
@@ -295,6 +307,9 @@ func retrieve(ctx context.Context, sources map[string]Source, a sourced, today t
 func retrieveRate(ctx context.Context, rates Rates, currency string, today time.Time) (NewRate, error) {
 	if rates.Source == nil {
 		return NewRate{}, errors.New("no source of rates")
+	}
+	if rates.Name == "" {
+		return NewRate{}, errors.New("the source of rates has no name")
 	}
 	value, on, err := callWithWait(ctx, func() (decimal.Decimal, time.Time, error) {
 		return rates.Source.RateInYen(ctx, currency)

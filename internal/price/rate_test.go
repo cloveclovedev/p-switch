@@ -1,6 +1,7 @@
 package price
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -108,16 +109,23 @@ func TestRetrievePrices_AsksForTheRateOfEachCurrencyOtherThanYenOnce(t *testing.
 }
 
 func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
+	tomorrow := today().AddDate(0, 0, 1).Format(time.DateOnly)
 	for _, tt := range []struct {
 		name   string
-		rates  RateSource
+		rates  Rates
 		reason string
 	}{
-		{"error of the source", newFakeSource(map[string]fakeQuote{"USD": {Err: errors.New("made-up rate unavailable")}}),
+		{"error of the source", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Err: errors.New("made-up rate unavailable")}})),
 			"rate USD: made-up rate unavailable"},
-		{"value of 0", newFakeSource(map[string]fakeQuote{"USD": {Value: "0", On: yesterdayText()}}),
+		{"value of 0", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "0", On: yesterdayText()}})),
 			"rate USD: the value 0 is not greater than 0"},
-		{"no source of rates", nil, "rate USD: no source of rates"},
+		{"no date", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150"}})),
+			"rate USD: the source gave no date"},
+		{"date after today", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: tomorrow}})),
+			"rate USD: the date " + tomorrow + " is after today"},
+		{"no source of rates", Rates{Name: "yahoo_finance"}, "rate USD: no source of rates"},
+		{"no name of the source", Rates{Source: newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: yesterdayText()}})},
+			"rate USD: the source of rates has no name"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newPricePages(t)
@@ -126,7 +134,7 @@ func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
 			day := yesterdayText()
 			listed := newFakeSource(map[string]fakeQuote{"EXE": {Value: "321.5", On: day}})
 
-			err := p.retrieveWithRates(t.Context(), map[string]Source{"yahoo_finance": listed}, tt.rates)
+			err := NewService(NewStore(p.db)).RetrievePrices(t.Context(), map[string]Source{"yahoo_finance": listed}, tt.rates)
 			if err == nil || !strings.Contains(err.Error(), tt.reason) || !strings.Contains(err.Error(), "1 of 1 currencies failed") {
 				t.Errorf("RetrievePrices = %v, want an error that holds %q", err, tt.reason)
 			}
@@ -139,6 +147,53 @@ func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
 			})
 		})
 	}
+}
+
+// namedRates is src as the source of rates with the name yahoo_finance.
+func namedRates(src RateSource) Rates {
+	return Rates{Name: "yahoo_finance", Source: src}
+}
+
+func TestRetrievePrices_SkipsRateOfCurrencyThatNoDefinitionHasAnyMore(t *testing.T) {
+	p := newPricePages(t)
+	stock := p.insertAsset(t, "Example US Stock", "EXUS", PriceManual, 0)
+	p.exec(t, `UPDATE asset_definitions SET price_currency = 'USD' WHERE id = $1`, stock)
+	rates := newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: yesterdayText()}})
+	// The only definition in USD changes to JPY during the call of the rate.
+	rates.during = func(string) {
+		p.exec(t, `UPDATE asset_definitions SET price_currency = 'JPY' WHERE id = $1`, stock)
+	}
+
+	if err := p.retrieveWithRates(t.Context(), nil, rates); err != nil {
+		t.Fatalf("RetrievePrices = %v, want nil", err)
+	}
+
+	if rates.calls["USD"] != 1 {
+		t.Errorf("rate calls = %v, want one call of USD", rates.calls)
+	}
+	p.checkRates(t, nil)
+}
+
+func TestRetrievePrices_ContextEndsDuringTheRatesSavesNothing(t *testing.T) {
+	p := newPricePages(t)
+	p.insertSourced(t, "EXE", "yahoo_finance", "USD")
+	day := yesterdayText()
+	listed := newFakeSource(map[string]fakeQuote{"EXE": {Value: "321.5", On: day}})
+	rates := newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: day}})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// The signal comes after the price of the asset came back.
+	rates.during = func(string) { cancel() }
+
+	err := p.retrieveWithRates(ctx, map[string]Source{"yahoo_finance": listed}, rates)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("RetrievePrices = %v, want the error of the context", err)
+	}
+
+	if got := p.countPrices(t); got != 0 {
+		t.Errorf("prices = %d, want 0", got)
+	}
+	p.checkRates(t, nil)
 }
 
 func TestRetrievePrices_RunsReplaceTheRateAndManualRateStays(t *testing.T) {
@@ -235,6 +290,27 @@ func TestCallRates_WaitAboveTheLimitFails(t *testing.T) {
 		}
 		if got := len(src.calls["USD"]); got != 1 {
 			t.Errorf("calls = %d, want 1", got)
+		}
+	})
+}
+
+func TestCallRates_SecondRequestToWaitFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := newAnsweringRates(map[string][]answer{
+			"USD": {{Err: waitError{10 * time.Second}}, {Err: waitError{10 * time.Second}}},
+		})
+
+		rates, failures, err := callRates(t.Context(), namedRates(src), []string{"USD"}, today())
+		if err != nil {
+			t.Fatalf("callRates = %v, want nil", err)
+		}
+
+		if len(rates) != 0 || len(failures) != 1 ||
+			!strings.Contains(failures[0].Error(), "rate USD: the source asked to wait again after a wait of 10s") {
+			t.Errorf("rates = %+v, failures = %v, want one failure of USD for the second wait", rates, failures)
+		}
+		if got := len(src.calls["USD"]); got != 2 {
+			t.Errorf("calls = %d, want 2", got)
 		}
 	})
 }
