@@ -154,7 +154,7 @@ func TestPriceEntry_SavesManualPrice(t *testing.T) {
 
 	body := p.show(t, pricesPath(asset))
 	checkRows(t, rows(body)[:1], [][]string{
-		{"2026-02-02", "1234.56789012345678901234", "JPY", "手動入力", "", "", got[0].RecordedAtJapan()},
+		{"2026-02-02", "1234.56789012345678901234", "JPY", "手動入力", "", "", got[0].RecordedAtJapan(), "編集削除"},
 	})
 }
 

@@ -123,7 +123,7 @@ func (s *Store) asset(ctx context.Context, id int64, lock string) (Asset, error)
 // price.
 func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	action := fmt.Sprintf("list the prices of the asset definition %d", id)
-	rows, err := s.q.QueryContext(ctx, `SELECT p.priced_on, p.value, p.currency,
+	rows, err := s.q.QueryContext(ctx, `SELECT p.id, p.priced_on, p.value, p.currency,
 		p.record_method, coalesce(p.source, ''), coalesce(b.name, ''), coalesce(b.code, ''),
 		p.estimate_coefficient, p.recorded_at
 		FROM prices p LEFT JOIN asset_definitions b ON b.id = p.estimate_base_id
@@ -136,7 +136,7 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	for rows.Next() {
 		var p Price
 		var coefficient decimal.NullDecimal
-		if err := rows.Scan(&p.PricedOn, &p.Value, &p.Currency, &p.Method, &p.Source,
+		if err := rows.Scan(&p.ID, &p.PricedOn, &p.Value, &p.Currency, &p.Method, &p.Source,
 			&p.BaseName, &p.BaseCode, &coefficient, &p.RecordedAt); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
@@ -191,4 +191,73 @@ func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 		return false, fmt.Errorf("%s: %w", action, err)
 	}
 	return n == 1, nil
+}
+
+// GetPrice returns the price of an asset with id, with its asset definition.
+// It returns ErrNotFound when no price of an asset has the id, also for the id
+// of a rate of a currency.
+func (s *Store) GetPrice(ctx context.Context, id int64) (AssetPrice, error) {
+	return s.getPrice(ctx, id, "")
+}
+
+// LockPrice is GetPrice, and also locks the price FOR UPDATE until the end of
+// the transaction, so that no other transaction changes or deletes it.
+func (s *Store) LockPrice(ctx context.Context, id int64) (AssetPrice, error) {
+	return s.getPrice(ctx, id, " FOR UPDATE OF p")
+}
+
+// getPrice reads the price of an asset with id, with the locking clause lock.
+func (s *Store) getPrice(ctx context.Context, id int64, lock string) (AssetPrice, error) {
+	ap := AssetPrice{Price: Price{ID: id}}
+	// The join leaves out a rate of a currency, which has no asset definition.
+	err := s.q.QueryRowContext(ctx, `SELECT a.id, a.name, a.code, a.price_method, coalesce(a.price_currency, 'JPY'),
+		p.priced_on, p.value, p.currency, p.record_method, coalesce(p.source, ''), p.recorded_at
+		FROM prices p JOIN asset_definitions a ON a.id = p.asset_definition_id WHERE p.id = $1`+lock, id).
+		Scan(&ap.Asset.ID, &ap.Asset.Name, &ap.Asset.Code, &ap.Asset.PriceMethod, &ap.Asset.Currency,
+			&ap.Price.PricedOn, &ap.Price.Value, &ap.Price.Currency, &ap.Price.Method, &ap.Price.Source, &ap.Price.RecordedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AssetPrice{}, ErrNotFound
+	}
+	if err != nil {
+		return AssetPrice{}, fmt.Errorf("read the price %d: %w", id, err)
+	}
+	return ap, nil
+}
+
+// UpdateValue saves the value v and the time of saving now over the price
+// with id. The asset, the date, and the currency stay. It returns ErrNotFound
+// when no price has the id, and wraps errConstraint when PostgreSQL refuses v.
+func (s *Store) UpdateValue(ctx context.Context, id int64, v decimal.Decimal) error {
+	action := fmt.Sprintf("update the price %d", id)
+	res, err := s.q.ExecContext(ctx, `UPDATE prices SET value = $2, recorded_at = now() WHERE id = $1`, id, v)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "23") || strings.HasPrefix(pgErr.Code, "22")) {
+		// Class 23 is the violation of an integrity constraint, and class 22
+		// a value that the column cannot hold.
+		return fmt.Errorf("%s: %w: %w", action, errConstraint, err)
+	}
+	return oneRow(action, res, err)
+}
+
+// DeletePrice removes the price with id. It returns ErrNotFound when no price
+// has the id.
+func (s *Store) DeletePrice(ctx context.Context, id int64) error {
+	res, err := s.q.ExecContext(ctx, `DELETE FROM prices WHERE id = $1`, id)
+	return oneRow(fmt.Sprintf("delete the price %d", id), res, err)
+}
+
+// oneRow returns the error of a statement that changes the row of one id, or
+// ErrNotFound when the statement changed no row.
+func oneRow(action string, res sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

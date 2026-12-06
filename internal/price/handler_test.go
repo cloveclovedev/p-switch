@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,10 +90,6 @@ func (p *pricePages) show(t *testing.T, path string) string {
 		t.Errorf("Content-Type = %q, want %q", got, want)
 	}
 	return rec.Body.String()
-}
-
-func pricesPath(id int64) string {
-	return "/assets/" + strconv.FormatInt(id, 10) + "/prices"
 }
 
 var rowPattern = regexp.MustCompile(`(?s)<tr role="row" class="border-b max-sm:flex.*?</tr>`)
@@ -185,16 +180,16 @@ func TestAssetPricesPage_ShowsPricesNewestFirst(t *testing.T) {
 		t.Errorf("body = %q, want the name and the code of the asset", body)
 	}
 	checkRows(t, rows(body), [][]string{
-		{"2026-02-03", "5061.5", "JPY", "自動取得", "", "Example Index Fund（EXIDX）係数 0.50000000000000000001", "2026-02-03 10:05"},
-		{"2026-02-02", "10123.1234567890123456789", "JPY", "手動入力", "", "", "2026-02-03 00:30"},
-		{"2026-01-30", "9876", "JPY", "インポート", "", "", "2026-02-01 09:00"},
+		{"2026-02-03", "5061.5", "JPY", "自動取得", "", "Example Index Fund（EXIDX）係数 0.50000000000000000001", "2026-02-03 10:05", ""},
+		{"2026-02-02", "10123.1234567890123456789", "JPY", "手動入力", "", "", "2026-02-03 00:30", "編集削除"},
+		{"2026-01-30", "9876", "JPY", "インポート", "", "", "2026-02-01 09:00", ""},
 	})
 	if !strings.Contains(body, `href="/prices">価格の一覧に戻る</a>`) {
 		t.Errorf("body = %q, want the link back to the list", body)
 	}
 
 	checkRows(t, rows(p.show(t, pricesPath(base))), [][]string{
-		{"2026-02-03", "20000", "JPY", "自動取得", "yahoo_finance", "", "2026-02-03 10:00"},
+		{"2026-02-03", "20000", "JPY", "自動取得", "yahoo_finance", "", "2026-02-03 10:00", ""},
 	})
 }
 
@@ -206,8 +201,8 @@ func TestAssetPricesPage_ValueOfTwentyDecimalPlaces(t *testing.T) {
 		($1, '2026-02-01', 123456789012.12345678901234567891, 'JPY', 'manual', now())`, asset)
 
 	got := rows(p.show(t, pricesPath(asset)))
-	if len(got) != 2 || len(got[0]) != 7 || len(got[1]) != 7 {
-		t.Fatalf("rows = %q, want two rows of 7 cells", got)
+	if len(got) != 2 || len(got[0]) != 8 || len(got[1]) != 8 {
+		t.Fatalf("rows = %q, want two rows of 8 cells", got)
 	}
 	if got[0][1] != "0.00000000000000000001" || got[1][1] != "123456789012.12345678901234567891" {
 		t.Errorf("values = %q, %q, want every digit", got[0][1], got[1][1])
