@@ -204,17 +204,11 @@ func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, e
 // RateOn returns the price in yen of one unit of currency with the newest
 // date on or before on. The result is not valid when no such rate exists.
 func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (decimal.NullDecimal, error) {
-	var rate decimal.NullDecimal
-	err := s.q.QueryRowContext(ctx, `SELECT value FROM prices
-		WHERE target_currency = $1 AND priced_on <= $2
-		ORDER BY priced_on DESC LIMIT 1`, currency, on.Format(time.DateOnly)).Scan(&rate)
-	if errors.Is(err, sql.ErrNoRows) {
-		return decimal.NullDecimal{}, nil
+	rate, err := s.NewestRate(ctx, currency, on)
+	if err != nil || rate == nil {
+		return decimal.NullDecimal{}, err
 	}
-	if err != nil {
-		return decimal.NullDecimal{}, fmt.Errorf("read the rate of %s on %s: %w", currency, on.Format(time.DateOnly), err)
-	}
-	return rate, nil
+	return decimal.NewNullDecimal(rate.Value), nil
 }
 
 // Save saves p with the time of saving now. A price of the same asset on the
