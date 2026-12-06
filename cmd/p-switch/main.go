@@ -27,6 +27,7 @@ import (
 	"github.com/mkuri/p-switch/internal/dashboard"
 	"github.com/mkuri/p-switch/internal/monitor"
 	"github.com/mkuri/p-switch/internal/platform/healthchecks"
+	"github.com/mkuri/p-switch/internal/platform/mufgfund"
 	"github.com/mkuri/p-switch/internal/price"
 )
 
@@ -178,6 +179,14 @@ var workerJobs []job.Job
 // the assets with the price method source.
 const retrievePricesName = "retrieve-prices"
 
+// mufgFundSource is the name of the price source of the fund API of
+// Mitsubishi UFJ Asset Management, as an asset definition names it.
+const mufgFundSource = "mufg_fund_api"
+
+// mufgFundURL is the base address of the fund API of Mitsubishi UFJ Asset
+// Management.
+const mufgFundURL = "https://developer.am.mufg.jp"
+
 // estimatePricesName is the name of the job that saves the estimated prices of
 // today.
 const estimatePricesName = "estimate-prices"
@@ -192,14 +201,14 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	// hold their work by then.
 	var prices *price.Service
 	var healthcheck job.Job
+	sources := map[string]price.Source{mufgFundSource: mufgfund.New(mufgFundURL)}
 	// retrieve-prices comes before estimate-prices, so that an estimate of
-	// the same set time can use a retrieved price. No adapter of a source
-	// exists yet, so retrieve-prices has no source. daily-healthcheck is the
+	// the same set time can use a retrieved price. daily-healthcheck is the
 	// last job, so that the jobs with the same set time run before it and it
 	// sees their runs.
 	jobs := append(slices.Clone(workerJobs), job.Job{
 		Name: retrievePricesName,
-		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, nil) },
+		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources) },
 	}, job.Job{
 		Name: estimatePricesName,
 		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },
