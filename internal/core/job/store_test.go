@@ -101,6 +101,46 @@ func TestRun_RecordsEachRun(t *testing.T) {
 	}
 }
 
+func TestRun_AfterTheStop(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := NewStore(db)
+
+	for _, tt := range []struct {
+		name     string
+		err      error
+		wantRows int
+	}{
+		{"returns-nil", nil, 1},
+		{"returns-error", errors.New("made-up stop"), 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			run(ctx, store, Job{Name: tt.name, Run: func(ctx context.Context) error {
+				// The termination signal comes during the run.
+				cancel()
+				<-ctx.Done()
+				return tt.err
+			}})
+			var got []recordedRun
+			for _, r := range recordedRuns(t, db) {
+				if r.jobName == tt.name {
+					got = append(got, r)
+				}
+			}
+			if len(got) != tt.wantRows {
+				t.Fatalf("rows of the job: %v, want %d", got, tt.wantRows)
+			}
+			if tt.wantRows == 1 && got[0].result != "success" {
+				t.Errorf("result = %q, want success", got[0].result)
+			}
+		})
+	}
+}
+
 func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
 	if err != nil {
@@ -123,8 +163,7 @@ func TestRun_CatchesUpFromTheRecords(t *testing.T) {
 
 	// startOnce runs worker once with the records, and returns the number of
 	// starts of the job prices. When the job starts, startOnce waits for the
-	// row of the run before it stops worker, because the write of the row
-	// uses the context of worker. When the job does not start within wait,
+	// row of the run before it stops worker. When the job does not start within wait,
 	// startOnce stops worker. When wantRun is false, a read of the records
 	// that lasts longer than wait ends with context.Canceled, and startOnce
 	// accepts that error.

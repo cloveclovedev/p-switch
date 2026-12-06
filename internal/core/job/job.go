@@ -24,6 +24,8 @@ type Job struct {
 	// Name is the name of the job in the settings.
 	Name string
 	// Run does the work of the job. An error means that the run failed.
+	// When ctx ends, Run stops its work and returns. An error after the end
+	// of ctx means that the run stopped.
 	Run func(context.Context) error
 }
 
@@ -149,7 +151,7 @@ func (s Schedule) Run(ctx context.Context, store *Store) error {
 // after the run. A job with no times never runs. A failed job, or a job that
 // panics, does not stop loop. Each run that ends adds one row to store. A
 // failed write of the row does not stop loop either. When ctx ends during a
-// run, loop returns after the job returns.
+// run, loop returns after the job returns, and starts no other job.
 func (s Schedule) loop(ctx context.Context, store *Store, lastStarts map[string]time.Time) {
 	start := time.Now()
 	next := make([]time.Time, len(s.Jobs))
@@ -222,7 +224,9 @@ func waitUntil(ctx context.Context, name string, at time.Time) bool {
 
 // run runs j once, logs the start and the end, and then adds the run to
 // store. A panic of j is a failure of the run, and the log holds its stack.
-// run logs a failed write of the run and returns.
+// An error that j returns after ctx ended makes a stopped run: run logs the
+// stop and adds no row, so the job runs again at the next start. run logs a
+// failed write of the run and returns.
 func run(ctx context.Context, store *Store, j Job) {
 	startedAt := time.Now()
 	slog.Info("job started", "job", j.Name)
@@ -233,15 +237,31 @@ func run(ctx context.Context, store *Store, j Job) {
 	switch {
 	case stack != nil:
 		slog.Error("job failed", "job", j.Name, "error", err, "stack", string(stack))
+	case err != nil && ctx.Err() != nil:
+		slog.Info("job stopped, so its run is not recorded", "job", j.Name, "error", err)
+		return
 	case err != nil:
 		slog.Error("job failed", "job", j.Name, "error", err)
 	default:
 		slog.Info("job ended", "job", j.Name)
 	}
+	recordCtx, cancel := recordContext(ctx)
+	defer cancel()
 	r := Run{JobName: j.Name, StartedAt: startedAt, EndedAt: endedAt, Err: err}
-	if err := store.Record(ctx, r); err != nil {
+	if err := store.Record(recordCtx, r); err != nil {
 		slog.Error("job run not recorded", "job", j.Name, "error", err)
 	}
+}
+
+// recordContext returns the context for the write of a finished run. The end
+// of ctx does not end it, so that a termination signal loses no row of a run
+// that ended. After ctx ended, the write has at most stopRecordLimit.
+func recordContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	detached := context.WithoutCancel(ctx)
+	if ctx.Err() != nil {
+		return context.WithTimeout(detached, stopRecordLimit)
+	}
+	return context.WithCancel(detached)
 }
 
 // call calls j.Run and recovers a panic of it. After a panic, it returns the
