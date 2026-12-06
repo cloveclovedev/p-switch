@@ -206,7 +206,7 @@ func writeError(action string, err error) error {
 
 // assetColumns are the columns that scanAsset reads, in its order.
 const assetColumns = `id, name, code, kind, price_method, coalesce(price_currency, ''), coalesce(price_source, ''),
-	estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on`
+	estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on, price_unit_size`
 
 // scanAsset reads the columns of assetColumns.
 func scanAsset(row interface{ Scan(dest ...any) error }) (AssetDefinition, error) {
@@ -216,7 +216,8 @@ func scanAsset(row interface{ Scan(dest ...any) error }) (AssetDefinition, error
 		coefficient decimal.NullDecimal
 		changedOn   sql.NullTime
 	)
-	err := row.Scan(&d.ID, &d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source, &base, &coefficient, &changedOn)
+	err := row.Scan(&d.ID, &d.Name, &d.Code, &d.Kind, &d.PriceMethod, &d.Currency, &d.Source, &base, &coefficient, &changedOn,
+		&d.PriceUnitSize)
 	if err != nil {
 		return AssetDefinition{}, err
 	}
@@ -320,9 +321,9 @@ func (s *Store) CreateAsset(ctx context.Context, d AssetDefinition) (int64, erro
 	var id int64
 	err := s.q.QueryRowContext(ctx,
 		`INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, price_source,
-			estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on, is_estimate)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9, $4 = 'estimate') RETURNING id`,
-		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn).Scan(&id)
+			estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on, is_estimate, price_unit_size)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9, $4 = 'estimate', $10) RETURNING id`,
+		d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn, d.PriceUnitSize).Scan(&id)
 	if err != nil {
 		return 0, assetWriteError("create an asset definition", err)
 	}
@@ -338,8 +339,8 @@ func (s *Store) UpdateAsset(ctx context.Context, d AssetDefinition) error {
 		`UPDATE asset_definitions SET name = $2, code = $3, kind = $4, price_method = $5,
 		price_currency = nullif($6, ''), price_source = nullif($7, ''),
 		estimate_base_id = $8, estimate_coefficient = $9, estimate_coefficient_changed_on = $10,
-		is_estimate = $5 = 'estimate' WHERE id = $1`,
-		d.ID, d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn)
+		is_estimate = $5 = 'estimate', price_unit_size = $11 WHERE id = $1`,
+		d.ID, d.Name, d.Code, d.Kind, d.PriceMethod, d.Currency, d.Source, base, coefficient, changedOn, d.PriceUnitSize)
 	if err != nil {
 		return assetWriteError(fmt.Sprintf("update the asset definition %d", d.ID), err)
 	}

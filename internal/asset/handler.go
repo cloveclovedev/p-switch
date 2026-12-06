@@ -397,9 +397,10 @@ func (h *Handler) renderAssets(w http.ResponseWriter, r *http.Request, status in
 	page.RenderStatus(w, h.assets, status, assetsData{Assets: defs, ByID: byID, Errors: messages})
 }
 
-// NewAsset answers GET /assets/new with an empty form.
+// NewAsset answers GET /assets/new with an empty form that holds the price
+// unit size 1.
 func (h *Handler) NewAsset(w http.ResponseWriter, r *http.Request) {
-	h.renderAssetForm(w, r, http.StatusOK, 0, AssetInput{}, nil)
+	h.renderAssetForm(w, r, http.StatusOK, 0, AssetInput{UnitSize: "1"}, nil)
 }
 
 // CreateAsset answers POST /assets. It saves the asset definition and
@@ -437,7 +438,7 @@ func (h *Handler) EditAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	in := AssetInput{
 		Name: d.Name, Code: d.Code, Kind: string(d.Kind), PriceMethod: string(d.PriceMethod),
-		Currency: string(d.Currency), Source: string(d.Source),
+		Currency: string(d.Currency), Source: string(d.Source), UnitSize: strconv.FormatInt(d.PriceUnitSize, 10),
 	}
 	if d.PriceMethod == PriceEstimate {
 		in.Base, in.Coefficient = strconv.FormatInt(d.BaseID, 10), d.Coefficient.String()
@@ -621,6 +622,7 @@ func assetInput(r *http.Request) AssetInput {
 		Source:      r.PostFormValue(FieldSource),
 		Base:        r.PostFormValue(FieldBase),
 		Coefficient: r.PostFormValue(FieldCoefficient),
+		UnitSize:    r.PostFormValue(FieldUnitSize),
 	}
 }
 

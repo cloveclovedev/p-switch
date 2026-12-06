@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,12 +43,12 @@ func TestAssetInput_Definition(t *testing.T) {
 	// same characters as the account name.
 	d, errs := AssetInput{
 		Name: "　Name ", Code: " ab-c1　", Kind: "crypto", PriceMethod: "exchange",
-		Currency: "EUR", Source: "unknown",
+		Currency: "EUR", Source: "unknown", UnitSize: " 10000 ",
 	}.Definition()
 	if errs != nil {
 		t.Fatalf("errors = %v, want none", errs)
 	}
-	want := AssetDefinition{Name: "Name", Code: "AB-C1", Kind: KindCrypto, PriceMethod: PriceExchange}
+	want := AssetDefinition{Name: "Name", Code: "AB-C1", Kind: KindCrypto, PriceMethod: PriceExchange, PriceUnitSize: 10000}
 	if d != want {
 		t.Errorf("definition = %+v, want %+v", d, want)
 	}
@@ -55,7 +56,7 @@ func TestAssetInput_Definition(t *testing.T) {
 
 func TestAssetInput_NamesEveryWrongField(t *testing.T) {
 	_, errs := AssetInput{PriceMethod: "source"}.Definition()
-	for _, field := range []string{FieldName, FieldCode, FieldKind, FieldCurrency, FieldSource} {
+	for _, field := range []string{FieldName, FieldCode, FieldKind, FieldCurrency, FieldSource, FieldUnitSize} {
 		if errs[field] == "" {
 			t.Errorf("errors = %v, want an error of %s", errs, field)
 		}
@@ -68,33 +69,33 @@ func TestAssetInput_NamesEveryWrongField(t *testing.T) {
 func TestAssetInput_Cash(t *testing.T) {
 	// The fixed price keeps only the currency.
 	d, errs := AssetInput{
-		Name: "Cash", Code: " jpy ", Kind: "cash", PriceMethod: "fixed", Currency: "JPY", Source: "yahoo_finance",
+		Name: "Cash", Code: " jpy ", Kind: "cash", PriceMethod: "fixed", Currency: "JPY", Source: "yahoo_finance", UnitSize: "1",
 	}.Definition()
 	if errs != nil {
 		t.Fatalf("errors = %v, want none", errs)
 	}
-	want := AssetDefinition{Name: "Cash", Code: "JPY", Kind: KindCash, PriceMethod: PriceFixed, Currency: CurrencyJPY}
+	want := AssetDefinition{Name: "Cash", Code: "JPY", Kind: KindCash, PriceMethod: PriceFixed, Currency: CurrencyJPY, PriceUnitSize: 1}
 	if d != want {
 		t.Errorf("definition = %+v, want %+v", d, want)
 	}
 }
 
 func TestAssetInput_RulesOfCash(t *testing.T) {
-	cash := AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "fixed", Currency: "JPY"}
+	cash := AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "fixed", Currency: "JPY", UnitSize: "1"}
 	tests := []struct {
 		name  string
 		in    AssetInput
 		field string
 	}{
-		{"fixed with stock", AssetInput{Name: "Stock", Code: "JPY", Kind: "stock", PriceMethod: "fixed", Currency: "JPY"}, FieldPriceMethod},
-		{"fixed with other", AssetInput{Name: "Other", Code: "EX01", Kind: "other", PriceMethod: "fixed", Currency: "USD"}, FieldPriceMethod},
-		{"cash with exchange", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "exchange"}, FieldPriceMethod},
-		{"cash with source", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "source", Currency: "JPY", Source: "yahoo_finance"}, FieldPriceMethod},
-		{"cash with manual", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "manual", Currency: "JPY"}, FieldPriceMethod},
-		{"cash with USD code and JPY", AssetInput{Name: "Cash", Code: "USD", Kind: "cash", PriceMethod: "fixed", Currency: "JPY"}, FieldCode},
-		{"cash with another code", AssetInput{Name: "Cash", Code: "EUR", Kind: "cash", PriceMethod: "fixed", Currency: "USD"}, FieldCode},
-		{"fixed without currency", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "fixed"}, FieldCurrency},
-		{"fixed with EUR", AssetInput{Name: "Cash", Code: "EUR", Kind: "cash", PriceMethod: "fixed", Currency: "EUR"}, FieldCurrency},
+		{"fixed with stock", AssetInput{Name: "Stock", Code: "JPY", Kind: "stock", PriceMethod: "fixed", Currency: "JPY", UnitSize: "1"}, FieldPriceMethod},
+		{"fixed with other", AssetInput{Name: "Other", Code: "EX01", Kind: "other", PriceMethod: "fixed", Currency: "USD", UnitSize: "1"}, FieldPriceMethod},
+		{"cash with exchange", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "exchange", UnitSize: "1"}, FieldPriceMethod},
+		{"cash with source", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "source", Currency: "JPY", Source: "yahoo_finance", UnitSize: "1"}, FieldPriceMethod},
+		{"cash with manual", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "manual", Currency: "JPY", UnitSize: "1"}, FieldPriceMethod},
+		{"cash with USD code and JPY", AssetInput{Name: "Cash", Code: "USD", Kind: "cash", PriceMethod: "fixed", Currency: "JPY", UnitSize: "1"}, FieldCode},
+		{"cash with another code", AssetInput{Name: "Cash", Code: "EUR", Kind: "cash", PriceMethod: "fixed", Currency: "USD", UnitSize: "1"}, FieldCode},
+		{"fixed without currency", AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "fixed", UnitSize: "1"}, FieldCurrency},
+		{"fixed with EUR", AssetInput{Name: "Cash", Code: "EUR", Kind: "cash", PriceMethod: "fixed", Currency: "EUR", UnitSize: "1"}, FieldCurrency},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,7 +112,7 @@ func TestAssetInput_RulesOfCash(t *testing.T) {
 
 func TestAssetInput_CashCodeWithAnotherMethod(t *testing.T) {
 	// Rule 3 does not wait for the method fixed, so the page names both fields.
-	_, errs := AssetInput{Name: "Cash", Code: "USD", Kind: "cash", PriceMethod: "manual", Currency: "JPY"}.Definition()
+	_, errs := AssetInput{Name: "Cash", Code: "USD", Kind: "cash", PriceMethod: "manual", Currency: "JPY", UnitSize: "1"}.Definition()
 	if len(errs) != 2 || errs[FieldPriceMethod] == "" || errs[FieldCode] == "" {
 		t.Errorf("errors = %v, want errors of the method and the code", errs)
 	}
@@ -119,9 +120,50 @@ func TestAssetInput_CashCodeWithAnotherMethod(t *testing.T) {
 
 func TestAssetInput_RulesOfCashNeedARightKind(t *testing.T) {
 	// A wrong kind names only the kind, not the method fixed.
-	_, errs := AssetInput{Name: "Unknown", Code: "JPY", Kind: "commodity", PriceMethod: "fixed", Currency: "JPY"}.Definition()
+	_, errs := AssetInput{Name: "Unknown", Code: "JPY", Kind: "commodity", PriceMethod: "fixed", Currency: "JPY", UnitSize: "1"}.Definition()
 	if len(errs) != 1 || errs[FieldKind] == "" {
 		t.Errorf("errors = %v, want only an error of the kind", errs)
+	}
+}
+
+func TestAssetInput_UnitSize(t *testing.T) {
+	stock := AssetInput{Name: "Stock", Code: "EX01", Kind: "stock", PriceMethod: "manual", Currency: "JPY"}
+	for _, s := range []string{"1", "10000", " 10000 ", "0010", "0000010000",
+		strings.Repeat("0", 100) + strings.Repeat("9", MaxUnitSizeDigits)} {
+		in := stock
+		in.UnitSize = s
+		d, errs := in.Definition()
+		if errs != nil {
+			t.Errorf("errors = %v for %q, want none", errs, s)
+			continue
+		}
+		if want, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64); d.PriceUnitSize != want {
+			t.Errorf("price unit size = %d for %q, want %d", d.PriceUnitSize, s, want)
+		}
+	}
+	for _, s := range []string{"", " ", "0", "00", "-1", "+1", "1.5", "1e3", "1,000", "abc", "１００", "1 0",
+		"1" + strings.Repeat("0", MaxUnitSizeDigits)} {
+		in := stock
+		in.UnitSize = s
+		if _, errs := in.Definition(); len(errs) != 1 || errs[FieldUnitSize] == "" {
+			t.Errorf("errors = %v for %q, want only an error of the price unit size", errs, s)
+		}
+	}
+}
+
+func TestAssetInput_UnitSizeOfFixed(t *testing.T) {
+	cash := AssetInput{Name: "Cash", Code: "JPY", Kind: "cash", PriceMethod: "fixed", Currency: "JPY", UnitSize: "10000"}
+	if _, errs := cash.Definition(); len(errs) != 1 || errs[FieldUnitSize] == "" {
+		t.Errorf("errors = %v, want only an error of the price unit size", errs)
+	}
+	// Only the method fixed needs 1.
+	for _, in := range []AssetInput{
+		{Name: "Fund", Code: "EX01", Kind: "mixed", PriceMethod: "source", Currency: "JPY", Source: "mufg_fund_api", UnitSize: "10000"},
+		{Name: "Coin", Code: "EX02", Kind: "crypto", PriceMethod: "exchange", UnitSize: "10000"},
+	} {
+		if _, errs := in.Definition(); errs != nil {
+			t.Errorf("errors = %v for %+v, want none", errs, in)
+		}
 	}
 }
 
