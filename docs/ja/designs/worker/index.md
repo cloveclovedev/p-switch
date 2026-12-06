@@ -111,7 +111,7 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 
 ### ジョブは名前と関数で、一覧は`cmd/p-switch`が持つ
 
-ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を持つ。`worker`は起動するときに、データベースを使うジョブ`estimate-prices`（[価格の設計](../price/index.md)）と、その最後に`daily-healthcheck`を足す。2つのジョブは、照らしたあとに開くデータベースを使う。
+ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を持つ。`worker`は起動するときに、データベースを使うジョブ`retrieve-prices`と`estimate-prices`（[価格の設計](../price/index.md)）と、その最後に`daily-healthcheck`を足す。3つのジョブは、照らしたあとに開くデータベースを使う。
 
 `worker`は起動するときに、`job.Plan`で一覧を設定の`[worker.jobs]`と照らす。
 
