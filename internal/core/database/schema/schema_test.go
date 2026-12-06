@@ -30,7 +30,8 @@ import (
 )
 
 // atlasImage is the only version of Atlas that the project runs. The FROM line
-// of Dockerfile.migrate names the same image, and a test checks it.
+// of Dockerfile.migrate names the same image with its digest, and a test
+// checks it.
 const atlasImage = "arigaio/atlas:1.4.2-community"
 
 // timeout only bounds a test that would otherwise hang.
@@ -46,7 +47,18 @@ func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 	var images []string
 	for line := range strings.Lines(string(data)) {
 		if fields := strings.Fields(line); len(fields) > 0 && strings.EqualFold(fields[0], "FROM") {
-			images = append(images, strings.Join(fields[1:], " "))
+			// The image is the first field after the flags. The digest after
+			// "@" pins the image; the tag names the version. The fields after
+			// the image stay, so that a stage name fails the test.
+			i := 1
+			for i < len(fields) && strings.HasPrefix(fields[i], "--") {
+				i++
+			}
+			rest := slices.Clone(fields[i:])
+			if len(rest) > 0 {
+				rest[0], _, _ = strings.Cut(rest[0], "@")
+			}
+			images = append(images, strings.Join(rest, " "))
 		}
 	}
 	if want := []string{atlasImage}; !slices.Equal(images, want) {

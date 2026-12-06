@@ -3,7 +3,7 @@
 # The CSS is the same on every platform, so this stage runs on the platform of
 # the builder. The checksums are those of the release page:
 # https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5
-FROM --platform=$BUILDPLATFORM alpine:3.23 AS css
+FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS css
 ARG BUILDARCH
 ARG TAILWIND_VERSION=v4.3.5
 ARG TAILWIND_SHA256_AMD64=bb050edd13f15006d872a9bb1772b908618a8df6806d30bf095cba26a09e640b
@@ -23,7 +23,7 @@ WORKDIR /src
 COPY internal/ internal/
 RUN tailwindcss --input internal/core/page/input.css --output /app.css --minify
 
-FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -33,7 +33,7 @@ COPY internal/ internal/
 COPY --from=css /app.css internal/core/page/static/app.css
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -o /p-switch ./cmd/p-switch
 
-FROM alpine:3.23
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 p-switch \
     && adduser -S -D -H -u 10001 -G p-switch p-switch \
