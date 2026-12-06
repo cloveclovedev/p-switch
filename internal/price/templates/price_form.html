@@ -1,0 +1,19 @@
+{{define "content"}}<h1>価格を編集する</h1>
+{{if .Errors}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
+{{end}}<p class="my-4">値だけを変えられます。資産、日付、通貨は変わりません。</p>
+<dl class="my-4 flex flex-col gap-2">
+<div><dt class="text-sm">資産</dt><dd class="wrap-anywhere">{{.Asset.Name}}（<code>{{.Asset.Code}}</code>）</dd></div>
+<div><dt class="text-sm">日付</dt><dd class="tabular-nums">{{.Price.PricedOn.Format "2006-01-02"}}</dd></div>
+<div><dt class="text-sm">通貨</dt><dd>{{.Price.Currency}}</dd></div>
+</dl>
+<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="/prices/{{.Price.ID}}">
+<div class="flex flex-col gap-1">
+<label for="value">値（{{.Price.Currency}}）</label>
+<input class="w-full border p-2 tabular-nums" id="value" name="value" type="text" inputmode="decimal" value="{{.Value}}" required{{with .Errors.value}} aria-invalid="true" aria-describedby="value-error"{{end}}>
+{{with .Errors.value}}<p class="text-red-700" id="value-error">{{.}}</p>
+{{end}}</div>
+<div class="flex flex-wrap items-center gap-4">
+<button class="border px-4 py-2" type="submit">保存する</button>
+<a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a>
+</div>
+</form>{{end}}

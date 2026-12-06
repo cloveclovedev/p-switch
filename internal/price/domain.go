@@ -17,8 +17,12 @@ var japan = time.FixedZone("JST", 9*60*60)
 
 // ErrNotFound means that no asset definition has the id. The price pages
 // also return it for an asset with the price method fixed, which has no saved
-// prices.
+// prices, and for an unknown price or a price of such an asset.
 var ErrNotFound = errors.New("price: not found")
+
+// ErrNotEditable means that the price has the record method automatic or
+// import, which a page cannot edit or delete.
+var ErrNotEditable = errors.New("price: price not editable")
 
 // errConstraint means that PostgreSQL refused a price for a constraint.
 var errConstraint = errors.New("price: constraint broken")
@@ -94,6 +98,7 @@ type Asset struct {
 
 // Price is one saved price of an asset.
 type Price struct {
+	ID int64
 	// PricedOn is the date of the price, at midnight in UTC.
 	PricedOn time.Time
 	Value    decimal.Decimal
@@ -115,6 +120,12 @@ func (p Price) Estimated() bool {
 	return p.BaseCode != ""
 }
 
+// Editable reports whether a page can edit and delete p: only a price of
+// manual entry.
+func (p Price) Editable() bool {
+	return p.Method == RecordManual
+}
+
 // RecordedAtJapan is the time of saving of p in Japan time, to the minute.
 func (p Price) RecordedAtJapan() string {
 	return p.RecordedAt.In(japan).Format("2006-01-02 15:04")
@@ -125,6 +136,12 @@ type AssetPrices struct {
 	Asset Asset
 	// Prices are in the order of the date, the newest first.
 	Prices []Price
+}
+
+// AssetPrice is one saved price with its asset definition.
+type AssetPrice struct {
+	Asset Asset
+	Price Price
 }
 
 // yen is the currency of the prices in yen, and of every rate.
