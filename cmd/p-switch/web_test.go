@@ -274,6 +274,57 @@ func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 	})
 }
 
+func TestWebHandler_RefusesFraming(t *testing.T) {
+	db, err := database.Open(unreachableDatabase(t), timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := webHandler(db)
+
+	for _, tt := range []struct {
+		name       string
+		method     string
+		path       string
+		header     map[string]string
+		wantStatus int
+		wantBody   string // empty: the body is not checked
+	}{
+		{"dashboard", http.MethodGet, "/", nil, http.StatusOK, ""},
+		// The image build adds app.css, which a fresh clone lacks. The status
+		// is 200 or 404, so only the headers are checked.
+		{"static path", http.MethodGet, "/static/app.css", nil, 0, ""},
+		{"liveness", http.MethodGet, "/livez", nil, http.StatusOK, "ok\n"},
+		{"readiness", http.MethodGet, "/readyz", nil, http.StatusServiceUnavailable, "not ready\n"},
+		{"unknown path", http.MethodGet, "/unknown", nil, http.StatusNotFound, "404 page not found\n"},
+		{"write from another site", http.MethodPost, "/accounts",
+			map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			for key, value := range tt.header {
+				req.Header.Set(key, value)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if tt.wantStatus != 0 && rec.Code != tt.wantStatus {
+				t.Errorf("%s %s = %d, want %d", tt.method, tt.path, rec.Code, tt.wantStatus)
+			}
+			if tt.wantBody != "" && rec.Body.String() != tt.wantBody {
+				t.Errorf("%s %s body = %q, want %q", tt.method, tt.path, rec.Body, tt.wantBody)
+			}
+			for key, want := range map[string]string{
+				"Content-Security-Policy": "frame-ancestors 'none'",
+				"X-Frame-Options":         "DENY",
+			} {
+				if got := rec.Result().Header.Values(key); len(got) != 1 || got[0] != want {
+					t.Errorf("%s %s: %s = %q, want %q", tt.method, tt.path, key, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestWeb_LimitsConnections(t *testing.T) {
 	accepted := make(chan struct{}, 10)
 	_, url := startWeb(t, silentDatabase(t, accepted))

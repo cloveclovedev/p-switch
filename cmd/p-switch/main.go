@@ -153,8 +153,20 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 
 // webHandler answers the requests of web. It refuses a write request that a
 // page of another site sends from the browser, before any route sees it.
+// Every response, the refusals included, forbids other sites to frame it.
 func webHandler(db *sql.DB) http.Handler {
-	return http.NewCrossOriginProtection().Handler(webRoutes(db))
+	return refuseFraming(http.NewCrossOriginProtection().Handler(webRoutes(db)))
+}
+
+// refuseFraming sets the headers that forbid the browser to show the
+// responses of next in a frame of any page.
+func refuseFraming(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		header.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // webRoutes holds the routes of web. The pages read and write db, and /readyz
