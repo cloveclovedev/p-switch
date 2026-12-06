@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="sans-serif" font-size="13">
+  <rect width="760" height="330" fill="#FFFFFF"/>
+  <text x="20" y="28" font-size="15" font-weight="bold">Which failed runs the next ping of daily-healthcheck covers</text>
+  <!-- Before -->
+  <text x="20" y="70" font-weight="bold">Before</text>
+  <line x1="40" y1="110" x2="720" y2="110" stroke="#000000" stroke-width="1.5"/>
+  <polygon points="720,105 730,110 720,115" fill="#000000"/>
+  <circle cx="110" cy="110" r="7" fill="#7AC17A" stroke="#000000"/>
+  <text x="60" y="140">daily-healthcheck</text><text x="60" y="155">success (ping sent)</text>
+  <circle cx="300" cy="110" r="7" fill="#999999" stroke="#000000"/>
+  <text x="250" y="140">other job failure</text>
+  <circle cx="480" cy="110" r="7" fill="#999999" stroke="#000000"/>
+  <text x="425" y="140">daily-healthcheck</text><text x="425" y="155">failure (ping failed)</text>
+  <circle cx="660" cy="110" r="7" fill="#FFFFFF" stroke="#000000"/>
+  <text x="625" y="140">next run</text>
+  <rect x="480" y="80" width="180" height="14" fill="#BBBBBB"/>
+  <text x="485" y="75">read window</text>
+  <text x="250" y="178" fill="#555555">The other job failure reaches no ping.</text>
+  <!-- After -->
+  <text x="20" y="215" font-weight="bold">After</text>
+  <line x1="40" y1="255" x2="720" y2="255" stroke="#000000" stroke-width="1.5"/>
+  <polygon points="720,250 730,255 720,260" fill="#000000"/>
+  <circle cx="110" cy="255" r="7" fill="#7AC17A" stroke="#000000"/>
+  <text x="60" y="285">daily-healthcheck</text><text x="60" y="300">success (ping sent)</text>
+  <circle cx="300" cy="255" r="7" fill="#999999" stroke="#000000"/>
+  <text x="250" y="285">other job failure</text>
+  <circle cx="480" cy="255" r="7" fill="#999999" stroke="#000000"/>
+  <text x="425" y="285">daily-healthcheck</text><text x="425" y="300">failure (ping failed)</text>
+  <circle cx="660" cy="255" r="7" fill="#FFFFFF" stroke="#000000"/>
+  <text x="625" y="285">next run</text>
+  <rect x="110" y="225" width="550" height="14" fill="#E03C3C"/>
+  <text x="115" y="220" fill="#E03C3C">read window: since the last successful run</text>
+  <text x="250" y="322" fill="#555555">The next /fail ping holds both failures.</text>
+</svg>
