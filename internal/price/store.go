@@ -195,7 +195,8 @@ func (s *Store) Save(ctx context.Context, p NewPrice) (bool, error) {
 
 // GetPrice returns the price of an asset with id, with its asset definition.
 // It returns ErrNotFound when no price of an asset has the id, also for the id
-// of a rate of a currency.
+// of a rate of a currency and of a price of an asset with the price method
+// fixed.
 func (s *Store) GetPrice(ctx context.Context, id int64) (AssetPrice, error) {
 	return s.getPrice(ctx, id, "")
 }
@@ -210,9 +211,10 @@ func (s *Store) LockPrice(ctx context.Context, id int64) (AssetPrice, error) {
 func (s *Store) getPrice(ctx context.Context, id int64, lock string) (AssetPrice, error) {
 	ap := AssetPrice{Price: Price{ID: id}}
 	// The join leaves out a rate of a currency, which has no asset definition.
+	// The price pages treat an asset with the price method fixed as unknown.
 	err := s.q.QueryRowContext(ctx, `SELECT a.id, a.name, a.code, a.price_method, coalesce(a.price_currency, 'JPY'),
 		p.priced_on, p.value, p.currency, p.record_method, coalesce(p.source, ''), p.recorded_at
-		FROM prices p JOIN asset_definitions a ON a.id = p.asset_definition_id WHERE p.id = $1`+lock, id).
+		FROM prices p JOIN asset_definitions a ON a.id = p.asset_definition_id WHERE p.id = $1 AND a.price_method <> 'fixed'`+lock, id).
 		Scan(&ap.Asset.ID, &ap.Asset.Name, &ap.Asset.Code, &ap.Asset.PriceMethod, &ap.Asset.Currency,
 			&ap.Price.PricedOn, &ap.Price.Value, &ap.Price.Currency, &ap.Price.Method, &ap.Price.Source, &ap.Price.RecordedAt)
 	if errors.Is(err, sql.ErrNoRows) {

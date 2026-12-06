@@ -168,13 +168,23 @@ func (h *Handler) EditPrice(w http.ResponseWriter, r *http.Request) {
 // manual entry and redirects to the prices of its asset, or answers 422 with
 // the form, the entered value, and the wrong field. It answers 404 when no
 // price of an asset has the id, and 409 when the price has the record method
-// automatic or import.
+// automatic or import. It checks the price (404, 409) before the body (400).
 func (h *Handler) UpdatePrice(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	value := r.PostFormValue(FieldValue)
+	if err := r.ParseForm(); err != nil {
+		ap, err := h.service.Price(r.Context(), id)
+		if err == nil && !ap.Price.Editable() {
+			err = ErrNotEditable
+		}
+		if !h.priceError(w, r, ap, err, notEditableTitle) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+		}
+		return
+	}
+	value := r.PostForm.Get(FieldValue)
 	ap, errs, err := h.service.EditPrice(r.Context(), id, value)
 	if h.priceError(w, r, ap, err, notEditableTitle) {
 		return

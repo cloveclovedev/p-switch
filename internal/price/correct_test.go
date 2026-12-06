@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -55,6 +56,15 @@ func (p *pricePages) checkPriceRow(t *testing.T, id int64, want savedPrice) {
 	if got, ok := p.priceRow(t, id); !ok || !got.equal(want) {
 		t.Errorf("price %d = %v (%v), want %v", id, got, ok, want)
 	}
+}
+
+// postRaw answers POST path with the raw body and returns the response.
+func (p *pricePages) postRaw(path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	p.mux.ServeHTTP(rec, req)
+	return rec
 }
 
 func priceAction(id int64) string {
@@ -112,7 +122,11 @@ func TestPriceCorrection_WrongValueAndUnknownID(t *testing.T) {
 		record_method, recorded_at) VALUES ('USD', '2026-02-02', 150, 'JPY', 'manual', now()) RETURNING id`).Scan(&rate); err != nil {
 		t.Fatal(err)
 	}
-	for _, base := range []string{priceAction(id + 1000), priceAction(rate), "/prices/0", "/prices/x"} {
+	// The price pages treat an asset with the price method fixed as unknown.
+	fixed := p.insertAsset(t, "Example Yen", "JPY", PriceFixed, 0)
+	fixedPrice := p.insertPrice(t, fixed, "2026-02-02", "1", "manual")
+	fixedBefore, _ := p.priceRow(t, fixedPrice)
+	for _, base := range []string{priceAction(id + 1000), priceAction(rate), priceAction(fixedPrice), "/prices/0", "/prices/x"} {
 		for _, path := range []string{base + "/edit", base + "/delete"} {
 			if rec := p.get(path); rec.Code != http.StatusNotFound {
 				t.Errorf("GET %s = %d, want %d", path, rec.Code, http.StatusNotFound)
@@ -124,7 +138,21 @@ func TestPriceCorrection_WrongValueAndUnknownID(t *testing.T) {
 			}
 		}
 	}
+	// The price comes first (404), then the body (400).
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{priceAction(id + 1000), http.StatusNotFound},
+		{priceAction(fixedPrice), http.StatusNotFound},
+		{priceAction(id), http.StatusBadRequest},
+	} {
+		if rec := p.postRaw(tc.path, "value=%zz"); rec.Code != tc.want {
+			t.Errorf("POST %s with an unreadable body = %d, want %d", tc.path, rec.Code, tc.want)
+		}
+	}
 	p.checkPriceRow(t, id, before)
+	p.checkPriceRow(t, fixedPrice, fixedBefore)
 	var n int
 	if err := p.db.QueryRowContext(t.Context(), `SELECT count(*) FROM prices WHERE id = $1 AND value = 150`, rate).Scan(&n); err != nil {
 		t.Fatal(err)
@@ -203,6 +231,9 @@ func TestPriceCorrection_OtherRecordMethods(t *testing.T) {
 				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), notManualMessage) {
 					t.Errorf("POST edit %q = %d %q, want %d with the reason", value, rec.Code, rec.Body, http.StatusConflict)
 				}
+			}
+			if rec := p.postRaw(priceAction(id), "value=%zz"); rec.Code != http.StatusConflict {
+				t.Errorf("POST edit with an unreadable body = %d, want %d", rec.Code, http.StatusConflict)
 			}
 			rec := p.post(priceAction(id)+"/delete", nil)
 			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), notManualMessage) {
