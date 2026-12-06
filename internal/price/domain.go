@@ -264,6 +264,20 @@ type Source interface {
 	Latest(ctx context.Context, code, currency string) (value decimal.Decimal, on time.Time, err error)
 }
 
+// waitRequest is an error of a source that asks the caller to wait before
+// the next call. An adapter returns such an error with the method
+// RetryAfter, so that it does not import this package.
+type waitRequest interface {
+	error
+	// RetryAfter is the time that the caller waits before the next call.
+	RetryAfter() time.Duration
+}
+
+// maxWait is the longest wait that the job takes for a source. A longer wait
+// is a failure of the asset, so that one asset does not hold the run for
+// long.
+const maxWait = 60 * time.Second
+
 // sourced is an asset definition with the price method source, with the
 // items that the retrieval of its price needs.
 type sourced struct {

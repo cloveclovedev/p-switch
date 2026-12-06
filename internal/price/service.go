@@ -127,7 +127,8 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 //
 //  1. It reads the asset definitions.
 //  2. It calls the source once for each asset definition, without the
-//     database.
+//     database. A source that asks to wait for 60 seconds or less gets one
+//     more call after the wait.
 //  3. It saves every price in one transaction.
 //
 // A price has the date and the value of the source, the price currency of
@@ -135,9 +136,10 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 // manual price of the same date stays, and an automatic one gets the new
 // value. An asset fails when its source returns an error, when sources has no
 // source with its name, when the value is 0 or less, or when the date is
-// zero or after today in Japan time. A failed asset gets no price, and the
-// other assets go on. An error of the database, also in the save of one
-// price, stops the run and saves nothing. The transaction locks the asset
+// zero or after today in Japan time. A request to wait longer than 60
+// seconds, and a second request to wait, are errors of the source. A failed
+// asset gets no price, and the other assets go on. An error of the database,
+// also in the save of one price, stops the run and saves nothing. The transaction locks the asset
 // definitions, and skips an asset whose source, code, or currency changed
 // during the calls. After the save, it returns one error that names each
 // failed asset by its source and code, with the reason. It saves nothing and
@@ -147,30 +149,9 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 	if err != nil {
 		return err
 	}
-	var (
-		prices   []NewPrice
-		failures []error
-	)
-	called := make(map[int64]sourced, len(assets))
-	on := today()
-	for _, a := range assets {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		p, err := retrieve(ctx, sources, a, on)
-		if ctx.Err() != nil {
-			// A source that stops for the end of ctx is not a failure of
-			// the asset.
-			return ctx.Err()
-		}
-		if err != nil {
-			slog.Error("no retrieved price", "asset_definition_id", a.AssetID,
-				"source", a.Source, "code", a.Code, "error", err)
-			failures = append(failures, fmt.Errorf("%s %s: %w", a.Source, a.Code, err))
-			continue
-		}
-		called[a.AssetID] = a
-		prices = append(prices, p)
+	prices, called, failures, err := callSources(ctx, sources, assets, today())
+	if err != nil {
+		return err
 	}
 	err = s.store.InTx(ctx, func(st *Store) error {
 		locked, err := st.LockSourcedAssets(ctx)
@@ -205,18 +186,80 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source)
 	return nil
 }
 
-// retrieve calls the source of a once and returns the price of a. today is
-// the day in Japan time, at midnight in UTC.
+// callSources is the second step of RetrievePrices: it calls the source of
+// each asset in assets, without the database. It returns the price of each
+// asset that did not fail, the asset definition of each such price by its id,
+// and one error for each failed asset. It returns the error of ctx when ctx
+// ends during the calls. today is the day in Japan time, at midnight in UTC.
+func callSources(ctx context.Context, sources map[string]Source, assets []sourced, today time.Time) ([]NewPrice, map[int64]sourced, []error, error) {
+	var (
+		prices   []NewPrice
+		failures []error
+	)
+	called := make(map[int64]sourced, len(assets))
+	for _, a := range assets {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, nil, err
+		}
+		p, err := retrieve(ctx, sources, a, today)
+		if ctx.Err() != nil {
+			// A source that stops for the end of ctx is not a failure of
+			// the asset.
+			return nil, nil, nil, ctx.Err()
+		}
+		if err != nil {
+			slog.Error("no retrieved price", "asset_definition_id", a.AssetID,
+				"source", a.Source, "code", a.Code, "error", err)
+			failures = append(failures, fmt.Errorf("%s %s: %w", a.Source, a.Code, err))
+			continue
+		}
+		called[a.AssetID] = a
+		prices = append(prices, p)
+	}
+	return prices, called, failures, nil
+}
+
+// retrieve calls the source of a and returns the price of a. When the source
+// asks to wait for maxWait or less, it waits that long and calls the source
+// once again. A longer wait, and a second request to wait, are errors.
+// It returns the error of ctx when ctx ends during the wait. today is the day
+// in Japan time, at midnight in UTC.
 func retrieve(ctx context.Context, sources map[string]Source, a sourced, today time.Time) (NewPrice, error) {
 	src, ok := sources[a.Source]
 	if !ok {
 		return NewPrice{}, errors.New("no source with this name")
 	}
 	value, on, err := src.Latest(ctx, a.Code, a.Currency)
+	var w waitRequest
+	if errors.As(err, &w) {
+		wait := w.RetryAfter()
+		if wait > maxWait {
+			return NewPrice{}, fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err)
+		}
+		if err := sleep(ctx, wait); err != nil {
+			return NewPrice{}, err
+		}
+		value, on, err = src.Latest(ctx, a.Code, a.Currency)
+		if errors.As(err, &w) {
+			return NewPrice{}, fmt.Errorf("the source asked to wait again after a wait of %s: %w", wait, err)
+		}
+	}
 	if err != nil {
 		return NewPrice{}, err
 	}
 	return a.Price(value, on, today)
+}
+
+// sleep waits for d, and returns the error of ctx when ctx ends first.
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // errRefused means that a field of the form is wrong.
