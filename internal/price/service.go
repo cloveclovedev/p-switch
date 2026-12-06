@@ -139,9 +139,9 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 // zero or after today in Japan time. A request to wait longer than 60
 // seconds, and a second request to wait, are errors of the source. A failed
 // asset gets no price, and the other assets go on. An error of the database,
-// also in the save of one price, stops the run and saves nothing. The transaction locks the asset
-// definitions, and skips an asset whose source, code, or currency changed
-// during the calls. After the save, it returns one error that names each
+// also in the save of one price, stops the run and saves nothing. The
+// transaction locks the asset definitions, and skips an asset whose source,
+// code, or currency changed during the calls. After the save, it returns one error that names each
 // failed asset by its source and code, with the reason. It saves nothing and
 // returns the error of ctx when ctx ends before the commit.
 func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source) error {
@@ -220,8 +220,8 @@ func callSources(ctx context.Context, sources map[string]Source, assets []source
 }
 
 // retrieve calls the source of a and returns the price of a. When the source
-// asks to wait for maxWait or less, it waits that long and calls the source
-// once again. A longer wait, and a second request to wait, are errors.
+// asks to wait for maxWait or less, it waits that long, at least minWait, and
+// calls the source once again. A longer wait, and a second request to wait, are errors.
 // It returns the error of ctx when ctx ends during the wait. today is the day
 // in Japan time, at midnight in UTC.
 func retrieve(ctx context.Context, sources map[string]Source, a sourced, today time.Time) (NewPrice, error) {
@@ -232,7 +232,9 @@ func retrieve(ctx context.Context, sources map[string]Source, a sourced, today t
 	value, on, err := src.Latest(ctx, a.Code, a.Currency)
 	var w waitRequest
 	if errors.As(err, &w) {
-		wait := w.RetryAfter()
+		// A wait of 0 or less, such as a time in the past, still gets the
+		// shortest wait.
+		wait := max(w.RetryAfter(), minWait)
 		if wait > maxWait {
 			return NewPrice{}, fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err)
 		}

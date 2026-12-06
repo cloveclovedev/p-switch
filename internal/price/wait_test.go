@@ -206,3 +206,31 @@ func TestCallSources_CallsOnceAndTwiceAfterAWait(t *testing.T) {
 		checkCalls(t, listed, map[string]int{"EXE": 2})
 	})
 }
+
+func TestCallSources_WaitOfZeroOrLessWaitsOneSecond(t *testing.T) {
+	for _, wait := range []time.Duration{0, -5 * time.Second} {
+		t.Run(wait.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				src := newAnsweringSource(map[string][]answer{
+					"EXF1": {{Err: waitError{wait}}, {Value: "12000"}},
+				})
+
+				prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), today())
+				if err != nil {
+					t.Fatalf("callSources = %v, want nil", err)
+				}
+
+				if len(prices) != 1 || len(failures) != 0 {
+					t.Errorf("callSources = %+v, %v, want one price and no failures", prices, failures)
+				}
+				calls := src.calls["EXF1"]
+				if len(calls) != 2 {
+					t.Fatalf("calls = %d, want 2", len(calls))
+				}
+				if got := calls[1].Sub(calls[0]); got != time.Second {
+					t.Errorf("time between the calls = %s, want 1s", got)
+				}
+			})
+		})
+	}
+}
