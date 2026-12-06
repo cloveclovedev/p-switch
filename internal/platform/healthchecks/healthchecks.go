@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mkuri/p-switch/internal/core/config"
 )
@@ -51,16 +52,21 @@ func New(cfg config.Healthchecks) (*Client, error) {
 	}, nil
 }
 
-// readPingKey returns the content of the file at path without the trailing
-// newlines. Every error names path.
+// readPingKey returns the content of the file at path without the white space
+// around it. A ping key has no white space, and a space would make every ping
+// fail with 404. Every error names path.
 func readPingKey(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("read the ping key file: %w", err)
 	}
-	key := strings.TrimRight(string(data), "\r\n")
+	key := strings.TrimSpace(string(data))
 	if key == "" {
 		return "", fmt.Errorf("ping key file %s is empty", path)
+	}
+	if strings.ContainsFunc(key, unicode.IsSpace) {
+		// The error leaves out the key, because it is a secret.
+		return "", fmt.Errorf("ping key file %s holds white space inside the key", path)
 	}
 	return key, nil
 }

@@ -54,8 +54,12 @@ func TestClient_SendsPings(t *testing.T) {
 	requests := make(chan request, 1)
 	srv := fakeServer(t, http.StatusOK, requests)
 	key := rand.Text()
-	// A trailing slash of the base address does not double the slash.
-	c := newClient(t, srv.URL+"/", key)
+	// A trailing slash of the base address does not double the slash. The
+	// white space around the key is not part of the key.
+	c, err := New(config.Healthchecks{PingURL: srv.URL + "/", PingKeyFile: writeKeyFile(t, " "+key+" \t\r\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if err := c.Success(t.Context(), "made-up-check"); err != nil {
 		t.Fatalf("Success = %v, want nil", err)
@@ -124,11 +128,16 @@ func TestNew_RejectsKeyFile(t *testing.T) {
 	}{
 		{"missing", filepath.Join(t.TempDir(), "missing")},
 		{"empty", writeKeyFile(t, "\n")},
+		{"only white space", writeKeyFile(t, " \t\n")},
+		{"white space inside", writeKeyFile(t, "made-up key\n")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := New(config.Healthchecks{PingURL: "https://hc-ping.invalid", PingKeyFile: tt.path})
 			if err == nil || !strings.Contains(err.Error(), tt.path) {
 				t.Errorf("New = %v, want an error that names %s", err, tt.path)
+			}
+			if err != nil && strings.Contains(err.Error(), "made-up key") {
+				t.Errorf("the error holds the key: %v", err)
 			}
 		})
 	}
