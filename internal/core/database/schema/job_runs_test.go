@@ -143,9 +143,11 @@ func TestJobRuns_RefusesWrongRows(t *testing.T) {
 	}
 }
 
-// TestJobRuns_TrimTheWhiteSpaceOfTheFailureReason keeps the list of white
-// space of the outside reason equal to the list of the failure reason.
-func TestJobRuns_TrimTheWhiteSpaceOfTheFailureReason(t *testing.T) {
+// TestJobRuns_TrimTheWhiteSpaceOfAccounts keeps the lists of white space of the
+// failure reason and the outside reason equal to the list of
+// accounts_name_trimmed, which TestAccounts_RefusesWhiteSpaceThatGoTrims keeps
+// equal to Go.
+func TestJobRuns_TrimTheWhiteSpaceOfAccounts(t *testing.T) {
 	db, ctx := openMigrated(t)
 
 	btrimList := regexp.MustCompile(`btrim\(\w+, '([^']*)'::text\)`)
@@ -162,9 +164,11 @@ func TestJobRuns_TrimTheWhiteSpaceOfTheFailureReason(t *testing.T) {
 		}
 		return m[0][1]
 	}
-	want := list("job_runs_failure_reason_not_empty")
-	if got := list("job_runs_outside_reason_not_empty"); got != want {
-		t.Errorf("list of job_runs_outside_reason_not_empty = %+q, want the list of job_runs_failure_reason_not_empty %+q", got, want)
+	want := list("accounts_name_trimmed")
+	for _, constraint := range []string{"job_runs_failure_reason_not_empty", "job_runs_outside_reason_not_empty"} {
+		if got := list(constraint); got != want {
+			t.Errorf("list of %s = %+q, want the list of accounts_name_trimmed %+q", constraint, got, want)
+		}
 	}
 }
 
