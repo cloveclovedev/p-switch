@@ -2,26 +2,34 @@ package schema_test
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io/fs"
+	"regexp"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/mkuri/p-switch/internal/core/database"
+	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
 // jobRunRow is a row of job_runs. A nil field is NULL.
 type jobRunRow struct {
 	jobName, startedAt, endedAt any
 	result, failureReason       any
+	outsideReason               any
 }
 
 const insertJobRun = `INSERT INTO job_runs (job_name, started_at, ended_at,
-	result, failure_reason) VALUES ($1, $2, $3, $4, $5)`
+	result, failure_reason, outside_reason) VALUES ($1, $2, $3, $4, $5, $6)`
 
 func insertJobRunRow(ctx context.Context, db *sql.DB, r jobRunRow) error {
 	_, err := db.ExecContext(ctx, insertJobRun, r.jobName, r.startedAt,
-		r.endedAt, r.result, r.failureReason)
+		r.endedAt, r.result, r.failureReason, r.outsideReason)
 	return err
 }
 
@@ -45,6 +53,12 @@ func TestJobRuns_AcceptsValidRows(t *testing.T) {
 		{"success", func(r *jobRunRow) {}},
 		{"failure with a reason", func(r *jobRunRow) { r.result, r.failureReason = "failure", "example error" }},
 		{"failure with a reason in spaces", func(r *jobRunRow) { r.result, r.failureReason = "failure", " example error\n" }},
+		{"failure with an outside reason", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", "example_job: timeout"
+		}},
+		{"failure with an outside reason in spaces", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", " example_job: timeout\n"
+		}},
 		{"same start and end", func(r *jobRunRow) { r.endedAt = r.startedAt }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -76,6 +90,19 @@ func TestJobRuns_RefusesWrongRows(t *testing.T) {
 		{"failure with a reason of spaces", func(r *jobRunRow) { r.result, r.failureReason = "failure", "   " }, "job_runs_failure_reason_not_empty"},
 		{"failure with a reason of a newline", func(r *jobRunRow) { r.result, r.failureReason = "failure", "\n" }, "job_runs_failure_reason_not_empty"},
 		{"failure with a reason of an ideographic space", func(r *jobRunRow) { r.result, r.failureReason = "failure", "\u3000" }, "job_runs_failure_reason_not_empty"},
+		{"success with an outside reason", func(r *jobRunRow) { r.outsideReason = "example_job: timeout" }, "job_runs_outside_reason_failure_only"},
+		{"failure with an empty outside reason", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", ""
+		}, "job_runs_outside_reason_not_empty"},
+		{"failure with an outside reason of spaces", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", "   "
+		}, "job_runs_outside_reason_not_empty"},
+		{"failure with an outside reason of a newline", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", "\n"
+		}, "job_runs_outside_reason_not_empty"},
+		{"failure with an outside reason of an ideographic space", func(r *jobRunRow) {
+			r.result, r.failureReason, r.outsideReason = "failure", "example error", "\u3000"
+		}, "job_runs_outside_reason_not_empty"},
 		{"start at minus infinity", func(r *jobRunRow) { r.startedAt = "-infinity" }, "job_runs_times_finite"},
 		{"end at infinity", func(r *jobRunRow) { r.endedAt = "infinity" }, "job_runs_times_finite"},
 		{"start and end at infinity", func(r *jobRunRow) { r.startedAt, r.endedAt = "infinity", "infinity" }, "job_runs_times_finite"},
@@ -113,5 +140,95 @@ func TestJobRuns_RefusesWrongRows(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("rows of job_runs = %d, want 0", n)
+	}
+}
+
+// TestJobRuns_TrimTheWhiteSpaceOfTheFailureReason keeps the list of white
+// space of the outside reason equal to the list of the failure reason.
+func TestJobRuns_TrimTheWhiteSpaceOfTheFailureReason(t *testing.T) {
+	db, ctx := openMigrated(t)
+
+	btrimList := regexp.MustCompile(`btrim\(\w+, '([^']*)'::text\)`)
+	list := func(constraint string) string {
+		t.Helper()
+		var expr string
+		if err := db.QueryRowContext(ctx, `SELECT pg_get_expr(conbin, conrelid) FROM pg_constraint
+			WHERE conname = $1`, constraint).Scan(&expr); err != nil {
+			t.Fatalf("expression of %s: %v", constraint, err)
+		}
+		m := btrimList.FindAllStringSubmatch(expr, -1)
+		if len(m) != 1 {
+			t.Fatalf("expression of %s = %q, want one btrim with a list", constraint, expr)
+		}
+		return m[0][1]
+	}
+	want := list("job_runs_failure_reason_not_empty")
+	if got := list("job_runs_outside_reason_not_empty"); got != want {
+		t.Errorf("list of job_runs_outside_reason_not_empty = %+q, want the list of job_runs_failure_reason_not_empty %+q", got, want)
+	}
+}
+
+// TestJobRuns_KeepTheRowsOfThePreviousVersion applies the migration of the
+// outside reason to a database that already holds runs. The rows stay, and the
+// statements of the previous version still work.
+func TestJobRuns_KeepTheRowsOfThePreviousVersion(t *testing.T) {
+	const outsideMigration = "migrations/20261206222545_job_runs_outside_reason.sql"
+	cfg := databasetest.Start(t, rand.Text())
+	files, err := fs.Glob(schema.Migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(file string) {
+		t.Helper()
+		sql, err := fs.ReadFile(schema.Migrations, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		databasetest.Exec(t, cfg, string(sql))
+	}
+	found := false
+	for _, file := range files { // fs.Glob sorts the names.
+		if file == outsideMigration {
+			found = true
+			break
+		}
+		run(file)
+	}
+	if !found {
+		t.Fatalf("no migration %s", outsideMigration)
+	}
+	databasetest.Exec(t, cfg, `INSERT INTO job_runs (job_name, started_at, ended_at, result,
+		failure_reason) VALUES
+		('example_job', '2026-01-15 03:00:00Z', '2026-01-15 03:00:05Z', 'success', NULL),
+		('example_job', '2026-01-16 03:00:00Z', '2026-01-16 03:00:05Z', 'failure', 'example error')`)
+	run(outsideMigration)
+
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	t.Cleanup(cancel)
+
+	// The insert of the previous worker, without the column outside_reason.
+	for _, r := range []jobRunRow{
+		validJobRun(),
+		{jobName: "example_job", startedAt: "2026-01-17 03:00:00Z", endedAt: "2026-01-17 03:00:05Z",
+			result: "failure", failureReason: "example error"},
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO job_runs (job_name, started_at, ended_at,
+			result, failure_reason) VALUES ($1, $2, $3, $4, $5)`,
+			r.jobName, r.startedAt, r.endedAt, r.result, r.failureReason); err != nil {
+			t.Errorf("insert of the previous version = %v, want nil", err)
+		}
+	}
+	var rows, withOutside int
+	if err := db.QueryRowContext(ctx, `SELECT count(*), count(outside_reason) FROM job_runs`).
+		Scan(&rows, &withOutside); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 4 || withOutside != 0 {
+		t.Errorf("rows = %d with %d outside reasons, want 4 with 0", rows, withOutside)
 	}
 }
