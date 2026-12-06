@@ -1,8 +1,14 @@
 package price
 
-import "context"
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+)
 
-// Service reads the prices for the pages.
+// Service reads the prices for the pages, and saves the prices of manual
+// entry.
 type Service struct {
 	store *Store
 }
@@ -10,6 +16,12 @@ type Service struct {
 // NewService returns a service that reads from store.
 func NewService(store *Store) *Service {
 	return &Service{store: store}
+}
+
+// today returns the day in Japan time, at midnight in UTC.
+func today() time.Time {
+	y, m, d := time.Now().In(japan).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Assets returns every asset definition except the price method fixed, in
@@ -31,4 +43,43 @@ func (s *Service) AssetPrices(ctx context.Context, id int64) (AssetPrices, error
 		return AssetPrices{}, err
 	}
 	return AssetPrices{Asset: a, Prices: prices}, nil
+}
+
+// errRefused means that a field of the form is wrong.
+var errRefused = errors.New("price: wrong fields")
+
+// SaveManual saves the price of manual entry that in describes for the asset
+// definition with id, in the currency of the asset. A price on the same date
+// gets the new value and time of saving, whatever its record method. When a
+// field is wrong, it saves nothing and returns the wrong fields. It returns
+// ErrNotFound when no asset definition has the id, or when the asset has the
+// price method fixed, also with wrong fields.
+func (s *Service) SaveManual(ctx context.Context, id int64, in PriceInput) (FieldErrors, error) {
+	var fieldErrs FieldErrors
+	err := s.store.InTx(ctx, func(st *Store) error {
+		// The lock keeps the price method and the currency of the asset
+		// until the end of the transaction.
+		a, err := st.LockAsset(ctx, id)
+		if err != nil {
+			return err
+		}
+		p, errs := in.Price(a, today())
+		if errs != nil {
+			fieldErrs = errs
+			return errRefused
+		}
+		return st.Save(ctx, p)
+	})
+	switch {
+	case errors.Is(err, errRefused):
+		return fieldErrs, nil
+	case errors.Is(err, errConflict):
+		// A deadlock or a serialization failure is temporary.
+		slog.Warn("price stopped by another transaction", "error", err)
+		return FieldErrors{FieldForm: "ほかの保存と重なったので、保存できませんでした。もう一度保存してください。"}, nil
+	case errors.Is(err, errConstraint):
+		slog.Warn("price refused by PostgreSQL", "error", err)
+		return FieldErrors{FieldValue: "この値は保存できませんでした。値を確かめて、もう一度入力してください。"}, nil
+	}
+	return nil, err
 }

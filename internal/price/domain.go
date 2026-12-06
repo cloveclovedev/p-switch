@@ -1,9 +1,13 @@
-// Package price shows the prices of the assets.
+// Package price shows the prices of the assets and saves them.
 package price
 
 import (
 	"errors"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 )
@@ -14,6 +18,13 @@ var japan = time.FixedZone("JST", 9*60*60)
 // ErrNotFound means that no asset definition with prices has the id: the id
 // is unknown, or the asset has the price method fixed.
 var ErrNotFound = errors.New("price: not found")
+
+// errConstraint means that PostgreSQL refused a price for a constraint.
+var errConstraint = errors.New("price: constraint broken")
+
+// errConflict means that PostgreSQL stopped a transaction for another
+// transaction at the same time, for example for a deadlock.
+var errConflict = errors.New("price: conflict with another transaction")
 
 // PriceMethod says how p-switch gets the price of an asset.
 type PriceMethod string
@@ -75,6 +86,9 @@ type Asset struct {
 	Name        string
 	Code        string
 	PriceMethod PriceMethod
+	// Currency is the currency of the prices of the asset: the price
+	// currency of the definition, or JPY for a definition without one.
+	Currency string
 }
 
 // Price is one saved price of an asset.
@@ -110,4 +124,104 @@ type AssetPrices struct {
 	Asset Asset
 	// Prices are in the order of the date, the newest first.
 	Prices []Price
+}
+
+// FieldErrors maps the name of a wrong field to its message for the user.
+type FieldErrors map[string]string
+
+// The names of the fields of the price form. FieldForm is the place of an
+// error of the whole form.
+const (
+	FieldDate  = "date"
+	FieldValue = "value"
+	FieldForm  = "form"
+)
+
+// MaxValueLength is the most characters of a value. It keeps the value far
+// inside the range of NUMERIC.
+const MaxValueLength = 100
+
+// plainNumber matches a number without an exponent, with an optional sign.
+var plainNumber = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
+
+// PriceInput is a price as the user entered it.
+type PriceInput struct {
+	Date  string
+	Value string
+}
+
+// NewPrice is a price of an asset before it is saved. The store sets the time
+// of saving.
+type NewPrice struct {
+	AssetID int64
+	// PricedOn is the date of the price, at midnight in UTC.
+	PricedOn time.Time
+	Value    decimal.Decimal
+	Currency string
+	Method   RecordMethod
+	// Source is empty for a price without a source.
+	Source string
+	// BaseID is the base asset of an estimated price, and 0 for a price that
+	// is not estimated. Coefficient is used only with a BaseID.
+	BaseID      int64
+	Coefficient decimal.Decimal
+}
+
+// Price returns the price of manual entry of a that in describes, or every
+// wrong field. today is the day in Japan time, at midnight in UTC. A date
+// after today is wrong.
+func (in PriceInput) Price(a Asset, today time.Time) (NewPrice, FieldErrors) {
+	errs := FieldErrors{}
+	on, msg := parseDate(in.Date, today)
+	if msg != "" {
+		errs[FieldDate] = msg
+	}
+	v, msg := parseValue(in.Value)
+	if msg != "" {
+		errs[FieldValue] = msg
+	}
+	if len(errs) > 0 {
+		return NewPrice{}, errs
+	}
+	return NewPrice{AssetID: a.ID, PricedOn: on, Value: v, Currency: a.Currency, Method: RecordManual}, nil
+}
+
+// parseDate returns the day in s, at midnight in UTC, or the message for a
+// wrong one. A day after today is wrong.
+func parseDate(s string, today time.Time) (time.Time, string) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, "日付を入力してください。"
+	}
+	d, err := time.Parse(time.DateOnly, s)
+	// PostgreSQL has no year 0.
+	if err != nil || d.Year() < 1 {
+		return time.Time{}, "日付は2026-01-31のような形で入力してください。"
+	}
+	if d.After(today) {
+		return time.Time{}, "日付には今日（" + today.Format(time.DateOnly) + "）までの日を入力してください。"
+	}
+	return d, ""
+}
+
+// parseValue returns the value in s, or the message for a wrong one. A value
+// is a plain decimal number greater than 0.
+func parseValue(s string) (decimal.Decimal, string) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return decimal.Decimal{}, "値を入力してください。"
+	case utf8.RuneCountInString(s) > MaxValueLength:
+		return decimal.Decimal{}, "値は" + strconv.Itoa(MaxValueLength) + "文字以内にしてください。"
+	case !plainNumber.MatchString(s):
+		return decimal.Decimal{}, "値は半角の数字と小数点で入力してください。"
+	}
+	v, err := decimal.NewFromString(s)
+	if err != nil {
+		return decimal.Decimal{}, "値は半角の数字と小数点で入力してください。"
+	}
+	if !v.IsPositive() {
+		return decimal.Decimal{}, "値は0より大きい数にしてください。"
+	}
+	return v, ""
 }
