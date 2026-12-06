@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"log/slog"
 	"slices"
@@ -449,6 +450,88 @@ func TestRun_StopsAfterTheRunningJob(t *testing.T) {
 			t.Errorf("loop returned at %v, want %v, after the running job", got, want)
 		}
 		checkStarts(t, r.got(), []start{{"stops-worker", time.Date(2000, 1, 1, 1, 0, 0, 0, time.UTC)}})
+	})
+}
+
+func TestRun_StoppedRunIsNotRecorded(t *testing.T) {
+	logged := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("stopped", func(ctx context.Context) error {
+				time.Sleep(time.Minute)
+				cancel()
+				<-ctx.Done()
+				return fmt.Errorf("made-up work: %w", ctx.Err())
+			}), times("01:00")},
+			{r.job("never-runs", nil), times("01:00")},
+		}}
+		s.loop(ctx, closedStore(t), startedAt(s, time.Now()))
+		checkStarts(t, r.got(), []start{{"stopped", time.Date(2000, 1, 1, 1, 0, 0, 0, time.UTC)}})
+	})
+	out := logged.String()
+	if want := `job stopped, so its run is not recorded job=stopped error="made-up work: context canceled"`; !strings.Contains(out, want) {
+		t.Errorf("log does not hold %q:\n%s", want, out)
+	}
+	// The closed store fails every write, so a write of the run would log it.
+	for _, unwanted := range []string{"job run not recorded", "job failed", "job ended"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("log holds %q for the stopped run:\n%s", unwanted, out)
+		}
+	}
+}
+
+func TestRun_RunThatSucceedsAfterTheStopIsRecorded(t *testing.T) {
+	logged := captureLog(t)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		var r recorder
+		s := Schedule{Location: time.UTC, Jobs: []Scheduled{
+			{r.job("finishes", func(ctx context.Context) error {
+				cancel()
+				<-ctx.Done()
+				return nil
+			}), times("01:00")},
+			{r.job("never-runs", nil), times("01:00")},
+		}}
+		s.loop(ctx, closedStore(t), startedAt(s, time.Now()))
+		checkStarts(t, r.got(), []start{{"finishes", time.Date(2000, 1, 1, 1, 0, 0, 0, time.UTC)}})
+	})
+	out := logged.String()
+	// The closed store fails the write, so the log shows that worker tried it.
+	for _, want := range []string{"job ended job=finishes", `job run not recorded job=finishes error="record the run of job \"finishes\": sql: database is closed"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log does not hold %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRecordContext(t *testing.T) {
+	t.Run("before the stop", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			recordCtx, recordCancel := recordContext(ctx)
+			defer recordCancel()
+			cancel()
+			if _, ok := recordCtx.Deadline(); ok || recordCtx.Err() != nil {
+				t.Errorf("record context: deadline %v, error %v, want no deadline and no end after the stop", ok, recordCtx.Err())
+			}
+		})
+	})
+	t.Run("after the stop", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			recordCtx, recordCancel := recordContext(ctx)
+			defer recordCancel()
+			if recordCtx.Err() != nil {
+				t.Fatalf("record context ended: %v", recordCtx.Err())
+			}
+			if deadline, ok := recordCtx.Deadline(); !ok || !deadline.Equal(time.Now().Add(5*time.Second)) {
+				t.Errorf("record context deadline = %v, %v, want 5 seconds from now", deadline, ok)
+			}
+		})
 	})
 }
 

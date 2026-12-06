@@ -104,7 +104,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		return err
 	}
 	if args[0] == "worker" {
-		schedule, err := job.Plan(workerJobs(), cfg.Worker)
+		schedule, err := job.Plan(workerJobs, cfg.Worker)
 		if err != nil {
 			return fmt.Errorf("settings file %s: %w", *configPath, err)
 		}
@@ -170,15 +170,14 @@ func webRoutes(db *sql.DB) *http.ServeMux {
 }
 
 // workerJobs is the list of the jobs that worker knows. The settings give each
-// job its times.
-func workerJobs() []job.Job {
-	return nil
-}
+// job its times. The test binary adds its own jobs before it runs main.
+var workerJobs []job.Job
 
 // worker connects to PostgreSQL and runs the jobs of schedule until ctx ends or
-// the process gets SIGTERM or SIGINT. It records each run in PostgreSQL. It
-// fails when PostgreSQL does not answer within limit, and when it cannot read
-// the run records at the start.
+// the process gets SIGTERM or SIGINT. It records each run in PostgreSQL. The
+// signal also ends the context of a running job, and worker waits until the
+// job returns, with no limit of its own. It fails when PostgreSQL does not
+// answer within limit, and when it cannot read the run records at the start.
 func worker(ctx context.Context, cfg config.Database, limit time.Duration, schedule job.Schedule) error {
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

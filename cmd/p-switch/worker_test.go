@@ -4,19 +4,24 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mkuri/p-switch/internal/core/config"
+	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
 	"github.com/mkuri/p-switch/internal/core/job"
 )
@@ -24,8 +29,12 @@ import (
 // envRunMain makes the test binary run main instead of the tests.
 const envRunMain = "P_SWITCH_TEST_RUN_MAIN"
 
+// envTestJob tells the job test-job what to do in a worker that a test starts.
+const envTestJob = "P_SWITCH_TEST_JOB"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(envRunMain) != "" {
+		workerJobs = append(workerJobs, testJobs(os.Getenv(envTestJob))...)
 		main()
 		return
 	}
@@ -36,9 +45,51 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// testJobs returns the jobs that the test binary adds to the list of worker.
+// The job test-job returns nil at once when mode is empty. Otherwise it logs
+// that it waits, and waits for the end of its context. Then it returns an
+// error when mode is "error-on-stop", and nil when mode is "nil-on-stop". The
+// job test-second-job returns nil at once.
+func testJobs(mode string) []job.Job {
+	return []job.Job{
+		{Name: "test-job", Run: func(ctx context.Context) error {
+			if mode == "" {
+				return nil
+			}
+			slog.Info("test job waits for the stop")
+			<-ctx.Done()
+			if mode == "error-on-stop" {
+				return fmt.Errorf("made-up work: %w", ctx.Err())
+			}
+			return nil
+		}},
+		{Name: "test-second-job", Run: func(context.Context) error { return nil }},
+	}
+}
+
 func writeDatabaseConfig(t *testing.T, db config.Database) string {
 	t.Helper()
-	return writeConfig(t, fmt.Sprintf(`
+	return writeConfig(t, workerConfig(db))
+}
+
+// writeJobConfig writes the settings of db with the test jobs. Both jobs have
+// a set time about 12 hours from now, so that only the missed runs start
+// during a test.
+func writeJobConfig(t *testing.T, db config.Database) string {
+	t.Helper()
+	at := time.Now().UTC().Add(12 * time.Hour).Format("15:04")
+	return writeConfig(t, workerConfig(db)+fmt.Sprintf(`
+[worker.jobs.test-job]
+times = [%q]
+
+[worker.jobs.test-second-job]
+times = [%q]
+`, at, at))
+}
+
+// workerConfig returns the settings of a worker that connects to db.
+func workerConfig(db config.Database) string {
+	return fmt.Sprintf(`
 [http]
 address = "127.0.0.1:0"
 
@@ -52,7 +103,7 @@ password_file = %q
 
 [worker]
 time_zone = "UTC"
-`, db.Host, db.Port, db.Name, db.User, db.SSLMode, db.PasswordFile))
+`, db.Host, db.Port, db.Name, db.User, db.SSLMode, db.PasswordFile)
 }
 
 // process is a p-switch that runs in its own process.
@@ -208,6 +259,89 @@ func TestWorker_ConnectsAndStopsOnSignal(t *testing.T) {
 			if strings.Contains(e.Error(), wrong) {
 				t.Errorf("an error text holds the password")
 			}
+		}
+	})
+}
+
+// jobRows returns the result of each row of job_runs by the name of the job.
+func jobRows(t *testing.T, db *sql.DB) map[string][]string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), `SELECT job_name, result FROM job_runs ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	results := make(map[string][]string)
+	for rows.Next() {
+		var name, result string
+		if err := rows.Scan(&name, &result); err != nil {
+			t.Fatal(err)
+		}
+		results[name] = append(results[name], result)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return results
+}
+
+func TestWorker_StopsTheRunningJobOnSignal(t *testing.T) {
+	cfg := databasetest.StartMigrated(t, rand.Text())
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	path := writeJobConfig(t, cfg)
+
+	// stopDuringJob starts worker with mode, sends SIGTERM while test-job
+	// waits, and checks the clean stop. Both jobs have no run at or after
+	// their last set time, so both are due at the signal. test-second-job
+	// must not start.
+	stopDuringJob := func(t *testing.T, mode string) string {
+		t.Helper()
+		p := startWorker(t, path, envTestJob+"="+mode)
+		p.waitLine(t, "test job waits for the stop")
+		p.signal(t, syscall.SIGTERM)
+		code, output := p.end(t)
+		if code != 0 || !strings.Contains(output, "worker stopped") {
+			t.Errorf("worker ended with code %d, want 0 and a clean stop:\n%s", code, output)
+		}
+		if strings.Contains(output, "job started job=test-second-job") {
+			t.Errorf("test-second-job started after the signal:\n%s", output)
+		}
+		return output
+	}
+
+	t.Run("error on stop", func(t *testing.T) {
+		output := stopDuringJob(t, "error-on-stop")
+		if !strings.Contains(output, "job stopped, so its run is not recorded job=test-job") {
+			t.Errorf("the output does not log the stopped run:\n%s", output)
+		}
+		if got := jobRows(t, db); len(got) != 0 {
+			t.Errorf("rows of job_runs after the stopped run: %v, want none", got)
+		}
+
+		// The stopped run left no row, so the next start runs test-job again.
+		p := startWorker(t, path)
+		p.waitLine(t, "job ended job=test-second-job")
+		p.signal(t, syscall.SIGTERM)
+		if code, output := p.end(t); code != 0 {
+			t.Errorf("worker ended with code %d, want 0:\n%s", code, output)
+		}
+		if got := jobRows(t, db)["test-job"]; !slices.Equal(got, []string{"success"}) {
+			t.Errorf("rows of test-job after the next start: %v, want one success", got)
+		}
+	})
+
+	t.Run("nil on stop", func(t *testing.T) {
+		if _, err := db.ExecContext(t.Context(), `DELETE FROM job_runs`); err != nil {
+			t.Fatal(err)
+		}
+		stopDuringJob(t, "nil-on-stop")
+		got := jobRows(t, db)
+		if want := map[string][]string{"test-job": {"success"}}; !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("rows of job_runs after the stop: %v, want %v", got, want)
 		}
 	})
 }
