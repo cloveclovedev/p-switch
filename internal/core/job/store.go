@@ -12,6 +12,9 @@ import (
 // does not answer keeps the next job waiting for at most this time.
 const recordLimit = 10 * time.Second
 
+// readLimit limits the read of the run records when worker starts.
+const readLimit = 10 * time.Second
+
 // emptyReason is the reason of a failure whose error has only white space as
 // its text. job_runs refuses an empty reason.
 const emptyReason = "error with no text"
@@ -56,4 +59,29 @@ func (s *Store) Record(ctx context.Context, r Run) error {
 		return fmt.Errorf("record the run of job %q: %w", r.JobName, err)
 	}
 	return nil
+}
+
+// LastStarts returns the latest started_at of each job in job_runs, by the
+// name of the job. A job with no row is not in the map.
+func (s *Store) LastStarts(ctx context.Context) (map[string]time.Time, error) {
+	ctx, cancel := context.WithTimeout(ctx, readLimit)
+	defer cancel()
+	rows, err := s.db.QueryContext(ctx, `SELECT job_name, max(started_at) FROM job_runs GROUP BY job_name`)
+	if err != nil {
+		return nil, fmt.Errorf("read the last runs of the jobs: %w", err)
+	}
+	defer rows.Close()
+	lastStarts := make(map[string]time.Time)
+	for rows.Next() {
+		var name string
+		var startedAt time.Time
+		if err := rows.Scan(&name, &startedAt); err != nil {
+			return nil, fmt.Errorf("read the last runs of the jobs: %w", err)
+		}
+		lastStarts[name] = startedAt
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the last runs of the jobs: %w", err)
+	}
+	return lastStarts, nil
 }
