@@ -50,9 +50,16 @@ func DailyHealthcheck(store *Store, settings config.Worker, pinger Pinger) Job {
 	}}
 }
 
+// reasonLines replaces each line break of a failure reason, so that each
+// problem stays on one line of the body.
+var reasonLines = strings.NewReplacer("\r\n", "; ", "\n", "; ", "\r", "; ")
+
 // findProblems returns one line for each failed run since the previous run of
 // the job, and for each other job of settings that missed its last set time
-// before now. The failed runs come first, in the order of their start.
+// at or before the set time of the job that is due at now. A set time after
+// that one can pass during another run, and its job then waits for its turn
+// after this job, so it is not missed. The failed runs come first, in the
+// order of their start.
 func findProblems(ctx context.Context, store *Store, settings config.Worker, now time.Time) ([]string, error) {
 	lastStarts, err := store.LastStarts(ctx)
 	if err != nil {
@@ -69,13 +76,18 @@ func findProblems(ctx context.Context, store *Store, settings config.Worker, now
 	var problems []string
 	for _, f := range failures {
 		problems = append(problems, fmt.Sprintf("failed: %s at %s: %s",
-			f.JobName, f.StartedAt.In(settings.Location).Format(time.RFC3339), f.Reason))
+			f.JobName, f.StartedAt.In(settings.Location).Format(time.RFC3339), reasonLines.Replace(f.Reason)))
+	}
+	due := previous(settings.Jobs[DailyHealthcheckName].TimesOfDay, settings.Location, now)
+	if due.IsZero() {
+		// The job runs without its own times only in a test.
+		due = now
 	}
 	for _, name := range slices.Sorted(maps.Keys(settings.Jobs)) {
 		if name == DailyHealthcheckName {
 			continue
 		}
-		if setTime, ok := missed(settings.Jobs[name].TimesOfDay, settings.Location, now, lastStarts[name]); ok {
+		if setTime, ok := missed(settings.Jobs[name].TimesOfDay, settings.Location, due, lastStarts[name]); ok {
 			problems = append(problems, fmt.Sprintf("missed: %s at %s: no run since the set time",
 				name, setTime.Format(time.RFC3339)))
 		}

@@ -46,11 +46,10 @@ func TestDailyHealthcheck(t *testing.T) {
 	store := NewStore(db)
 	now := time.Now()
 	// The set time of made-up-job passed about one hour ago, so a run in the
-	// last hour covers it.
-	setTime := now.UTC().Add(-time.Hour)
+	// last hour covers it. The set time of the job is now, so it is due.
 	settings := config.Worker{Location: time.UTC, Jobs: map[string]config.Job{
-		"made-up-job":        {TimesOfDay: []config.TimeOfDay{{Hour: setTime.Hour(), Minute: setTime.Minute()}}},
-		DailyHealthcheckName: {TimesOfDay: []config.TimeOfDay{{Hour: 7}}},
+		"made-up-job":        {TimesOfDay: []config.TimeOfDay{timeOfDay(now.Add(-time.Hour))}},
+		DailyHealthcheckName: {TimesOfDay: []config.TimeOfDay{timeOfDay(now)}},
 	}}
 	record := func(t *testing.T, name string, startedAt time.Time, err error) {
 		t.Helper()
@@ -65,9 +64,13 @@ func TestDailyHealthcheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runJob := func(t *testing.T, pinger Pinger) error {
+	runJobWith := func(t *testing.T, settings config.Worker, pinger Pinger) error {
 		t.Helper()
 		return DailyHealthcheck(store, settings, pinger).Run(t.Context())
+	}
+	runJob := func(t *testing.T, pinger Pinger) error {
+		t.Helper()
+		return runJobWith(t, settings, pinger)
 	}
 
 	t.Run("only successes", func(t *testing.T) {
@@ -88,7 +91,8 @@ func TestDailyHealthcheck(t *testing.T) {
 	t.Run("a failure", func(t *testing.T) {
 		reset(t)
 		// With no previous run of the job, it reads the last 24 hours.
-		record(t, "made-up-job", now.Add(-30*time.Minute), errors.New("made-up failure"))
+		// A reason with a line break stays on the line of its job.
+		record(t, "made-up-job", now.Add(-30*time.Minute), errors.New("made-up failure\nmade-up cause"))
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
 			t.Fatalf("Run = %v, want nil", err)
@@ -96,8 +100,12 @@ func TestDailyHealthcheck(t *testing.T) {
 		if len(p.pings) != 1 || !p.pings[0].fail || p.pings[0].slug != DailyHealthcheckName {
 			t.Fatalf("pings = %+v, want one failure ping to %s", p.pings, DailyHealthcheckName)
 		}
-		if body := p.pings[0].body; !strings.Contains(body, "made-up-job") || !strings.Contains(body, "made-up failure") {
+		body := p.pings[0].body
+		if !strings.Contains(body, "made-up-job") || !strings.Contains(body, "made-up failure; made-up cause") {
 			t.Errorf("body = %q, want the job name and the reason", body)
+		}
+		if n := strings.Count(body, "\n"); n != 1 {
+			t.Errorf("body = %q has %d lines, want one line for the one failure", body, n)
 		}
 	})
 
@@ -117,6 +125,25 @@ func TestDailyHealthcheck(t *testing.T) {
 		}
 	})
 
+	t.Run("a set time after the set time of the job", func(t *testing.T) {
+		reset(t)
+		// The set time of made-up-job passed after the set time of the job,
+		// for example during a long run of another job. made-up-job waits for
+		// its turn after the job, so it did not miss it.
+		later := config.Worker{Location: time.UTC, Jobs: map[string]config.Job{
+			"made-up-job":        {TimesOfDay: []config.TimeOfDay{timeOfDay(now.Add(-time.Hour))}},
+			DailyHealthcheckName: {TimesOfDay: []config.TimeOfDay{timeOfDay(now.Add(-2 * time.Hour))}},
+		}}
+		record(t, "made-up-job", now.Add(-3*time.Hour), nil)
+		var p fakePinger
+		if err := runJobWith(t, later, &p); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		if want := []ping{{slug: DailyHealthcheckName}}; !slices.Equal(p.pings, want) {
+			t.Errorf("pings = %+v, want %+v", p.pings, want)
+		}
+	})
+
 	t.Run("failed ping", func(t *testing.T) {
 		reset(t)
 		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
@@ -133,4 +160,10 @@ func TestDailyHealthcheck(t *testing.T) {
 			t.Errorf("Run = %v, want nil", err)
 		}
 	})
+}
+
+// timeOfDay returns the time of day of t in UTC.
+func timeOfDay(t time.Time) config.TimeOfDay {
+	t = t.UTC()
+	return config.TimeOfDay{Hour: t.Hour(), Minute: t.Minute()}
 }
