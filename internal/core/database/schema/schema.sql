@@ -32,6 +32,9 @@ CREATE TABLE asset_definitions (
   -- never an estimated asset, and a base cannot become one.
   is_estimate boolean NOT NULL,
   estimate_base_is_estimate boolean NOT NULL DEFAULT false,
+  -- The number of units that one price covers. A Japanese fund publishes
+  -- its NAV for 10,000 units.
+  price_unit_size integer NOT NULL DEFAULT 1,
   PRIMARY KEY (id),
   CONSTRAINT asset_definitions_code_key UNIQUE (code),
   CONSTRAINT asset_definitions_id_is_estimate_key UNIQUE (id, is_estimate),
@@ -54,7 +57,10 @@ CREATE TABLE asset_definitions (
   CONSTRAINT asset_definitions_estimate_coefficient_positive CHECK (estimate_coefficient > 0),
   CONSTRAINT asset_definitions_estimate_base_other CHECK (estimate_base_id <> id),
   CONSTRAINT asset_definitions_is_estimate_check CHECK (is_estimate = (price_method = 'estimate')),
-  CONSTRAINT asset_definitions_estimate_base_is_estimate_check CHECK (NOT estimate_base_is_estimate)
+  CONSTRAINT asset_definitions_estimate_base_is_estimate_check CHECK (NOT estimate_base_is_estimate),
+  CONSTRAINT asset_definitions_price_unit_size_positive CHECK (price_unit_size >= 1),
+  -- A fixed price is one unit of a currency, so it covers one unit.
+  CONSTRAINT asset_definitions_price_unit_size_fixed CHECK (price_method <> 'fixed' OR price_unit_size = 1)
 );
 
 CREATE TABLE holding_records (
