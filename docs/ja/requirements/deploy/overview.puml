@@ -4,9 +4,11 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-cloud "CI\n(builds the image)" as ci
-cloud "Registry" as registry
+actor "User" as user
+cloud "GitHub Actions\n(builds the images)" as ci
+artifact "Artifact\ncompose.yaml, images.tar, images.env" as artifact
 node "Home server" {
+  [home-infra deploy steps] as deploy
   package "p-switch (Docker Compose)" {
     [migrate (one-shot)] as migrate
     [web] as web
@@ -17,11 +19,13 @@ node "Home server" {
 node "Local machine" {
   [Same stack,\none command] as local
 }
-ci --> registry : image by digest
-registry --> migrate
-migrate --> db : before the switch
-migrate ..> web : then replace
-migrate ..> worker : then replace
+ci --> artifact
+user --> deploy : starts
+artifact --> deploy : fetched
+deploy --> migrate : 1. run once
+migrate --> db : compatible with\nthe previous version
+deploy ..> web : 2. replace only if\nmigrate succeeds
+deploy ..> worker
 web --> db
 worker --> db
 @enduml
