@@ -100,15 +100,24 @@ CREATE TABLE prices (
   CONSTRAINT prices_target_currency_check CHECK (target_currency IN ('JPY', 'USD')),
   CONSTRAINT prices_currency_check CHECK (currency IN ('JPY', 'USD')),
   CONSTRAINT prices_target_currency_other CHECK (target_currency <> currency),
+  -- A rate of a currency is always in yen, so one date has one rate.
+  CONSTRAINT prices_rate_in_yen CHECK (target_currency IS NULL OR currency = 'JPY'),
   CONSTRAINT prices_value_positive CHECK (value > 0),
   -- PostgreSQL orders NaN above Infinity, so the check refuses both.
   CONSTRAINT prices_value_finite CHECK (value < 'Infinity'),
   CONSTRAINT prices_record_method_check CHECK (record_method IN ('automatic', 'manual', 'import')),
   CONSTRAINT prices_source_not_empty CHECK (source <> ''),
+  -- The same list as accounts_name_trimmed.
+  CONSTRAINT prices_source_trimmed CHECK (source = btrim(source, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000')),
   CONSTRAINT prices_source_items CHECK (source IS NULL OR record_method = 'automatic'),
   -- An estimated price has both its base asset and its coefficient.
   CONSTRAINT prices_estimate_items CHECK ((estimate_base_id IS NULL) = (estimate_coefficient IS NULL)),
-  CONSTRAINT prices_estimate_coefficient_positive CHECK (estimate_coefficient > 0)
+  -- Only an automatic or imported price of an asset is an estimated price,
+  -- and its base is another asset.
+  CONSTRAINT prices_estimate_target CHECK (estimate_base_id IS NULL OR (record_method IN ('automatic', 'import') AND asset_definition_id IS NOT NULL AND estimate_base_id <> asset_definition_id)),
+  CONSTRAINT prices_estimate_coefficient_positive CHECK (estimate_coefficient > 0),
+  -- The same check as prices_value_finite.
+  CONSTRAINT prices_estimate_coefficient_finite CHECK (estimate_coefficient < 'Infinity')
 );
 
 -- One row is one finished run of a job. A run in progress has no row.

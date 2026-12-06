@@ -79,7 +79,7 @@ func TestPrices_AcceptsValidRows(t *testing.T) {
 		{"estimated price", estimatedPrice(ids["estimate"], ids["source"])},
 		{"automatic price with a source", func() priceRow {
 			r := assetPrice(ids["source"])
-			r.method, r.source, r.currency = "automatic", "example_source", "USD"
+			r.method, r.source = "automatic", "example_source"
 			return r
 		}()},
 		{"imported price", func() priceRow {
@@ -87,9 +87,9 @@ func TestPrices_AcceptsValidRows(t *testing.T) {
 			r.method = "import"
 			return r
 		}()},
-		{"rate of the yen in US dollars", func() priceRow {
-			r := currencyRate()
-			r.targetCurrency, r.currency, r.value = "JPY", "USD", "0.0066"
+		{"imported estimated price", func() priceRow {
+			r := estimatedPrice(ids["estimate"], ids["source"])
+			r.method, r.pricedOn = "import", "2026-01-16"
 			return r
 		}()},
 	} {
@@ -124,6 +124,7 @@ func TestPrices_RefusesWrongRows(t *testing.T) {
 		{"other target currency", func(r *priceRow) { r.assetID, r.targetCurrency = nil, "EUR" }, "23514", "prices_target_currency_check"},
 		{"other currency", func(r *priceRow) { r.currency = "EUR" }, "23514", "prices_currency_check"},
 		{"rate in its own currency", func(r *priceRow) { r.assetID, r.targetCurrency, r.currency = nil, "JPY", "JPY" }, "23514", "prices_target_currency_other"},
+		{"rate of the yen in US dollars", func(r *priceRow) { r.assetID, r.targetCurrency, r.currency = nil, "JPY", "USD" }, "23514", "prices_rate_in_yen"},
 		{"zero value", func(r *priceRow) { r.value = "0" }, "23514", "prices_value_positive"},
 		{"negative value", func(r *priceRow) { r.value = "-0.1" }, "23514", "prices_value_positive"},
 		{"negative infinity", func(r *priceRow) { r.value = "-Infinity" }, "23514", "prices_value_positive"},
@@ -131,12 +132,23 @@ func TestPrices_RefusesWrongRows(t *testing.T) {
 		{"NaN", func(r *priceRow) { r.value = "NaN" }, "23514", "prices_value_finite"},
 		{"other record method", func(r *priceRow) { r.method = "estimate" }, "23514", "prices_record_method_check"},
 		{"empty source", func(r *priceRow) { r.method, r.source = "automatic", "" }, "23514", "prices_source_not_empty"},
+		{"source with a leading space", func(r *priceRow) { r.method, r.source = "automatic", " example_source" }, "23514", "prices_source_trimmed"},
+		{"source with a trailing ideographic space", func(r *priceRow) { r.method, r.source = "automatic", "example_source　" }, "23514", "prices_source_trimmed"},
+		{"source of only spaces", func(r *priceRow) { r.method, r.source = "automatic", "   " }, "23514", "prices_source_trimmed"},
 		{"manual price with a source", func(r *priceRow) { r.source = "example_source" }, "23514", "prices_source_items"},
 		{"imported price with a source", func(r *priceRow) { r.method, r.source = "import", "example_source" }, "23514", "prices_source_items"},
 		{"estimate base without coefficient", func(r *priceRow) { r.method, r.estimateBaseID = "automatic", ids["source"] }, "23514", "prices_estimate_items"},
 		{"coefficient without estimate base", func(r *priceRow) { r.method, r.coefficient = "automatic", "0.98765" }, "23514", "prices_estimate_items"},
+		{"manual price with an estimate base", func(r *priceRow) { r.estimateBaseID, r.coefficient = ids["source"], "0.98765" }, "23514", "prices_estimate_target"},
+		{"rate with an estimate base", func(r *priceRow) {
+			*r = currencyRate()
+			r.pricedOn, r.estimateBaseID, r.coefficient = "2026-01-16", ids["source"], "0.98765"
+		}, "23514", "prices_estimate_target"},
+		{"asset as its own estimate base", func(r *priceRow) { *r = estimatedPrice(ids["estimate"], ids["estimate"]) }, "23514", "prices_estimate_target"},
 		{"zero coefficient", func(r *priceRow) { *r = estimatedPrice(ids["estimate"], ids["source"]); r.coefficient = "0" }, "23514", "prices_estimate_coefficient_positive"},
 		{"negative coefficient", func(r *priceRow) { *r = estimatedPrice(ids["estimate"], ids["source"]); r.coefficient = "-0.5" }, "23514", "prices_estimate_coefficient_positive"},
+		{"infinite coefficient", func(r *priceRow) { *r = estimatedPrice(ids["estimate"], ids["source"]); r.coefficient = "Infinity" }, "23514", "prices_estimate_coefficient_finite"},
+		{"NaN coefficient", func(r *priceRow) { *r = estimatedPrice(ids["estimate"], ids["source"]); r.coefficient = "NaN" }, "23514", "prices_estimate_coefficient_finite"},
 		{"asset that does not exist", func(r *priceRow) { r.assetID = int64(1 << 40) }, "23503", "prices_asset_definition_id_fkey"},
 		{"estimate base that does not exist", func(r *priceRow) {
 			*r = estimatedPrice(ids["estimate"], 0)

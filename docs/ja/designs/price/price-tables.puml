@@ -22,15 +22,16 @@ entity "prices" as prices #FFE0E0 {
   target_currency : text, JPY or USD
   * priced_on : date
   * value : numeric, above 0,\n  not NaN or Infinity
-  * currency : text, JPY or USD,\n  not the target currency
+  * currency : text, JPY or USD,\n  JPY for a rate of a currency
   * record_method : text,\n  automatic, manual, or import
-  source : text, not empty,\n  automatic only
+  source : text, not empty, trimmed,\n  automatic only
   estimate_base_id : bigint
-  estimate_coefficient : numeric, above 0
+  estimate_coefficient : numeric, above 0,\n  not NaN or Infinity
   * recorded_at : timestamptz
   --
   exactly one of asset_definition_id\n  and target_currency
   estimate_base_id and\n  estimate_coefficient together
+  estimate only for automatic or import\n  of an asset, base is another asset
   unique (asset_definition_id, priced_on)
   unique (target_currency, priced_on)
 }
