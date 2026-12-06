@@ -255,7 +255,8 @@ func run(ctx context.Context, store *Store, j Job) {
 
 // recordContext returns the context for the write of a finished run. The end
 // of ctx does not end it, so that a termination signal loses no row of a run
-// that ended. After ctx ended, the write has at most stopRecordLimit.
+// that ended, when the write ends within its limit. After ctx ended, the write
+// has at most stopRecordLimit.
 func recordContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	detached := context.WithoutCancel(ctx)
 	if ctx.Err() != nil {

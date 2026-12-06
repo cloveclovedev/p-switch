@@ -12,8 +12,9 @@ import (
 // does not answer keeps the next job waiting for at most this time.
 const recordLimit = 10 * time.Second
 
-// stopRecordLimit limits the write of a run record after the context of the
-// run ended, so that worker stops within stop_grace_period of compose.yaml.
+// stopRecordLimit limits the write of a run record that starts after the
+// context of the run ended, to help worker stop within stop_grace_period of
+// compose.yaml.
 const stopRecordLimit = 5 * time.Second
 
 // readLimit limits the read of the run records when worker starts.
