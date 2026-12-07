@@ -54,6 +54,14 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+# The first five bytes of the dump in the inbox. The dump has the mode 0600
+# and belongs to APP_UID, so only a container with that user reads it on Linux.
+dump_magic() {
+  docker run --rm --user "$APP_UID:$APP_GID" --read-only --network none \
+    --volume "$BACKUP_INBOX_DIR:/backup-inbox:ro" --entrypoint head \
+    "$P_SWITCH_IMAGE" -c 5 /backup-inbox/p-switch.dump 2>/dev/null || true
+}
+
 fail() {
   echo "FAIL: $1" >&2
   compose --profile ops logs --no-color >&2 || true
@@ -102,12 +110,12 @@ while :; do
 done
 [ "$result" = success ] || fail "the first run of dump-database ended with $result"
 # A dump in the custom format starts with PGDMP.
-[ "$(head -c 5 "$BACKUP_INBOX_DIR/p-switch.dump")" = PGDMP ] || fail "dump-database wrote no dump into the inbox"
+[ "$(dump_magic)" = PGDMP ] || fail "dump-database wrote no dump into the inbox"
 echo "ok: the first run of dump-database wrote the dump"
 
 rm -f "$BACKUP_INBOX_DIR/p-switch.dump"
 compose --profile ops run --rm export || fail "export failed"
-[ "$(head -c 5 "$BACKUP_INBOX_DIR/p-switch.dump")" = PGDMP ] || fail "export wrote no dump into the inbox"
+[ "$(dump_magic)" = PGDMP ] || fail "export wrote no dump into the inbox"
 echo "ok: export wrote the dump"
 
 echo "PASS: deploy/compose.yaml"
