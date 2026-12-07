@@ -35,7 +35,8 @@ RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -o /p
 
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 # export and the daily dump run pg_dump. Its major version must not be older
-# than the one of the server, postgres:18 in compose.yaml.
+# than the one of the server, postgres:18 in compose.yaml and
+# deploy/compose.yaml.
 RUN apk add --no-cache ca-certificates tzdata postgresql18-client \
     && addgroup -S -g 10001 p-switch \
     && adduser -S -D -H -u 10001 -G p-switch p-switch \

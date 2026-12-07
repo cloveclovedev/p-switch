@@ -1,0 +1,113 @@
+#!/bin/sh
+# Check the production Compose file deploy/compose.yaml on a developer machine.
+# Usage:
+#   scripts/check-deploy.sh    build both images, run the stack with made-up secrets, and remove everything after
+set -eu
+
+root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)"
+
+if [ $# -ne 0 ]; then
+  sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+fi
+
+command -v docker >/dev/null || { echo "error: docker is not installed" >&2; exit 1; }
+
+# A name of its own for each run, so that two runs stay apart.
+run_id="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+project="p-switch-check-$run_id"
+network="$project-edge"
+tmp="$(mktemp -d)"
+
+# The variables that home-infra sets. No image knows the UID and the GID.
+export P_SWITCH_IMAGE="$project-app"
+export P_SWITCH_MIGRATE_IMAGE="$project-migrate"
+export APP_UID=54321
+export APP_GID=54321
+export APP_SECRETS_DIR="$tmp/secrets"
+export BACKUP_INBOX_DIR="$tmp/inbox"
+export WEB_CGROUP_PARENT=
+
+# The stack of the check has no route out of the host: the network edge of the
+# check and the default network are internal. worker so sends no ping with the
+# made-up key; retrieve-prices and daily-healthcheck fail, and the check
+# ignores them.
+cat >"$tmp/check.yaml" <<YAML
+networks:
+  default:
+    internal: true
+  edge:
+    name: $network
+YAML
+
+compose() {
+  docker compose --project-name "$project" --project-directory "$root/deploy" \
+    --file "$root/deploy/compose.yaml" --file "$tmp/check.yaml" "$@"
+}
+
+cleanup() {
+  compose --profile ops down --volumes --remove-orphans >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  docker image rm "$P_SWITCH_IMAGE" "$P_SWITCH_MIGRATE_IMAGE" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+fail() {
+  echo "FAIL: $1" >&2
+  compose --profile ops logs --no-color >&2 || true
+  exit 1
+}
+
+# Made-up secrets. The user of the containers reads the mounted files.
+mkdir -p "$APP_SECRETS_DIR" "$BACKUP_INBOX_DIR"
+for name in postgres_password postgres_app_password healthchecks_ping_key; do
+  od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$APP_SECRETS_DIR/$name"
+  chmod 0644 "$APP_SECRETS_DIR/$name"
+done
+# The user of worker and export writes into the inbox.
+chmod 0777 "$BACKUP_INBOX_DIR"
+
+docker build --tag "$P_SWITCH_IMAGE" --file "$root/Dockerfile" "$root" || fail "the image of web, worker, and export did not build"
+docker build --tag "$P_SWITCH_MIGRATE_IMAGE" --file "$root/Dockerfile.migrate" "$root" || fail "the image of migrate did not build"
+docker network create --internal "$network" >/dev/null || fail "the network edge of the check was not created"
+
+compose --profile ops run --rm migrate || fail "migrate did not apply the migrations"
+compose up --detach --wait || fail "the stack did not start"
+
+services="$(compose ps --all --format '{{.Service}}')"
+if printf '%s\n' "$services" | grep -qx -e migrate -e export; then
+  fail "up without a profile started migrate or export"
+fi
+
+# home-infra's deploy steps wait for /readyz on p-switch-web:8080 in edge.
+deadline=$(($(date +%s) + 30))
+until docker run --rm --network "$network" --user "$APP_UID:$APP_GID" --read-only \
+  --entrypoint wget "$P_SWITCH_IMAGE" -q -O /dev/null http://p-switch-web:8080/readyz; do
+  [ "$(date +%s)" -lt "$deadline" ] || fail "/readyz on p-switch-web:8080 did not succeed within 30 seconds"
+  sleep 1
+done
+echo "ok: /readyz on p-switch-web:8080 in the network edge"
+
+# worker runs dump-database at the start, because the job has no run yet.
+deadline=$(($(date +%s) + 120))
+while :; do
+  result="$(compose exec -T postgres psql --username=p_switch --dbname=p_switch --tuples-only --no-align \
+    --command="SELECT result FROM job_runs WHERE job_name = 'dump-database' ORDER BY started_at LIMIT 1")" \
+    || fail "job_runs could not be read"
+  [ -n "$result" ] && break
+  [ "$(date +%s)" -lt "$deadline" ] || fail "dump-database did not run within 120 seconds"
+  sleep 2
+done
+[ "$result" = success ] || fail "the first run of dump-database ended with $result"
+# A dump in the custom format starts with PGDMP.
+[ "$(head -c 5 "$BACKUP_INBOX_DIR/p-switch.dump")" = PGDMP ] || fail "dump-database wrote no dump into the inbox"
+echo "ok: the first run of dump-database wrote the dump"
+
+rm -f "$BACKUP_INBOX_DIR/p-switch.dump"
+compose --profile ops run --rm export || fail "export failed"
+[ "$(head -c 5 "$BACKUP_INBOX_DIR/p-switch.dump")" = PGDMP ] || fail "export wrote no dump into the inbox"
+echo "ok: export wrote the dump"
+
+echo "PASS: deploy/compose.yaml"
