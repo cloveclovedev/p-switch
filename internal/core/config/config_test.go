@@ -386,3 +386,11 @@ func TestMigrateValidate_RejectsEmptySetting(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateValidate_RejectsAppUserSameAsUser(t *testing.T) {
+	m := Migrate{User: "test_owner", PasswordFile: "/o", AppUser: "test_owner", AppPasswordFile: "/a"}
+	err := m.Validate()
+	if err == nil || !strings.Contains(err.Error(), "the same as migrate.user") {
+		t.Errorf("Validate = %v, want an error on the same user", err)
+	}
+}

@@ -95,7 +95,8 @@ type Migrate struct {
 	AppPasswordFile string `toml:"app_password_file"`
 }
 
-// Validate reports the first empty setting of m.
+// Validate reports the first empty setting of m, and an app_user that is the
+// same as user.
 func (m Migrate) Validate() error {
 	for _, s := range []struct{ key, value string }{
 		{"user", m.User},
@@ -106,6 +107,11 @@ func (m Migrate) Validate() error {
 		if s.value == "" {
 			return fmt.Errorf("migrate.%s is empty", s.key)
 		}
+	}
+	// migrate would give the owner the password of app_password_file, and
+	// Atlas could not log in at the next run.
+	if m.AppUser == m.User {
+		return fmt.Errorf("migrate.app_user is %q, the same as migrate.user, want another user", m.AppUser)
 	}
 	return nil
 }
