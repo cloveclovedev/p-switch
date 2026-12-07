@@ -110,8 +110,8 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 	want := Config{
 		HTTP: HTTP{Address: ":8080"},
 		Database: Database{
-			Host: "postgres", Port: 5432, Name: "p_switch", User: "p_switch",
-			SSLMode: "disable", PasswordFile: "/run/secrets/postgres_password",
+			Host: "postgres", Port: 5432, Name: "p_switch", User: "p_switch_app",
+			SSLMode: "disable", PasswordFile: "/run/secrets/postgres_app_password",
 		},
 		Worker: Worker{TimeZone: "Asia/Tokyo", Jobs: map[string]Job{
 			"retrieve-prices":   {Times: []string{"06:15"}, TimesOfDay: []TimeOfDay{{Hour: 6, Minute: 15}}},

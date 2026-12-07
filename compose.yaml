@@ -44,8 +44,9 @@ services:
     build: .
     image: ${COMPOSE_PROJECT_NAME}-app
     command: ["web"]
+    # web and worker connect as p_switch_app, so they get only its password.
     secrets:
-      - postgres_password
+      - postgres_app_password
     ports:
       - "127.0.0.1::8080"
     depends_on:
@@ -66,7 +67,7 @@ services:
     # no ping, and Healthchecks.io notices the stop.
     restart: on-failure:3
     secrets:
-      - postgres_password
+      - postgres_app_password
     depends_on:
       postgres:
         condition: service_healthy
