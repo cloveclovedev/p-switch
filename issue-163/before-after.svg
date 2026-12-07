@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="900" height="420" fill="#ffffff"/>
+  <text x="200" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="650" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="420" y1="10" x2="420" y2="410" stroke="#999" stroke-dasharray="4 4"/>
+
+  <rect x="60" y="60" width="280" height="60" rx="6" fill="#f2f2f2" stroke="#555"/>
+  <text x="200" y="85" text-anchor="middle">image p-switch</text>
+  <text x="200" y="105" text-anchor="middle">web, worker, migrate (no pg_dump)</text>
+  <rect x="60" y="170" width="280" height="50" rx="6" fill="#f2f2f2" stroke="#555"/>
+  <text x="200" y="200" text-anchor="middle">PostgreSQL (postgres:18)</text>
+  <rect x="60" y="280" width="280" height="50" rx="6" fill="#ffffff" stroke="#555" stroke-dasharray="5 4"/>
+  <text x="200" y="310" text-anchor="middle">backup inbox: nothing written</text>
+  <text x="200" y="370" text-anchor="middle" fill="#555">p-switch has no dump</text>
+
+  <rect x="470" y="50" width="360" height="60" rx="6" fill="#f2f2f2" stroke="#555"/>
+  <text x="650" y="73" text-anchor="middle">image p-switch + PostgreSQL client 18</text>
+  <text x="650" y="95" text-anchor="middle" fill="#c62828" font-weight="bold">p-switch export (exit 0 or 1)</text>
+  <rect x="470" y="140" width="360" height="60" rx="6" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+  <text x="650" y="163" text-anchor="middle">internal/backup Dump</text>
+  <text x="650" y="185" text-anchor="middle">pg_dump -Fc --compress=0, pass file in /tmp</text>
+  <rect x="470" y="230" width="170" height="50" rx="6" fill="#f2f2f2" stroke="#555"/>
+  <text x="555" y="260" text-anchor="middle">PostgreSQL</text>
+  <rect x="660" y="230" width="170" height="50" rx="6" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+  <text x="745" y="252" text-anchor="middle">inbox/</text>
+  <text x="745" y="270" text-anchor="middle">p-switch.dump.partial</text>
+  <rect x="660" y="330" width="170" height="50" rx="6" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+  <text x="745" y="352" text-anchor="middle">inbox/</text>
+  <text x="745" y="370" text-anchor="middle">p-switch.dump</text>
+
+  <line x1="650" y1="110" x2="650" y2="138" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <line x1="580" y1="200" x2="560" y2="228" stroke="#333" marker-end="url(#a)"/>
+  <text x="520" y="218" fill="#333">reads as p_switch_app</text>
+  <line x1="720" y1="200" x2="740" y2="228" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="750" y="218" fill="#c62828">writes</text>
+  <line x1="745" y1="280" x2="745" y2="328" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="755" y="310" fill="#c62828">rename when complete</text>
+</svg>
