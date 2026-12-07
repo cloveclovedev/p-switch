@@ -20,7 +20,8 @@ The command builds the images and starts PostgreSQL. Then the service `migrate`
 applies the migrations, and `web` and `worker` start. The command prints the name
 of the Compose project and the address of the dashboard. It needs no
 production secret: it creates a random password of PostgreSQL in
-`.local/postgres-password`, which is not in git. Run it again after a change; the
+`.local/postgres-password`, and one of the database user `p_switch_app` in
+`.local/postgres-app-password`. Neither file is in git. Run it again after a change; the
 data stays. The address can change each time.
 
 The project is `p-switch-<branch>`, in lower case, with `-` in place of each
@@ -49,9 +50,11 @@ run `down --volumes` with that project name first, which deletes the data of bot
 
 ## Migrations
 
-The service `migrate` runs Atlas from `Dockerfile.migrate`. It applies the files
-of `internal/core/database/schema/migrations/` that the volume does not hold yet,
-then exits. `web` and `worker` start only after it exits with 0.
+The service `migrate` runs `p-switch migrate` from `Dockerfile.migrate`. It runs
+Atlas, which applies the files of `internal/core/database/schema/migrations/` that
+the volume does not hold yet. Then it sets the password of `p_switch_app` from
+`.local/postgres-app-password`, and exits. It sets the password at each run, so a
+new file of that password also works with a volume that exists. `web` and `worker` start only after it exits with 0.
 `scripts/up.sh` runs `migrate` as its own step, before Compose replaces `web` and
 `worker`. When `migrate` fails, `scripts/up.sh` ends with an error. A `web` and
 `worker` that already run keep running, also after a change of the image. Read

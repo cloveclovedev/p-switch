@@ -2,7 +2,7 @@
 
 Status: Draft
 
-p-switchをホームサーバで動かすための決めごとを書く。今は、PostgreSQLの2つのデータベースのユーザーと、マイグレーションのレビューで確かめることを書く。
+p-switchをホームサーバで動かすための決めごとを書く。今は、PostgreSQLの2つのデータベースのユーザーと、`p_switch_app`のパスワードの設定と、マイグレーションのレビューで確かめることを書く。
 
 ## 要件
 
@@ -43,8 +43,30 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 - 理由: スキーマが同じことを確かめるテストは、`pg_dump --schema-only`の出力を比べる。その出力には権限が出るので、`schema.sql`にも同じ文が要る。`atlas migrate diff`は、`schema.sql`のこの部分を無視する。
 - ロールはデータベースではなくサーバー全体のものなので、ロールがなければ作る（`DO`の中の`IF NOT EXISTS`）。同じサーバーの別のデータベースに同じマイグレーションを当てても、失敗しない。
 - そのあとの`ALTER ROLE`が、ロールの属性（`LOGIN`、`NOSUPERUSER`、`NOCREATEDB`、`NOCREATEROLE`）を決め直す。前からあったロールがほかの属性を持っていても、マイグレーションのあとは設計のとおりになる。`ALTER ROLE`と`GRANT`は、何度当てても同じ結果になる。
-- マイグレーションはパスワードを持たない。パスワードを決めるのは、あとのissueのデプロイの手順である。パスワードのないロールは、パスワードで認証する接続ではつなげない。
+- マイグレーションはパスワードを持たない。パスワードは、マイグレーションのあとに`migrate`が設定する（次の節）。パスワードのないロールは、パスワードで認証する接続ではつなげない。
 - テストでは、`databasetest.AppUser`が作り物のパスワードを渡し、そのユーザーの接続の設定を返す。
+
+### `p_switch_app`のパスワードは、`migrate`が毎回シークレットのファイルから設定する
+
+`migrate`サービスのエントリーポイントは`p-switch migrate`である。次の3つを順に行い、1つが失敗したら、残りを行わずに0以外のコードで終わる。
+
+1. `atlas migrate apply --env local`を子のプロセスとして動かす。Atlasは`atlas.hcl`の環境で、表を持つ`p_switch`としてつなぐ。
+2. `p_switch`としてつなぎ、`p_switch_app`のパスワードを`/run/secrets/postgres_app_password`のファイルから設定する。
+3. `p_switch_app`に、スキーマ`atlas_schema_revisions`の`USAGE`と、その表の`SELECT`を渡す。`p_switch_app`のダンプにも、当てたマイグレーションの記録が入る。
+
+設定は`config/p-switch.toml`の`[migrate]`にある（`user`、`password_file`、`app_user`、`app_password_file`）。接続先は`[database]`のホスト、ポート、データベース名、`ssl_mode`を使う。
+
+| 場合 | `p_switch_app`がパスワードを得る流れ |
+|---|---|
+| 新しいデータベース | 1でマイグレーション`*_app_user.sql`がパスワードのないロールを作り、2でファイルのパスワードが付く |
+| 既にあるボリューム | 1は当てていないマイグレーションだけを当てる。2がファイルのパスワードで、前のパスワードを置き換える |
+
+- 理由: パスワードをマイグレーションに書くと、gitとデータベースの記録に残る。`migrate`は表を持つユーザーを使う唯一のサービスで、どちらの場合も必ず動くので、毎回設定する。ファイルを変えて`migrate`を動かせば、パスワードが変わる。
+- 2の文は`ALTER ROLE p_switch_app PASSWORD '<検証子>'`である。検証子は、プロセスが`crypto/pbkdf2`で計算したSCRAM-SHA-256の形（`SCRAM-SHA-256$4096:<ソルト>$<StoredKey>:<ServerKey>`）で、ソルトは毎回乱数で作る。PostgreSQLはこの形の値をそのまま保存する。パスワードそのものは、文にも、ログにも、引数にも、環境変数にも入らない。
+- PostgreSQLはパスワードをSASLprepで正規化する。ASCIIのパスワードは変わらないので、検証子は印字できるASCIIのパスワードだけを受け付け、ほかの文字はエラーにする。`scripts/up.sh`が作るパスワードは16進数である。
+- ローカルの構成では、`scripts/up.sh`が`.local/postgres-app-password`を最初のパスワードと同じように乱数で作る。このファイルは既にあるボリュームでもなくしてよい。次の`migrate`が新しいファイルのパスワードを設定する。
+- Atlasのイメージ（`arigaio/atlas`）にはシェルがなく、Atlasは`/atlas`にある。`Dockerfile.migrate`は、ビルドの段で作った`p-switch`のバイナリと設定ファイルをAtlasのイメージに足す。イメージはパスワードを持たず、Composeが実行時にシークレットをマウントする。
+- 採らなかった案: パスワードを`psql`の`\password`や平文の`ALTER ROLE ... PASSWORD '<パスワード>'`で設定する。平文の文は、PostgreSQLのログや`pg_stat_activity`にパスワードを残しうる。
 
 ### あとから作る表にも、同じ権限が付く
 
@@ -68,4 +90,4 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 
 ## 未決事項
 
-- `p_switch_app`のパスワードを、新しいデータベースと既にあるローカルのボリュームでどう設定するか。あとのissueで決める。
+なし
