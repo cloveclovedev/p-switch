@@ -1,0 +1,32 @@
+@startuml production-compose
+title The production Compose file deploy/compose.yaml
+skinparam shadowing false
+hide circle
+hide methods
+allowmixing
+
+rectangle "Caddy of home-infra" as caddy
+folder "APP_SECRETS_DIR" as secrets
+folder "BACKUP_INBOX_DIR" as inbox
+
+rectangle "Compose project (no project, network, or volume name; no host port)" as project #FFE0E0 {
+  rectangle "web\nP_SWITCH_IMAGE\nlistens on 8080" as web
+  rectangle "worker\nP_SWITCH_IMAGE" as worker
+  rectangle "migrate (profile ops)\nP_SWITCH_MIGRATE_IMAGE" as migrate
+  rectangle "export (profile ops)\nP_SWITCH_IMAGE" as export
+  database "postgres\ntag and digest" as pg
+}
+
+caddy --> web : "network edge\np-switch-web:8080"
+web --> pg : "default network"
+worker --> pg
+migrate --> pg : "waits for healthy"
+export --> pg
+worker --> inbox : "p-switch.dump"
+export --> inbox : "p-switch.dump"
+secrets ..> pg : "postgres_password"
+secrets ..> migrate : "both passwords"
+secrets ..> web : "postgres_app_password"
+secrets ..> worker : "postgres_app_password\nhealthchecks_ping_key"
+secrets ..> export : "postgres_app_password"
+@enduml

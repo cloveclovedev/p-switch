@@ -115,6 +115,19 @@ docker build --tag p-switch .         # one image for web and worker, with the C
 `go run` outside the image serves the page without CSS, because the image build
 generates the CSS.
 
+## Check the production Compose file
+
+home-infra deploys p-switch with `deploy/compose.yaml`. Check the file on a
+developer machine:
+
+```sh
+scripts/check-deploy.sh    # needs Docker Compose; removes everything that it made
+```
+
+The script builds both images and runs the file with made-up secrets, a
+temporary backup inbox, and a UID and GID that no image knows. It checks
+`/readyz` on `p-switch-web:8080`, the first run of `dump-database`, and `export`.
+
 ## Documents
 
 The documents are in Japanese. Start at [docs/ja/requirements/index.md](docs/ja/requirements/index.md).
