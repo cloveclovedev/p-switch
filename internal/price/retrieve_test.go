@@ -3,6 +3,7 @@ package price
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,47 @@ func TestRetrievePrices_FailureOfOneAsset(t *testing.T) {
 	if strings.Contains(err.Error(), "EXF1") {
 		t.Errorf("RetrievePrices = %q, want no name of the saved asset", err)
 	}
+	wantExternal := []string{
+		"mufg_fund_api EXF2: error",
+		"mufg_fund_api EXF3: value not positive",
+		"mufg_fund_api EXF4: no date",
+		"mufg_fund_api EXF5: date after today",
+		"yahoo_finance EXE: no source",
+	}
+	if got := externalLines(t, err); !slices.Equal(got, wantExternal) {
+		t.Errorf("external reason = %q, want %q", got, wantExternal)
+	}
+}
+
+func TestRetrievePrices_ExternalReasonHoldsNoAmount(t *testing.T) {
+	p := newPricePages(t)
+	p.insertSourced(t, "EXF1", "mufg_fund_api", "JPY")
+	p.insertSourced(t, "EXF2", "mufg_fund_api", "JPY")
+	funds := newFakeSource(map[string]fakeQuote{
+		"EXF1": {Err: errors.New("made-up answer with the value 12345.678")},
+		"EXF2": {Value: "-12345.678", On: yesterdayText()},
+	})
+
+	err := p.retrievePrices(t.Context(), map[string]Source{"mufg_fund_api": funds})
+	if err == nil || strings.Count(err.Error(), "12345.678") != 2 {
+		t.Fatalf("RetrievePrices = %v, want an error with both values", err)
+	}
+
+	want := []string{"mufg_fund_api EXF1: error", "mufg_fund_api EXF2: value not positive"}
+	if got := externalLines(t, err); !slices.Equal(got, want) {
+		t.Errorf("external reason = %q, want %q", got, want)
+	}
+}
+
+// externalLines returns the lines of the external reason of err, the text
+// of FailureReasonExternal.
+func externalLines(t *testing.T, err error) []string {
+	t.Helper()
+	var e interface{ FailureReasonExternal() string }
+	if !errors.As(err, &e) {
+		t.Fatalf("RetrievePrices = %v, want an error with FailureReasonExternal", err)
+	}
+	return strings.Split(e.FailureReasonExternal(), "\n")
 }
 
 func TestRetrievePrices_RunsReplaceAndManualPriceStays(t *testing.T) {

@@ -151,7 +151,9 @@ func (s *Service) SaveEstimates(ctx context.Context) error {
 // skips an asset whose source, code, or currency changed during the calls,
 // and a rate of a currency that no asset definition has any more.
 // After the save, it returns one error that names each failed asset by its
-// source and code, and each failed rate by its currency, with the reason. It
+// source and code, and each failed rate by its currency, with the reason.
+// The method FailureReasonExternal of the error gives the same names with
+// the kind of each error only, without the reason. It
 // saves nothing and returns the error of ctx when ctx ends before the commit.
 func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source, rates Rates) error {
 	assets, err := s.store.SourcedAssets(ctx)
@@ -214,11 +216,23 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source,
 	var errs []error
 	if len(failures) > 0 {
 		errs = append(errs, fmt.Errorf("retrieve the prices: %d of %d assets failed:\n%w",
-			len(failures), len(assets), errors.Join(failures...)))
+			len(failures), len(assets), joinFailures(failures)))
 	}
 	if len(rateFailures) > 0 {
 		errs = append(errs, fmt.Errorf("retrieve the rates: %d of %d currencies failed:\n%w",
-			len(rateFailures), len(currencies), errors.Join(rateFailures...)))
+			len(rateFailures), len(currencies), joinFailures(rateFailures)))
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return &retrievalError{err: errors.Join(errs...), failures: append(failures, rateFailures...)}
+}
+
+// joinFailures joins failures into one error, one failure on each line.
+func joinFailures(failures []retrievalFailure) error {
+	errs := make([]error, len(failures))
+	for i, f := range failures {
+		errs[i] = f
 	}
 	return errors.Join(errs...)
 }
@@ -226,12 +240,12 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source,
 // callSources is the second step of RetrievePrices: it calls the source of
 // each asset in assets, without the database. It returns the price of each
 // asset that did not fail, the asset definition of each such price by its id,
-// and one error for each failed asset. It returns the error of ctx when ctx
+// and one failure for each failed asset. It returns the error of ctx when ctx
 // ends during the calls. today is the day in Japan time, at midnight in UTC.
-func callSources(ctx context.Context, sources map[string]Source, assets []sourced, today time.Time) ([]NewPrice, map[int64]sourced, []error, error) {
+func callSources(ctx context.Context, sources map[string]Source, assets []sourced, today time.Time) ([]NewPrice, map[int64]sourced, []retrievalFailure, error) {
 	var (
 		prices   []NewPrice
-		failures []error
+		failures []retrievalFailure
 	)
 	called := make(map[int64]sourced, len(assets))
 	for _, a := range assets {
@@ -247,7 +261,7 @@ func callSources(ctx context.Context, sources map[string]Source, assets []source
 		if err != nil {
 			slog.Error("no retrieved price", "asset_definition_id", a.AssetID,
 				"source", a.Source, "code", a.Code, "error", err)
-			failures = append(failures, fmt.Errorf("%s %s: %w", a.Source, a.Code, err))
+			failures = append(failures, retrievalFailure{target: a.Source + " " + a.Code, err: err})
 			continue
 		}
 		called[a.AssetID] = a
@@ -259,12 +273,12 @@ func callSources(ctx context.Context, sources map[string]Source, assets []source
 // callRates is the second part of the second step of RetrievePrices: it
 // calls rates.Source once for each currency in currencies, without the
 // database. It returns the rate of each currency that did not fail, and one
-// error for each failed currency. It returns the error of ctx when ctx ends
+// failure for each failed currency. It returns the error of ctx when ctx ends
 // during the calls. today is the day in Japan time, at midnight in UTC.
-func callRates(ctx context.Context, rates Rates, currencies []string, today time.Time) ([]NewRate, []error, error) {
+func callRates(ctx context.Context, rates Rates, currencies []string, today time.Time) ([]NewRate, []retrievalFailure, error) {
 	var (
 		saved    []NewRate
-		failures []error
+		failures []retrievalFailure
 	)
 	for _, c := range currencies {
 		if err := ctx.Err(); err != nil {
@@ -278,7 +292,7 @@ func callRates(ctx context.Context, rates Rates, currencies []string, today time
 		}
 		if err != nil {
 			slog.Error("no retrieved rate", "currency", c, "source", rates.Name, "error", err)
-			failures = append(failures, fmt.Errorf("rate %s: %w", c, err))
+			failures = append(failures, retrievalFailure{target: "rate " + c, err: err})
 			continue
 		}
 		saved = append(saved, r)
@@ -291,7 +305,7 @@ func callRates(ctx context.Context, rates Rates, currencies []string, today time
 func retrieve(ctx context.Context, sources map[string]Source, a sourced, today time.Time) (NewPrice, error) {
 	src, ok := sources[a.Source]
 	if !ok {
-		return NewPrice{}, errors.New("no source with this name")
+		return NewPrice{}, withKind(kindNoSource, errors.New("no source with this name"))
 	}
 	value, on, err := callWithWait(ctx, func() (decimal.Decimal, time.Time, error) {
 		return src.Latest(ctx, a.Code, a.Currency)
@@ -306,10 +320,10 @@ func retrieve(ctx context.Context, sources map[string]Source, a sourced, today t
 // wait of callWithWait. today is the day in Japan time, at midnight in UTC.
 func retrieveRate(ctx context.Context, rates Rates, currency string, today time.Time) (NewRate, error) {
 	if rates.Source == nil {
-		return NewRate{}, errors.New("no source of rates")
+		return NewRate{}, withKind(kindNoRateSource, errors.New("no source of rates"))
 	}
 	if rates.Name == "" {
-		return NewRate{}, errors.New("the source of rates has no name")
+		return NewRate{}, withKind(kindNoSourceName, errors.New("the source of rates has no name"))
 	}
 	value, on, err := callWithWait(ctx, func() (decimal.Decimal, time.Time, error) {
 		return rates.Source.RateInYen(ctx, currency)
@@ -332,14 +346,16 @@ func callWithWait(ctx context.Context, call func() (decimal.Decimal, time.Time, 
 		// shortest wait.
 		wait := max(w.RetryAfter(), minWait)
 		if wait > maxWait {
-			return decimal.Decimal{}, time.Time{}, fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err)
+			return decimal.Decimal{}, time.Time{}, withKind(kindLongWait,
+				fmt.Errorf("the source asked to wait %s, longer than the limit of %s: %w", wait, maxWait, err))
 		}
 		if err := sleep(ctx, wait); err != nil {
 			return decimal.Decimal{}, time.Time{}, err
 		}
 		value, on, err = call()
 		if errors.As(err, &w) {
-			return decimal.Decimal{}, time.Time{}, fmt.Errorf("the source asked to wait again after a wait of %s: %w", wait, err)
+			return decimal.Decimal{}, time.Time{}, withKind(kindSecondWait,
+				fmt.Errorf("the source asked to wait again after a wait of %s: %w", wait, err))
 		}
 	}
 	return value, on, err
