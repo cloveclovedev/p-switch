@@ -93,11 +93,15 @@ go test -race ./...                   # needs Docker, for a throwaway PostgreSQL
 `web` and `worker` read their settings from `config/p-switch.toml`. Run them at
 the top of the repository, or name another file with `-config <path>`.
 
-Both need the password file of PostgreSQL. `P_SWITCH_DATABASE_HOST` and
-`P_SWITCH_DATABASE_PASSWORD_FILE` override the host and the path of the password
-file. The password itself is never a setting. With a PostgreSQL, the file must
-hold its password. `worker` needs a PostgreSQL when it
-starts. `web` starts without one, and `/readyz` then answers 503.
+Both connect as the database user `p_switch_app` and need its password file.
+`P_SWITCH_DATABASE_HOST` and `P_SWITCH_DATABASE_PASSWORD_FILE` override the host
+and the path of the password file. The password itself is never a setting. With
+a PostgreSQL, the file must hold the password of `p_switch_app`. `p-switch
+migrate` sets that password, so the user has a password only after `migrate`
+ran. In the local stack, the file is `.local/postgres-app-password`. To connect
+as another user, name another settings file with `-config <path>`. `worker`
+needs a PostgreSQL when it starts. `web` starts without one, and `/readyz` then
+answers 503.
 
 When the tests do not find Docker, set `DOCKER_HOST` to the endpoint that
 `docker context ls` shows.
