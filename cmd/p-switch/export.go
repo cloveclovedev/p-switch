@@ -11,6 +11,10 @@ import (
 	"github.com/mkuri/p-switch/internal/core/config"
 )
 
+// pgDumpCommand is the path of pg_dump. The image keeps it in /usr/bin. The
+// tests replace it with the pg_dump of a container.
+var pgDumpCommand = "/usr/bin/pg_dump"
+
 // runExport writes one dump of the database into backup.inbox_dir, as the
 // user of [database]. It fails without backup.inbox_dir, so that it never
 // writes a dump to a place that nobody set. The signal SIGTERM or SIGINT
@@ -22,7 +26,7 @@ func runExport(ctx context.Context, cfg config.Config, configPath string) error 
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	if err := backup.Dump(ctx, cfg.Database, cfg.Backup.InboxDir); err != nil {
+	if err := backup.Dump(ctx, pgDumpCommand, cfg.Database, cfg.Backup.InboxDir); err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
 	slog.Info("export finished", "dump", backup.DumpName)
