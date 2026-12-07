@@ -5,20 +5,23 @@ skinparam componentStyle rectangle
 
 actor "developer" as dev
 file ".local/postgres-password\nnot in git" as password
+file ".local/postgres-app-password\nnot in git" as appPassword
 
 package "Compose project p-switch-<branch>" {
   [postgres\npostgres:18] as postgres
-  [migrate\nAtlas, migrate apply once] as migrate
+  [migrate\np-switch migrate: Atlas migrate apply,\nthen the password of p_switch_app] as migrate
   [web\nimage <project>-app] as web
   [worker\nimage <project>-app] as worker
   database "volume postgres" as volume
   file "secret postgres_password" as secret
+  file "secret postgres_app_password" as appSecret
 }
 
 file "internal/core/database/schema/migrations/\nand atlas.hcl, in the image" as migrations
 
 dev --> postgres : scripts/up.sh
 password --> secret
+appPassword --> appSecret
 postgres --> volume : stores data
 migrate --> postgres : after healthy
 migrate ..> migrations : reads
@@ -30,4 +33,5 @@ secret ..> postgres
 secret ..> migrate
 secret ..> web
 secret ..> worker
+appSecret ..> migrate
 @enduml

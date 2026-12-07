@@ -23,16 +23,18 @@ services:
     stop_grace_period: 15s
 
   migrate:
-    # Applies the migrations once, before web and worker start.
+    # Applies the migrations once, before web and worker start, and then sets
+    # the password of p_switch_app from its secret. The entry point is
+    # p-switch migrate.
     build:
       context: .
       dockerfile: Dockerfile.migrate
     image: ${COMPOSE_PROJECT_NAME}-migrate
-    command: ["migrate", "apply", "--env", "local"]
     environment:
       ATLAS_NO_UPDATE_NOTIFIER: "true"
     secrets:
       - postgres_password
+      - postgres_app_password
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,6 +77,8 @@ services:
 secrets:
   postgres_password:
     file: .local/postgres-password
+  postgres_app_password:
+    file: .local/postgres-app-password
 
 volumes:
   postgres:
