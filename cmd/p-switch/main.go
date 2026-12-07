@@ -243,8 +243,9 @@ const dumpDatabaseName = "dump-database"
 const dumpLimit = 10 * time.Minute
 
 // jobList returns the list of the jobs of worker: workerJobs, then the jobs of
-// p-switch with the given work. dump-database comes first, so that a slow
-// price source cannot delay the dump. retrieve-prices comes before
+// p-switch with the given work. dump-database comes first, so that among the
+// jobs with the same start, such as the missed runs at the start of worker, it
+// runs before the price jobs. retrieve-prices comes before
 // estimate-prices, so that an estimate of the same set time can use a
 // retrieved price. daily-healthcheck is the last job, so that the jobs with
 // the same set time run before it and it sees their runs.
@@ -279,7 +280,9 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	if err != nil {
 		return fmt.Errorf("settings file %s: %w", configPath, err)
 	}
-	if cfg.Backup.InboxDir == "" {
+	if cfg.Backup.InboxDir == "" && slices.ContainsFunc(schedule.Jobs, func(j job.Scheduled) bool {
+		return j.Job.Name == dumpDatabaseName
+	}) {
 		slog.Info("backup.inbox_dir is not set, so dump-database writes no dump")
 	}
 	pinger, err := newPinger(cfg.Healthchecks)
