@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#C62828"/></marker></defs>
+  <rect width="900" height="330" fill="#fff"/>
+  <text x="200" y="24" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="660" y="24" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="440" y1="10" x2="440" y2="320" stroke="#999" stroke-dasharray="4"/>
+  <!-- before -->
+  <rect x="100" y="40" width="200" height="40" fill="#F5F5F5" stroke="#333"/>
+  <text x="200" y="65" text-anchor="middle">job returns an error</text>
+  <line x1="200" y1="80" x2="200" y2="110" stroke="#333" marker-end="url(#a)"/>
+  <rect x="80" y="110" width="240" height="50" fill="#F5F5F5" stroke="#333"/>
+  <text x="200" y="131" text-anchor="middle">job_runs</text>
+  <text x="200" y="150" text-anchor="middle">failure_reason (full text)</text>
+  <line x1="200" y1="160" x2="200" y2="190" stroke="#333" marker-end="url(#a)"/>
+  <rect x="80" y="190" width="240" height="40" fill="#F5F5F5" stroke="#333"/>
+  <text x="200" y="215" text-anchor="middle">daily-healthcheck reads failure_reason</text>
+  <line x1="200" y1="230" x2="200" y2="260" stroke="#333" marker-end="url(#a)"/>
+  <rect x="40" y="260" width="320" height="50" fill="#F5F5F5" stroke="#333"/>
+  <text x="200" y="281" text-anchor="middle">ping body to Healthchecks.io:</text>
+  <text x="200" y="300" text-anchor="middle">failed: job at time: full text (can hold an amount)</text>
+  <!-- after -->
+  <rect x="560" y="40" width="200" height="40" fill="#F5F5F5" stroke="#333"/>
+  <text x="660" y="65" text-anchor="middle">job returns an error</text>
+  <line x1="660" y1="80" x2="660" y2="110" stroke="#333" marker-end="url(#a)"/>
+  <rect x="490" y="110" width="340" height="50" fill="#F5F5F5" stroke="#333"/>
+  <text x="660" y="131" text-anchor="middle">job_runs: failure_reason (full text)</text>
+  <text x="660" y="150" text-anchor="middle" fill="#C62828">+ failure_reason_external (FailureReasonExternal, or NULL)</text>
+  <line x1="660" y1="160" x2="660" y2="190" stroke="#C62828" marker-end="url(#r)"/>
+  <rect x="490" y="190" width="340" height="40" fill="#FFE0E0" stroke="#C62828"/>
+  <text x="660" y="215" text-anchor="middle">daily-healthcheck reads only failure_reason_external</text>
+  <line x1="660" y1="230" x2="660" y2="260" stroke="#C62828" marker-end="url(#r)"/>
+  <rect x="460" y="260" width="400" height="50" fill="#FFE0E0" stroke="#C62828"/>
+  <text x="660" y="281" text-anchor="middle">failed: job at time: source code: kind</text>
+  <text x="660" y="300" text-anchor="middle">or failed: job at time (no external reason)</text>
+</svg>
