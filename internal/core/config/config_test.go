@@ -119,8 +119,15 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 			"daily-healthcheck": {Times: []string{"07:00"}, TimesOfDay: []TimeOfDay{{Hour: 7, Minute: 0}}},
 		}},
 		Healthchecks: Healthchecks{PingURL: "https://hc-ping.com"},
+		Migrate: Migrate{
+			User: "p_switch", PasswordFile: "/run/secrets/postgres_password",
+			AppUser: "p_switch_app", AppPasswordFile: "/run/secrets/postgres_app_password",
+		},
 	}
 	checkConfig(t, got, want)
+	if err := got.Migrate.Validate(); err != nil {
+		t.Errorf("Migrate.Validate = %v, want nil", err)
+	}
 }
 
 func TestLoad_EnvironmentOverridesSetting(t *testing.T) {
@@ -337,6 +344,45 @@ func checkError(t *testing.T, err error, path, problem string) {
 	for _, want := range []string{path, problem} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
+func TestLoad_ReadsMigrate(t *testing.T) {
+	got, err := Load(writeFile(t, validTables+`[migrate]
+user = "test_owner"
+password_file = "/test/owner_password"
+app_user = "test_app"
+app_password_file = "/test/app_password"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := wantConfig()
+	want.Migrate = Migrate{
+		User: "test_owner", PasswordFile: "/test/owner_password",
+		AppUser: "test_app", AppPasswordFile: "/test/app_password",
+	}
+	checkConfig(t, got, want)
+}
+
+func TestMigrateValidate_RejectsEmptySetting(t *testing.T) {
+	full := Migrate{User: "o", PasswordFile: "/o", AppUser: "a", AppPasswordFile: "/a"}
+	tests := []struct {
+		key    string
+		change func(*Migrate)
+	}{
+		{"user", func(m *Migrate) { m.User = "" }},
+		{"password_file", func(m *Migrate) { m.PasswordFile = "" }},
+		{"app_user", func(m *Migrate) { m.AppUser = "" }},
+		{"app_password_file", func(m *Migrate) { m.AppPasswordFile = "" }},
+	}
+	for _, tt := range tests {
+		m := full
+		tt.change(&m)
+		err := m.Validate()
+		if err == nil || err.Error() != "migrate."+tt.key+" is empty" {
+			t.Errorf("Validate without %s = %v, want \"migrate.%s is empty\"", tt.key, err, tt.key)
 		}
 	}
 }

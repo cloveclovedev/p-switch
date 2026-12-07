@@ -23,6 +23,7 @@ type Config struct {
 	Database     Database     `toml:"database"`
 	Worker       Worker       `toml:"worker"`
 	Healthchecks Healthchecks `toml:"healthchecks"`
+	Migrate      Migrate      `toml:"migrate"`
 }
 
 // HTTP holds the settings of the HTTP server.
@@ -77,6 +78,38 @@ type Healthchecks struct {
 	PingKeyFile string `toml:"ping_key_file"`
 }
 
+// Migrate holds the settings of the subcommand migrate. The passwords
+// themselves are never a setting. The connection uses the host, port, name,
+// and ssl_mode of Database. Only migrate reads this table, so Load does not
+// require it; Validate checks it.
+type Migrate struct {
+	// User is the database user that owns the tables.
+	User string `toml:"user"`
+	// PasswordFile is the path of the file that holds the password of User.
+	PasswordFile string `toml:"password_file"`
+	// AppUser is the database user of web and worker. migrate sets its
+	// password.
+	AppUser string `toml:"app_user"`
+	// AppPasswordFile is the path of the file that holds the password of
+	// AppUser.
+	AppPasswordFile string `toml:"app_password_file"`
+}
+
+// Validate reports the first empty setting of m.
+func (m Migrate) Validate() error {
+	for _, s := range []struct{ key, value string }{
+		{"user", m.User},
+		{"password_file", m.PasswordFile},
+		{"app_user", m.AppUser},
+		{"app_password_file", m.AppPasswordFile},
+	} {
+		if s.value == "" {
+			return fmt.Errorf("migrate.%s is empty", s.key)
+		}
+	}
+	return nil
+}
+
 // The environment variables that override a setting, for the values that
 // change by deployment.
 const (
@@ -93,6 +126,8 @@ var knownKeys = []string{
 	"database.user", "database.ssl_mode", "database.password_file",
 	"worker", "worker.time_zone", "worker.jobs",
 	"healthchecks", "healthchecks.ping_url", "healthchecks.ping_key_file",
+	"migrate", "migrate.user", "migrate.password_file",
+	"migrate.app_user", "migrate.app_password_file",
 }
 
 // isJobKey reports whether key is the table of a job or its times. The name of

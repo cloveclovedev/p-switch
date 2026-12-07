@@ -47,3 +47,14 @@ times = ["07:00"]
 ping_url = "https://hc-ping.com"
 # The file that holds the ping key. Without it, worker sends no ping.
 # P_SWITCH_HEALTHCHECKS_PING_KEY_FILE sets the path.
+
+[migrate]
+# The database user that owns the tables. Only migrate uses it. The
+# connection uses the host, port, name, and ssl_mode of [database].
+user = "p_switch"
+# The file that holds the password of user.
+password_file = "/run/secrets/postgres_password"
+# The database user of web and worker. migrate sets its password at each run.
+app_user = "p_switch_app"
+# The file that holds the password of app_user.
+app_password_file = "/run/secrets/postgres_app_password"
