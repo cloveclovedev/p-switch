@@ -46,15 +46,19 @@ func TestMain(m *testing.M) {
 }
 
 // testJobs returns the jobs that the test binary adds to the list of worker.
-// The job test-job returns nil at once when mode is empty. Otherwise it logs
+// The job test-job returns nil at once when mode is empty, and an
+// amountError at once when mode is "amount-error". Otherwise it logs
 // that it waits, and waits for the end of its context. Then it returns an
 // error when mode is "error-on-stop", and nil when mode is "nil-on-stop". The
 // job test-second-job returns nil at once.
 func testJobs(mode string) []job.Job {
 	return []job.Job{
 		{Name: "test-job", Run: func(ctx context.Context) error {
-			if mode == "" {
+			switch mode {
+			case "":
 				return nil
+			case "amount-error":
+				return amountError{}
 			}
 			slog.Info("test job waits for the stop")
 			<-ctx.Done()
@@ -66,6 +70,17 @@ func testJobs(mode string) []job.Job {
 		{Name: "test-second-job", Run: func(context.Context) error { return nil }},
 	}
 }
+
+// madeUpAmount is the made-up amount in the text of an amountError.
+const madeUpAmount = "12345.67 JPY"
+
+// amountError is an error of a job whose text holds an amount, with an
+// external reason without it.
+type amountError struct{}
+
+func (amountError) Error() string { return "made-up balance " + madeUpAmount + " is wrong" }
+
+func (amountError) FailureReasonExternal() string { return "made-up kind" }
 
 func writeDatabaseConfig(t *testing.T, db config.Database) string {
 	t.Helper()
