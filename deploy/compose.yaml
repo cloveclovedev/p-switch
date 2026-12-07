@@ -108,8 +108,13 @@ services:
     secrets:
       - postgres_app_password
       - healthchecks_ping_key
+    # Docker would create a missing inbox as root, and every dump would fail.
     volumes:
-      - ${BACKUP_INBOX_DIR:?}:/backup-inbox
+      - type: bind
+        source: ${BACKUP_INBOX_DIR:?}
+        target: /backup-inbox
+        bind:
+          create_host_path: false
     networks:
       - default
     depends_on:
@@ -139,8 +144,13 @@ services:
       P_SWITCH_BACKUP_INBOX_DIR: /backup-inbox
     secrets:
       - postgres_app_password
+    # Docker would create a missing inbox as root, and every dump would fail.
     volumes:
-      - ${BACKUP_INBOX_DIR:?}:/backup-inbox
+      - type: bind
+        source: ${BACKUP_INBOX_DIR:?}
+        target: /backup-inbox
+        bind:
+          create_host_path: false
     networks:
       - default
     depends_on:

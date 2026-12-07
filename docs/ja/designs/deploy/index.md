@@ -54,7 +54,8 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 - `migrate`と`export`はプロファイル`ops`に入れ、`docker compose up`では起動しない。home-infraが`docker compose --profile ops run --rm migrate`と`export`を動かす。初めてのデプロイではスタックが動いていないので、`migrate`は`postgres`が正常になるまで待つ。`web`と`worker`は`migrate`を待たない。`ops`のサービスに依存すると、プロファイルなしの`up`が動かないからである。
 - `web`、`worker`、`migrate`、`export`は`user: "${APP_UID}:${APP_GID}"`、`read_only: true`、`cap_drop: [ALL]`、`security_opt: [no-new-privileges:true]`で動き、`/tmp`だけを`tmpfs`にする。`postgres`には`user:`を付けない。
 - 受け渡し場所`${BACKUP_INBOX_DIR}`は、`worker`と`export`だけに`/backup-inbox`としてマウントし、`P_SWITCH_BACKUP_INBOX_DIR`で渡す。`worker`は`P_SWITCH_HEALTHCHECKS_PING_KEY_FILE`でping keyのファイルを受け取る。
-- `restart`と`stop_grace_period`はローカルの構成に合わせる。`worker`は`on-failure:3`で、`postgres`と`web`は`unless-stopped`である。
+- `stop_grace_period`と、`worker`の`restart: on-failure:3`は、ローカルの構成に合わせる。本番では、`postgres`と`web`に`restart: unless-stopped`を足す。ローカルの構成の`postgres`と`web`には`restart`がない。
+- 受け渡し場所は長い書き方でマウントし、`create_host_path: false`にする。ディレクトリがなければ、Dockerが`root`のディレクトリを作らずに、起動が失敗する。
 - イメージは、どのUIDとGIDでも動く。ホームディレクトリを使わず、書くのは`/tmp`の`tmpfs`と受け渡し場所だけである。`Dockerfile.migrate`は、設定ファイルをビルドの段でモード0644にしてから足す。Atlasのイメージにはシェルがなく、`COPY --chmod`はディレクトリ`config`のモードも0644にして、`root`でないユーザーが開けなくなるからである。
 - 理由: home-infraの[個人のプロダクトのデプロイ](https://github.com/mkuri/home-infra/blob/main/docs/designs/host/app-deployment.md)の決まりに合わせる。
 - `scripts/check-deploy.sh`が、開発の機械でこのファイルを確かめる。2つのイメージを作り、作り物のシークレット、一時的な受け渡し場所、どのイメージも知らないUIDとGIDで動かす。`migrate`を動かし、スタックを起動し、ネットワーク`edge`から`p-switch-web:8080`の`/readyz`を読む。最初の`dump-database`の成功と`export`のダンプを確かめ、作ったものをすべて消す。確認のスタックは外に出られない。`edge`と既定のネットワークを`internal`にするので、作り物のping keyでpingを送らない。
