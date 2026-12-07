@@ -36,7 +36,7 @@ func Open(cfg config.Database, connectLimit time.Duration) (*sql.DB, error) {
 }
 
 func connConfig(cfg config.Database) (*pgx.ConnConfig, error) {
-	password, err := readPassword(cfg.PasswordFile)
+	password, err := ReadPassword(cfg.PasswordFile)
 	if err != nil {
 		return nil, err
 	}
@@ -59,9 +59,9 @@ func connConfig(cfg config.Database) (*pgx.ConnConfig, error) {
 	return conn, nil
 }
 
-// readPassword returns the content of the file at path without the trailing
+// ReadPassword returns the content of the file at path without the trailing
 // newlines. Every error names path.
-func readPassword(path string) (string, error) {
+func ReadPassword(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("read the password file: %w", err)
