@@ -39,10 +39,10 @@ package "internal/monitor/" {
 
 package "internal/price/" {
   [handler.go\nGET /prices,\nGET and POST /assets/{id}/prices,\nGET /prices/{id}/edit, POST /prices/{id},\nGET and POST /prices/{id}/delete,\nGET and POST /prices/{id}/coefficient,\nadds its routes] as priceHandler
-  [service.go\nread the assets and\nthe prices of an asset,\nretrieve-prices: save the\nprices from the sources,\nestimate-prices: save the\nestimated prices of today] as priceService
-  [domain.go\nasset, price, labels,\ntime of saving in Japan time] as priceDomain
+  [service.go\nread the assets, the prices of an asset,\nand the price in yen on a day,\nsave, edit, and delete a manual price,\npropose a new coefficient and apply it,\nretrieve-prices: save the prices\nand the rates from the sources,\nestimate-prices: save the\nestimated prices of today] as priceService
+  [domain.go\nasset, price, labels, whether it is editable,\ntime of saving in Japan time,\nprice in yen of one unit,\ncheck the fields of a manual price,\nestimate, new coefficient,\nSource and RateSource,\nprice and rate from a source] as priceDomain
   [store.go\nSQL of asset_definitions and prices:\nread the assets, prices, and rates,\nsave a price, edit and delete a price,\nwrite the coefficient\nof an asset definition] as priceStore
-  [templates/prices.html\ntemplates/asset_prices.html] as priceTemplates
+  [templates/prices.html, asset_prices.html\ntemplates/price_form.html, delete_confirm.html\ntemplates/coefficient.html] as priceTemplates
 }
 
 package "internal/platform/" {
