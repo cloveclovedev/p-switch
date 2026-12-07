@@ -27,11 +27,12 @@ migrate --> postgres : after healthy
 migrate ..> migrations : reads
 web --> migrate : after exit 0
 worker --> migrate : after exit 0
-web --> postgres : connects
-worker --> postgres : connects
+migrate --> postgres : connects as p_switch,\nowner of the tables
+web --> postgres : connects as p_switch_app,\nrows only
+worker --> postgres : connects as p_switch_app,\nrows only
 secret ..> postgres
 secret ..> migrate
-secret ..> web
-secret ..> worker
 appSecret ..> migrate
+appSecret ..> web
+appSecret ..> worker
 @enduml

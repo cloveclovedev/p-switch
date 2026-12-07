@@ -7,7 +7,7 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 ## 要件
 
 - [セキュリティ](../../requirements/security/index.md)
-  - `PSW-SECURITY-007` 表を変えられないデータベースのユーザーでつなぐ（データベースのユーザーと権限の部分）
+  - `PSW-SECURITY-007` 表を変えられないデータベースのユーザーでつなぐ（データベースのユーザーと権限、`web`と`worker`の接続の部分）
 - [デプロイ](../../requirements/deploy/index.md)
   - `PSW-DEPLOY-005` 前のバージョンと両立するマイグレーション
 
@@ -19,7 +19,7 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 
 図の元ファイル: [database-users.puml](database-users.puml)
 
-赤い箱が、表の行だけを読み書きできるデータベースのユーザー`p_switch_app`である。`web`と`worker`は、今はまだ`p_switch`でつなぐ。`p_switch_app`でつなぐのは、あとのissueで行う。
+赤い箱が、表の行だけを読み書きできるデータベースのユーザー`p_switch_app`である。`web`と`worker`は`p_switch_app`でつなぎ、`migrate`だけが`p_switch`でつなぐ。
 
 ## 決めたこと
 
@@ -45,6 +45,20 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 - そのあとの`ALTER ROLE`が、ロールの属性（`LOGIN`、`NOSUPERUSER`、`NOCREATEDB`、`NOCREATEROLE`）を決め直す。前からあったロールがほかの属性を持っていても、マイグレーションのあとは設計のとおりになる。`ALTER ROLE`と`GRANT`は、何度当てても同じ結果になる。
 - マイグレーションはパスワードを持たない。パスワードは、マイグレーションのあとに`migrate`が設定する（次の節）。パスワードのないロールは、パスワードで認証する接続ではつなげない。
 - テストでは、`databasetest.AppUser`が作り物のパスワードを渡し、そのユーザーの接続の設定を返す。
+
+### `web`と`worker`は`p_switch_app`でつなぎ、そのパスワードだけを受け取る
+
+`config/p-switch.toml`の`[database]`は、ユーザー`p_switch_app`と、ファイル`/run/secrets/postgres_app_password`を指す。`[migrate]`の`app_user`と`app_password_file`と同じである。
+
+| シークレット | 受け取るサービス |
+|---|---|
+| `postgres_password`（`p_switch`のパスワード） | `postgres`、`migrate` |
+| `postgres_app_password`（`p_switch_app`のパスワード） | `migrate`、`web`、`worker` |
+
+- 理由: `PSW-SECURITY-007`のとおり、表を作り変えるユーザーは`migrate`だけが使う。`web`と`worker`が`p_switch`のパスワードを持たなければ、表を消すことはできない。
+- テストが、コミットした設定ファイルのユーザーでつなぎ、`DROP TABLE`が断られることを確かめる。
+- テストでは、`databasetest.StartMigrated`が`p_switch_app`の設定を返す。機能のデータベースのテストは、`web`と`worker`と同じ権限で動く。表を変えるテストは、`databasetest.StartMigratedOwner`で表を持つユーザーの設定を名前で求める。
+- 既にあるボリュームでも、手順は変わらない。`migrate`が毎回`p_switch_app`のパスワードを設定してから、`web`と`worker`が起動する。
 
 ### `p_switch_app`のパスワードは、`migrate`が毎回シークレットのファイルから設定する
 

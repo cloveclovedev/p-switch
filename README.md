@@ -21,8 +21,10 @@ applies the migrations, and `web` and `worker` start. The command prints the nam
 of the Compose project and the address of the dashboard. It needs no
 production secret: it creates a random password of PostgreSQL in
 `.local/postgres-password`, and one of the database user `p_switch_app` in
-`.local/postgres-app-password`. Neither file is in git. Run it again after a change; the
-data stays. The address can change each time.
+`.local/postgres-app-password`. Neither file is in git. Only `migrate` connects
+as `p_switch`, the database user that owns the tables. `web` and `worker` connect
+as `p_switch_app`, which reads and writes rows and cannot change the tables. Run
+it again after a change; the data stays. The address can change each time.
 
 The project is `p-switch-<branch>`, in lower case, with `-` in place of each
 character other than `a-z0-9-`. A detached HEAD gives `p-switch-detached-<hash>`,
@@ -41,7 +43,10 @@ docker image rm <project>-app <project>-migrate         # after down: removes th
 Run `stop` before you switch the branch. Run `down --volumes` before you remove
 the worktree: the volume keeps the password of its first start, and the password
 goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
-stops with an error until you reset the stack. Two branches can give the same
+stops with an error until you reset the stack. Only the password of
+`p_switch` stays in the volume: `migrate` sets the password of `p_switch_app` at
+each run, so `scripts/up.sh` creates a lost `.local/postgres-app-password` again
+and needs no reset for it. Two branches can give the same
 project name, so first check that the data is not that of another worktree.
 Branches whose names differ only in letter case or in characters such as `_`, `-`,
 `.`, and `/` give the same project name, and so use the same volume, also in one
