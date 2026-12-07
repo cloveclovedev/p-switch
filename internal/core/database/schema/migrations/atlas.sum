@@ -1,7 +1,8 @@
-h1:qn77gew4jFsq8ttHZXSsin4lHQx4fD/iaUZ37V0BWKc=
+h1:9JEduplR2itk6KF++0/RsXpmfPz6p+Zbd6Qs+qKx7O0=
 20261203064131_accounts.sql h1:504ZAoO+prG+zSJ8RhUCnen6IilFrGkwupHh5NfpLHw=
 20261203133314_asset_definitions.sql h1:5M9JbnXWumCXx0E0MTpKXvDn9daJ/gsFkDXo4op1R50=
 20261204074155_holding_records.sql h1:NhOMFZm9RHr34/w3lnGQmcXMvZx1ZLh7tg2kAh+cbg0=
 20261205110146_job_runs.sql h1:OvvXOsoYduBs6KOw0HSmjvCJZJH2wABhpEwFnZsd/+E=
 20261206050556_prices.sql h1:a/i3NVrGU/fod1vE117QEiRzua5wtQdtWQzIEyEVc3A=
 20261206122321_price_unit_size.sql h1:ULFcG7wmx7lrcG4ErDD5nr9osCM55iztYHkVdpros5E=
+20261207054754_job_runs_failure_reason_external.sql h1:wVayDt4N0hDVttiWk4NNa8rVBQtSZNhXl/CAbOpW2VI=
