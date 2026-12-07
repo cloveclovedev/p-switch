@@ -1,5 +1,5 @@
-# The project file of Atlas. The image of Dockerfile.migrate holds it, and the
-# service migrate of compose.yaml runs: migrate apply --env local
+# The project file of Atlas. The image of Dockerfile.migrate holds it, and
+# p-switch migrate, the entry point of that image, runs: migrate apply --env local
 #
 # Atlas reads the password from the Compose secret, so the password is never an
 # argument or an environment variable. chomp removes the trailing newlines, as

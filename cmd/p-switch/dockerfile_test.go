@@ -166,3 +166,60 @@ func TestFromProblems(t *testing.T) {
 		})
 	}
 }
+
+// migrateSources is every source that Dockerfile.migrate copies from the build
+// context. None of them holds a secret.
+var migrateSources = []string{
+	"go.mod", "go.sum", "cmd/", "internal/",
+	"atlas.hcl", "internal/core/database/schema/migrations/", "config/p-switch.toml",
+}
+
+// The schema package checks that the image is Atlas.
+func TestDockerfileMigrate_RunsMigrateWithoutSecret(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(root, "Dockerfile.migrate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entrypoint string
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		switch strings.ToUpper(fields[0]) {
+		case "ENTRYPOINT":
+			entrypoint = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), fields[0]))
+		case "ENV", "ARG":
+			// A value of ENV or ARG stays in the image or in its history.
+			if upper := strings.ToUpper(line); strings.Contains(upper, "PASSWORD") || strings.Contains(upper, "SECRET") {
+				t.Errorf("Dockerfile.migrate sets a secret: %q", strings.TrimSpace(line))
+			}
+		case "COPY", "ADD":
+			args := fields[1:]
+			fromStage := false
+			for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+				fromStage = fromStage || strings.HasPrefix(args[0], "--from=")
+				args = args[1:]
+			}
+			if fromStage {
+				continue
+			}
+			for _, source := range args[:len(args)-1] {
+				if !slices.Contains(migrateSources, source) {
+					t.Errorf("Dockerfile.migrate copies %q, want only %q", source, migrateSources)
+				}
+			}
+		}
+	}
+	if want := `["/usr/local/bin/p-switch", "migrate"]`; entrypoint != want {
+		t.Errorf("ENTRYPOINT of Dockerfile.migrate = %s, want %s", entrypoint, want)
+	}
+	ignore, err := os.ReadFile(filepath.Join(root, ".dockerignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The secret files of the local stack are in .local.
+	if !slices.Contains(strings.Split(string(ignore), "\n"), ".local/") {
+		t.Error(".dockerignore does not hold .local/, want the secret files out of the build context")
+	}
+}

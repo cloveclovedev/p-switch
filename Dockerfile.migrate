@@ -1,7 +1,26 @@
 # The image of the service migrate: Atlas with the migrations of this
-# repository. It holds no password; Compose mounts the secret at run time.
+# repository, and p-switch, which runs Atlas and then sets the password of the
+# database user of web and worker. It holds no password; Compose mounts the
+# secrets at run time.
+
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ cmd/
+COPY internal/ internal/
+# migrate serves no page, so the binary needs no CSS.
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -o /p-switch ./cmd/p-switch
+
+# The image has no shell. Atlas is at /atlas.
 FROM arigaio/atlas:1.4.2-community@sha256:37e1d408c3e0606102bfb41cf5421b3c8d6a99a935100e879c6011dc67278723
-# atlas.hcl names the directory of the migrations relative to this directory.
+# atlas.hcl names the directory of the migrations relative to this directory,
+# and the default of -config is relative to it too.
 WORKDIR /migrate
 COPY atlas.hcl atlas.hcl
 COPY internal/core/database/schema/migrations/ internal/core/database/schema/migrations/
+COPY --chmod=0644 config/p-switch.toml config/p-switch.toml
+COPY --from=build /p-switch /usr/local/bin/p-switch
+ENTRYPOINT ["/usr/local/bin/p-switch", "migrate"]
+CMD []

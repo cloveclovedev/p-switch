@@ -38,7 +38,7 @@ const atlasImage = "arigaio/atlas:1.4.2-community"
 const timeout = 2 * time.Minute
 
 // TestDockerfileMigrate_UsesAtlasImage keeps the local stack and the tests on
-// one version of Atlas.
+// one version of Atlas. The image of Dockerfile.migrate is its last stage.
 func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 	data, err := os.ReadFile("../../../../Dockerfile.migrate")
 	if err != nil {
@@ -61,8 +61,10 @@ func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 			images = append(images, strings.Join(rest, " "))
 		}
 	}
-	if want := []string{atlasImage}; !slices.Equal(images, want) {
-		t.Errorf("FROM of Dockerfile.migrate = %q, want %q", images, want)
+	// The stages before the last one build p-switch. The last stage is the
+	// image, so it is Atlas, with no stage name.
+	if len(images) == 0 || images[len(images)-1] != atlasImage {
+		t.Errorf("FROM of Dockerfile.migrate = %q, want %q last", images, atlasImage)
 	}
 }
 

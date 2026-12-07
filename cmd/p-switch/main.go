@@ -37,6 +37,8 @@ const usage = `Usage: p-switch <subcommand> [flags]
 Subcommands:
   web      serve the dashboard
   worker   connect to PostgreSQL and run each job at its set times
+  migrate  apply the migrations with Atlas, then set the password of the
+           database user of web and worker
 
 Flags of each subcommand:
   -config <path>   the settings file (default "` + defaultConfig + `")
@@ -87,7 +89,7 @@ func listenWeb(address string) (net.Listener, error) {
 
 // run starts the subcommand that args name, and returns when it ends.
 func run(ctx context.Context, args []string, stderr io.Writer, listen func(address string) (net.Listener, error)) error {
-	if len(args) == 0 || (args[0] != "web" && args[0] != "worker") {
+	if len(args) == 0 || !slices.Contains([]string{"web", "worker", "migrate"}, args[0]) {
 		fmt.Fprint(stderr, usage)
 		return errUsage
 	}
@@ -108,8 +110,11 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	if err != nil {
 		return err
 	}
-	if args[0] == "worker" {
+	switch args[0] {
+	case "worker":
 		return runWorker(ctx, cfg, *configPath)
+	case "migrate":
+		return runMigrate(ctx, cfg, *configPath)
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
