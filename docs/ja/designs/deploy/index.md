@@ -32,6 +32,7 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 
 - 理由: `PSW-SECURITY-007`のとおり、`web`が壊れても表を消せないようにする。表を持たないユーザーは、`DROP TABLE`と`ALTER TABLE`を断られる。PostgreSQL 15からは、スキーマ`public`の`CREATE`を全員が持たないので、`CREATE TABLE`も断られる。
 - `TRUNCATE`、`REFERENCES`、`TRIGGER`は渡さない。行の読み書きに要らない。
+- 一時的な表（`CREATE TEMP TABLE`）は作れるままにする。PostgreSQLは、データベースの`TEMPORARY`を初めから全員に渡している。一時的な表は1つの接続の中だけにあり、p-switchの表を変えない。
 - 採らなかった案: `web`と`worker`に別々のユーザーを作る。どちらも同じ表の行を読み書きするので、分けても権限は同じになる。
 
 ### ロールと権限は、手で書いたマイグレーションで作る
@@ -40,7 +41,8 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 
 - 理由: Atlas Community Editionは、ロールと権限を読まずに捨てる。`atlas migrate diff`では作れないので、`atlas migrate new`で空のファイルを作って手で書き、`atlas migrate hash`で`atlas.sum`を更新した。
 - 理由: スキーマが同じことを確かめるテストは、`pg_dump --schema-only`の出力を比べる。その出力には権限が出るので、`schema.sql`にも同じ文が要る。`atlas migrate diff`は、`schema.sql`のこの部分を無視する。
-- ロールはデータベースではなくサーバー全体のものなので、ロールがなければ作る（`DO`の中の`IF NOT EXISTS`）。同じサーバーの別のデータベースに同じマイグレーションを当てても、失敗しない。`GRANT`は何度当てても同じ結果になる。
+- ロールはデータベースではなくサーバー全体のものなので、ロールがなければ作る（`DO`の中の`IF NOT EXISTS`）。同じサーバーの別のデータベースに同じマイグレーションを当てても、失敗しない。
+- そのあとの`ALTER ROLE`が、ロールの属性（`LOGIN`、`NOSUPERUSER`、`NOCREATEDB`、`NOCREATEROLE`）を決め直す。前からあったロールがほかの属性を持っていても、マイグレーションのあとは設計のとおりになる。`ALTER ROLE`と`GRANT`は、何度当てても同じ結果になる。
 - マイグレーションはパスワードを持たない。パスワードを決めるのは、あとのissueのデプロイの手順である。パスワードのないロールは、パスワードで認証する接続ではつなげない。
 - テストでは、`databasetest.AppUser`が作り物のパスワードを渡し、そのユーザーの接続の設定を返す。
 

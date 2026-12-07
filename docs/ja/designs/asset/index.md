@@ -49,6 +49,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 
 - 理由: [技術要素](../../requirements/technology.md)が宣言的なスキーマ（SQL）からAtlasでマイグレーションを作ると決めている。Atlasは`arigaio/atlas:1.4.2-community`のイメージだけで、ログインせずに動かす。
 - 理由: `schema.go`が`schema.sql`と`migrations/`を`embed`で持つので、テストはコミットしたファイルをそのまま使う。
+- 例外: Atlas Community Editionはロールと権限を捨てるので、`migrate diff`では作れない。ロールと権限は手で書いたマイグレーションに置き、`schema.sql`にも同じ文を置く。[デプロイの設計](../deploy/index.md)の「ロールと権限は、手で書いたマイグレーションで作る」に書く。
 
 ### マイグレーションは2つのテストで確かめる
 
