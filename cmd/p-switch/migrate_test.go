@@ -10,6 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -162,4 +165,47 @@ func queryRow(t *testing.T, cfg config.Database, query string, dest any) error {
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	return db.QueryRowContext(ctx, query).Scan(dest)
+}
+
+// atlasURL is the form of the address of the database in atlas.hcl.
+var atlasURL = regexp.MustCompile(`url\s*=\s*"postgres://([^:@/]+):\$\{local\.postgres_password\}@([^:/]+):([0-9]+)/([^?"]+)`)
+
+// TestAtlasHCL_MatchesSettingsOfMigrate keeps Atlas and the steps after Atlas
+// on one database: atlas.hcl fixes its connection, and the steps after Atlas
+// read the committed settings file.
+func TestAtlasHCL_MatchesSettingsOfMigrate(t *testing.T) {
+	for _, name := range []string{"P_SWITCH_DATABASE_HOST", "P_SWITCH_DATABASE_PASSWORD_FILE"} {
+		// Setenv restores the value of the developer when the test ends.
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+	cfg, err := config.Load(filepath.Join(root, defaultConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "atlas.hcl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hcl := string(data)
+
+	if !strings.Contains(hcl, `env "`+atlasEnv+`"`) {
+		t.Errorf("atlas.hcl has no env %q", atlasEnv)
+	}
+	m := atlasURL.FindStringSubmatch(hcl)
+	if m == nil {
+		t.Fatalf("atlas.hcl has no url in the form %s", atlasURL)
+	}
+	got := []string{m[1], m[2], m[3], m[4]}
+	want := []string{cfg.Migrate.User, cfg.Database.Host, strconv.Itoa(cfg.Database.Port), cfg.Database.Name}
+	if !slices.Equal(got, want) {
+		t.Errorf("user, host, port, and database of atlas.hcl = %q, want %q from %s", got, want, defaultConfig)
+	}
+	if file := `file("` + cfg.Migrate.PasswordFile + `")`; !strings.Contains(hcl, file) {
+		t.Errorf("atlas.hcl does not read %s, the migrate.password_file of %s", file, defaultConfig)
+	}
+	// Without the setting, Atlas uses its default revisions schema.
+	if strings.Contains(hcl, "revisions_schema") {
+		t.Errorf("atlas.hcl sets revisions_schema, want the default %s", database.RevisionsSchema)
+	}
 }

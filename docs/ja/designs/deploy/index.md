@@ -54,7 +54,9 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 2. `p_switch`としてつなぎ、`p_switch_app`のパスワードを`/run/secrets/postgres_app_password`のファイルから設定する。
 3. `p_switch_app`に、スキーマ`atlas_schema_revisions`の`USAGE`と、その表の`SELECT`を渡す。`p_switch_app`のダンプにも、当てたマイグレーションの記録が入る。
 
-設定は`config/p-switch.toml`の`[migrate]`にある（`user`、`password_file`、`app_user`、`app_password_file`）。接続先は`[database]`のホスト、ポート、データベース名、`ssl_mode`を使う。
+設定は`config/p-switch.toml`の`[migrate]`にある（`user`、`password_file`、`app_user`、`app_password_file`）。接続先は`[database]`のホスト、ポート、データベース名、`ssl_mode`を使う。`app_user`が`user`と同じならエラーにする。表を持つユーザーのパスワードが変わり、次の`migrate`でAtlasがつなげなくなるからである。
+
+Atlasは`atlas.hcl`の接続先を使い、2と3は設定ファイルの接続先を使う。テストが、`atlas.hcl`のユーザー、ホスト、ポート、データベース名、パスワードのファイルを、コミットした設定ファイルと比べる。`atlas.hcl`がAtlasの記録のスキーマを変えていないことも確かめる。
 
 | 場合 | `p_switch_app`がパスワードを得る流れ |
 |---|---|
