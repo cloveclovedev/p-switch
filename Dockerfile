@@ -1,4 +1,4 @@
-# One image for web and worker. The subcommand selects the process.
+# One image for web, worker, and export. The subcommand selects the process.
 
 # The CSS is the same on every platform, so this stage runs on the platform of
 # the builder. The checksums are those of the release page:
@@ -34,7 +34,9 @@ COPY --from=css /app.css internal/core/page/static/app.css
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -o /p-switch ./cmd/p-switch
 
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
-RUN apk add --no-cache ca-certificates tzdata \
+# export and the daily dump run pg_dump. Its major version must not be older
+# than the one of the server, postgres:18 in compose.yaml.
+RUN apk add --no-cache ca-certificates tzdata postgresql18-client \
     && addgroup -S -g 10001 p-switch \
     && adduser -S -D -H -u 10001 -G p-switch p-switch \
     && mkdir -p /app/config

@@ -2,7 +2,7 @@
 
 Status: Draft
 
-p-switchをホームサーバで動かすための決めごとを書く。今は、PostgreSQLの2つのデータベースのユーザーと、`p_switch_app`のパスワードの設定と、マイグレーションのレビューで確かめることを書く。
+p-switchをホームサーバで動かすための決めごとを書く。今は、PostgreSQLの2つのデータベースのユーザーと、`p_switch_app`のパスワードの設定と、マイグレーションのレビューで確かめることと、ダンプの取り方を書く。
 
 ## 要件
 
@@ -10,6 +10,8 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
   - `PSW-SECURITY-007` 表を変えられないデータベースのユーザーでつなぐ（データベースのユーザーと権限、`web`と`worker`の接続の部分）
 - [デプロイ](../../requirements/deploy/index.md)
   - `PSW-DEPLOY-005` 前のバージョンと両立するマイグレーション
+- [バックアップと復元](../../requirements/backup/index.md)
+  - `PSW-BACKUP-001` 毎日のダンプ（ダンプを書く処理と、デプロイの直前の`p-switch export`の部分。毎日のジョブは含まない）
 
 ## 全体像
 
@@ -103,6 +105,29 @@ Atlasは`atlas.hcl`の接続先を使い、2と3は設定ファイルの接続�
 
 - 理由: デプロイの手順は、マイグレーションを先に当ててから`web`と`worker`を入れ替える。そのあいだと、前のバージョンに戻したときに、前のバージョンが新しいスキーマで動く必要がある。
 - 権限を取り上げると、前のバージョンは表があっても読めない。そのため、権限も表と列と同じに扱う。
+
+### ダンプは`p-switch export`と毎日のジョブが同じ1つの関数で書く
+
+![1回のダンプの流れ](dump.svg)
+
+図の元ファイル: [dump.puml](dump.puml)
+
+赤い箱が、書き終えたダンプを受け渡し場所に現す名前の変更である。`internal/backup`の`Dump`が1回のダンプを書く。`p-switch export`は`Dump`を1回呼び、成功すれば0、失敗すれば1で終わる。デプロイの直前のダンプは`p-switch export`で取る。毎日のジョブも同じ`Dump`を呼ぶ。
+
+- `pg_dump -Fc --compress=0`を、`[database]`のユーザー（`p_switch_app`）で動かす。ユーザーは`--username`で渡す。名前のないUIDで動くコンテナには、既定のユーザーがないからである。
+- 受け渡し場所は`[backup]`の`inbox_dir`で、既定の値はない。`P_SWITCH_BACKUP_INBOX_DIR`が上書きする。設定がなければ、`p-switch export`は`backup.inbox_dir`を名指しして失敗し、どこにも書かない。
+- `pg_dump`は受け渡し場所に`p-switch.dump.partial`を書き、成功したら同じディレクトリで`p-switch.dump`に名前を変える。同じファイルシステムの中の名前の変更なので、`p-switch.dump`は前のダンプか、書き終えたダンプのどちらかである。home-infraは`*.partial`をスナップショットに入れない。
+- 始める前に、前の実行が残した`.partial`を消す。失敗した実行は自分の`.partial`を消し、前の`p-switch.dump`をそのまま残す。
+- 1回の実行は、受け渡し場所のディレクトリそのものに排他のロック（`flock`）をかけ、待たずに取る。ほかの実行がロックを持っていれば、何も書かずに失敗する。`p-switch export`と毎日のジョブが重なっても、書きかけの`.partial`が`p-switch.dump`にならない。ロックはファイルを足さないので、受け渡し場所にはダンプだけが残る。
+- `.partial`は`pg_dump`の前にモード0600で作る。`pg_dump`はファイルを切り詰めてもモードを変えないので、`p-switch.dump`もほかのユーザーには読めない。
+- `pg_dump`の1回の接続は10秒まで（`PGCONNECT_TIMEOUT`）とする。答えないホストで、実行が止まり続けないためである。
+- `ssl_mode`が`verify-full`なら、`PGSSLROOTCERT=system`でシステムのルート証明書を使う。pgxと同じ証明書で確かめるためである。libpqの既定（`~/.postgresql/root.crt`）はホームディレクトリが要る。libpqは`system`を`verify-full`でしか認めないので、`verify-ca`ではダンプを始めずに失敗する（[libpqの接続の設定](https://www.postgresql.org/docs/18/libpq-connect.html#LIBPQ-CONNECT-SSLROOTCERT)）。
+- パスワードは、新しい一時ディレクトリに書いたパスファイル（`PGPASSFILE`、モード0600）だけで`pg_dump`に渡す。引数にも`PGPASSWORD`にも入れない。`pg_dump`に渡す環境変数はこの節に書いたものだけで、p-switchのプロセスの環境変数は渡さない。一時ディレクトリは実行の終わりに消す。
+- `Dockerfile`の最後の段に、PostgreSQLのクライアントのメジャーバージョン18（Alpineの`postgresql18-client`）を足す。`pg_dump`のメジャーバージョンはサーバ（`postgres:18`）より古くてはならない。
+- ダンプが書くのは、受け渡し場所と一時ディレクトリだけである。本番のComposeファイルでは、一時ディレクトリは`tmpfs`の`/tmp`になる。
+- テストは、`postgres:18`のイメージの`pg_dump`と`pg_restore`をコンテナで動かす。そのコンテナは読み取り専用のファイルシステムで、テストのUIDで動く。`internal/backup/backuptest`がその`pg_dump`を用意し、`internal/backup`と`cmd/p-switch`のテストが使う。`pg_dump`のパスは`cmd/p-switch`が`Dump`に渡す。
+- 理由: 実装が1つなら、デプロイの直前のダンプと毎日のダンプは同じ形になる（`PSW-BACKUP-001`の2つめの`test`）。
+- 採らなかった案: `pg_dump`の出力をp-switchのプロセスで受けてファイルに書く。`--file`で`pg_dump`が直接書くほうが、コードが短い。
 
 ## 未決事項
 

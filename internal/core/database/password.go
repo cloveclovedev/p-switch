@@ -27,7 +27,7 @@ const (
 // PostgreSQL stores as it is, so the password itself never reaches the server
 // or its log. Every error names passwordFile or user, never the password.
 func SetPassword(ctx context.Context, db *sql.DB, user, passwordFile string) error {
-	password, err := readPassword(passwordFile)
+	password, err := ReadPassword(passwordFile)
 	if err != nil {
 		return err
 	}

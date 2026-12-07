@@ -13,6 +13,7 @@ func TestMain(m *testing.M) {
 	os.Unsetenv(envDatabaseHost)
 	os.Unsetenv(envDatabasePasswordFile)
 	os.Unsetenv(envHealthchecksPingKeyFile)
+	os.Unsetenv(envBackupInboxDir)
 	os.Exit(m.Run())
 }
 
@@ -46,6 +47,7 @@ times = ["00:00"]
 ping_url = "https://ping.example"
 ping_key_file = "/test/ping_key"
 `
+	backupTable = "[backup]\ninbox_dir = \"/test/inbox\"\n"
 	validTables = httpTable + databaseTable + workerTable
 )
 
@@ -138,12 +140,14 @@ func TestLoad_EnvironmentOverridesSetting(t *testing.T) {
 		{"P_SWITCH_DATABASE_HOST", "other.example", "host = \"db.example\"\n", func(c *Config) { c.Database.Host = "other.example" }},
 		{"P_SWITCH_DATABASE_PASSWORD_FILE", "/other/password", "password_file = \"/test/password\"\n", func(c *Config) { c.Database.PasswordFile = "/other/password" }},
 		{"P_SWITCH_HEALTHCHECKS_PING_KEY_FILE", "/other/ping_key", "ping_key_file = \"/test/ping_key\"\n", func(c *Config) { c.Healthchecks.PingKeyFile = "/other/ping_key" }},
+		{"P_SWITCH_BACKUP_INBOX_DIR", "/other/inbox", "inbox_dir = \"/test/inbox\"\n", func(c *Config) { c.Backup.InboxDir = "/other/inbox" }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			content := validTables + healthchecksTable
+			content := validTables + healthchecksTable + backupTable
 			path := writeFile(t, content)
 			want := wantConfig()
 			want.Healthchecks = Healthchecks{PingURL: "https://ping.example", PingKeyFile: "/test/ping_key"}
+			want.Backup = Backup{InboxDir: "/test/inbox"}
 			tt.set(&want)
 			t.Setenv(tt.name, tt.value)
 			got, err := Load(path)
@@ -364,6 +368,26 @@ app_password_file = "/test/app_password"
 		AppUser: "test_app", AppPasswordFile: "/test/app_password",
 	}
 	checkConfig(t, got, want)
+}
+
+func TestLoad_ReadsBackup(t *testing.T) {
+	got, err := Load(writeFile(t, validTables+backupTable))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := wantConfig()
+	want.Backup = Backup{InboxDir: "/test/inbox"}
+	checkConfig(t, got, want)
+}
+
+func TestLoad_BackupHasNoDefault(t *testing.T) {
+	got, err := Load(writeFile(t, validTables))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Backup.InboxDir != "" {
+		t.Errorf("Backup.InboxDir = %q, want empty", got.Backup.InboxDir)
+	}
 }
 
 func TestMigrateValidate_RejectsEmptySetting(t *testing.T) {

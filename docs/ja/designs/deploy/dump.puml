@@ -1,0 +1,22 @@
+@startuml dump
+title One run of the dump (p-switch export)
+skinparam shadowing false
+hide empty description
+
+[*] --> RemovePartial
+RemovePartial : remove p-switch.dump.partial\nof an earlier run
+RemovePartial --> PassFile
+PassFile : write the pass file (mode 0600)\nin a new temporary directory
+PassFile --> PgDump
+PgDump : pg_dump -Fc --compress=0\n--username <user of [database]>\n--file <inbox>/p-switch.dump.partial
+PgDump --> Rename : success
+PgDump --> RemoveFailed : failure
+Rename : rename .partial to p-switch.dump\nin the same directory
+Rename --> Clean
+RemoveFailed : remove .partial\nthe earlier p-switch.dump stays
+RemoveFailed --> Clean
+Clean : remove the temporary directory
+Clean --> [*]
+
+state Rename #FFE0E0
+@enduml
