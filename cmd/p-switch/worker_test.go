@@ -42,6 +42,7 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("P_SWITCH_DATABASE_HOST")
 	os.Unsetenv("P_SWITCH_DATABASE_PASSWORD_FILE")
 	os.Unsetenv("P_SWITCH_HEALTHCHECKS_PING_KEY_FILE")
+	os.Unsetenv("P_SWITCH_BACKUP_INBOX_DIR")
 	os.Exit(m.Run())
 }
 
