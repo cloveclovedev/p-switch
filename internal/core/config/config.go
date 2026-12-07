@@ -24,6 +24,7 @@ type Config struct {
 	Worker       Worker       `toml:"worker"`
 	Healthchecks Healthchecks `toml:"healthchecks"`
 	Migrate      Migrate      `toml:"migrate"`
+	Backup       Backup       `toml:"backup"`
 }
 
 // HTTP holds the settings of the HTTP server.
@@ -95,6 +96,14 @@ type Migrate struct {
 	AppPasswordFile string `toml:"app_password_file"`
 }
 
+// Backup holds the settings of the dump. Only export reads this table, so Load
+// does not require it.
+type Backup struct {
+	// InboxDir is the directory that receives the dump. It has no default, so
+	// that a dump is never written to a place that nobody set.
+	InboxDir string `toml:"inbox_dir"`
+}
+
 // Validate reports the first empty setting of m, and an app_user that is the
 // same as user.
 func (m Migrate) Validate() error {
@@ -122,6 +131,7 @@ const (
 	envDatabaseHost            = "P_SWITCH_DATABASE_HOST"
 	envDatabasePasswordFile    = "P_SWITCH_DATABASE_PASSWORD_FILE"
 	envHealthchecksPingKeyFile = "P_SWITCH_HEALTHCHECKS_PING_KEY_FILE"
+	envBackupInboxDir          = "P_SWITCH_BACKUP_INBOX_DIR"
 )
 
 // knownKeys holds the exact name of each table and key of Config, except the
@@ -134,6 +144,7 @@ var knownKeys = []string{
 	"healthchecks", "healthchecks.ping_url", "healthchecks.ping_key_file",
 	"migrate", "migrate.user", "migrate.password_file",
 	"migrate.app_user", "migrate.app_password_file",
+	"backup", "backup.inbox_dir",
 }
 
 // isJobKey reports whether key is the table of a job or its times. The name of
@@ -177,6 +188,7 @@ func (c *Config) override() error {
 		{envDatabaseHost, &c.Database.Host},
 		{envDatabasePasswordFile, &c.Database.PasswordFile},
 		{envHealthchecksPingKeyFile, &c.Healthchecks.PingKeyFile},
+		{envBackupInboxDir, &c.Backup.InboxDir},
 	} {
 		value, ok := os.LookupEnv(o.name)
 		if !ok {

@@ -60,3 +60,8 @@ password_file = "/run/secrets/postgres_password"
 app_user = "p_switch_app"
 # The file that holds the password of app_user.
 app_password_file = "/run/secrets/postgres_app_password"
+
+[backup]
+# The directory that receives the dump of export: p-switch.dump. It has no
+# default, so export fails without it. P_SWITCH_BACKUP_INBOX_DIR sets the
+# path.
