@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="sans-serif" font-size="14">
+<rect width="900" height="420" fill="#ffffff"/>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+<marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker></defs>
+<text x="20" y="30" font-size="18" font-weight="bold">Before</text>
+<text x="470" y="30" font-size="18" font-weight="bold">After</text>
+<line x1="450" y1="10" x2="450" y2="410" stroke="#999" stroke-dasharray="6,6"/>
+<!-- before -->
+<rect x="30" y="60" width="180" height="40" fill="#f1f1f1" stroke="#333"/><text x="40" y="85">secret postgres_password</text>
+<rect x="30" y="150" width="380" height="60" fill="#f1f1f1" stroke="#333"/><text x="40" y="175">migrate (entry point: atlas)</text><text x="40" y="197">atlas migrate apply --env local</text>
+<rect x="30" y="290" width="380" height="80" fill="#f1f1f1" stroke="#333"/><text x="40" y="315">PostgreSQL</text><text x="40" y="337">p_switch_app: no password</text><text x="40" y="359">no login with a password</text>
+<line x1="120" y1="100" x2="120" y2="148" stroke="#333" marker-end="url(#a)"/>
+<line x1="220" y1="210" x2="220" y2="288" stroke="#333" marker-end="url(#a)"/><text x="230" y="255">as p_switch: migrations</text>
+<!-- after -->
+<rect x="480" y="60" width="180" height="40" fill="#f1f1f1" stroke="#333"/><text x="490" y="85">secret postgres_password</text>
+<rect x="680" y="60" width="210" height="40" fill="#fde0e0" stroke="#d62728" stroke-width="2"/><text x="688" y="85">secret postgres_app_password</text>
+<rect x="480" y="130" width="410" height="110" fill="#f1f1f1" stroke="#333"/><text x="490" y="152">migrate (entry point: p-switch migrate)</text>
+<text x="500" y="176">1. atlas migrate apply --env local</text>
+<text x="500" y="200" fill="#d62728">2. set the password (SCRAM-SHA-256 verifier)</text>
+<text x="500" y="224" fill="#d62728">3. grant read on atlas_schema_revisions</text>
+<rect x="480" y="290" width="410" height="80" fill="#f1f1f1" stroke="#333"/><text x="490" y="315">PostgreSQL</text><text x="490" y="337" fill="#d62728">p_switch_app: password of the file, set at each run</text><text x="490" y="359" fill="#d62728">reads the revisions of Atlas</text>
+<line x1="570" y1="100" x2="570" y2="128" stroke="#333" marker-end="url(#a)"/>
+<line x1="785" y1="100" x2="785" y2="128" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+<line x1="685" y1="240" x2="685" y2="288" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/><text x="695" y="268" fill="#d62728">as p_switch: steps 1 to 3</text>
+</svg>
