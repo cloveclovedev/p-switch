@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -480,6 +481,10 @@ func TestRun_WebClosesDatabase(t *testing.T) {
 }
 
 func TestCommittedSettings_WebAndWorkerCannotDropTable(t *testing.T) {
+	// The test checks the committed file, without the override of the shell.
+	// t.Setenv restores the variable when the test ends.
+	t.Setenv("P_SWITCH_DATABASE_PASSWORD_FILE", "")
+	os.Unsetenv("P_SWITCH_DATABASE_PASSWORD_FILE")
 	cfg, err := config.Load("../../" + defaultConfig)
 	if err != nil {
 		t.Fatal(err)
