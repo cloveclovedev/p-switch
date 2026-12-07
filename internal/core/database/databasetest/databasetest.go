@@ -119,7 +119,9 @@ func Migrate(t *testing.T, db config.Database) {
 
 // AppUser gives the database user of web and worker the password password,
 // and returns the settings of that user on the database of db. db is the
-// settings of the user that owns the tables, after Migrate.
+// settings of the user that owns the tables, after Migrate. The role and its
+// password belong to the whole server, so a new call on the same server
+// replaces the password of an earlier call, also for another database.
 func AppUser(t *testing.T, db config.Database, password string) config.Database {
 	t.Helper()
 	// ALTER ROLE takes no parameter, so the password is a quoted literal.

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -81,19 +82,39 @@ func wantRefused(t *testing.T, statement string, err error) {
 func useEveryRight(t *testing.T, ctx context.Context, db *sql.DB, table string) {
 	t.Helper()
 	ident := pgx.Identifier{"public", table}.Sanitize()
-	// UPDATE needs a column. An identity column takes only DEFAULT, so the
-	// first column that is not one is enough.
-	var column string
-	if err := db.QueryRowContext(ctx, `SELECT attname FROM pg_attribute
+	// INSERT and UPDATE take no value for a generated column, and UPDATE
+	// takes no value for an identity column. The columns that are neither
+	// are enough. OVERRIDING SYSTEM VALUE lets INSERT take an identity column.
+	var columns, writable []string
+	rows, err := db.QueryContext(ctx, `SELECT attname, attidentity <> '' FROM pg_attribute
 		WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped
-			AND attidentity = '' AND attgenerated = ''
-		ORDER BY attnum LIMIT 1`, ident).Scan(&column); err != nil {
+			AND attgenerated = ''
+		ORDER BY attnum`, ident)
+	if err != nil {
 		t.Fatal(err)
 	}
-	c := pgx.Identifier{column}.Sanitize()
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var identity bool
+		if err := rows.Scan(&name, &identity); err != nil {
+			t.Fatal(err)
+		}
+		columns = append(columns, pgx.Identifier{name}.Sanitize())
+		if !identity {
+			writable = append(writable, pgx.Identifier{name}.Sanitize())
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(writable) == 0 {
+		t.Fatalf("%s has no column that UPDATE can set", ident)
+	}
+	list, c := strings.Join(columns, ", "), writable[0]
 	for _, statement := range []string{
 		"SELECT * FROM " + ident + " LIMIT 0",
-		"INSERT INTO " + ident + " OVERRIDING SYSTEM VALUE SELECT * FROM " + ident + " WHERE false",
+		"INSERT INTO " + ident + " (" + list + ") OVERRIDING SYSTEM VALUE SELECT " + list + " FROM " + ident + " WHERE false",
 		"UPDATE " + ident + " SET " + c + " = " + c + " WHERE false",
 		"DELETE FROM " + ident + " WHERE false",
 	} {
@@ -220,14 +241,27 @@ func TestAppUser_GetsTheRightsOnLaterTables(t *testing.T) {
 }
 
 // TestAppUserMigration_RunsTwiceOnOneServer applies the migrations to a second
-// database of the same server, where the role exists already, and applies the
-// migration of the role again.
+// database of the same server, where the role exists already with other
+// attributes, and applies the migration of the role again.
 func TestAppUserMigration_RunsTwiceOnOneServer(t *testing.T) {
 	first := databasetest.StartMigrated(t, rand.Text())
 	databasetest.Exec(t, first, `CREATE DATABASE p_switch_second`)
+	// A role that exists with other attributes gets the attributes of the
+	// migration.
+	databasetest.Exec(t, first, `ALTER ROLE `+appUser+` SUPERUSER CREATEDB CREATEROLE NOLOGIN`)
 	second := first
 	second.Name = "p_switch_second"
 	databasetest.Migrate(t, second)
+	owner, ctx := openAs(t, first)
+	var super, createDB, createRole, login bool
+	if err := owner.QueryRowContext(ctx, `SELECT rolsuper, rolcreatedb, rolcreaterole, rolcanlogin
+		FROM pg_roles WHERE rolname = $1`, appUser).Scan(&super, &createDB, &createRole, &login); err != nil {
+		t.Fatal(err)
+	}
+	if super || createDB || createRole || !login {
+		t.Errorf("after the second run: superuser, createdb, createrole, login = %t, %t, %t, %t, want false, false, false, true",
+			super, createDB, createRole, login)
+	}
 
 	files, err := fs.Glob(schema.Migrations, "migrations/*_app_user.sql")
 	if err != nil {
@@ -242,8 +276,10 @@ func TestAppUserMigration_RunsTwiceOnOneServer(t *testing.T) {
 	}
 	databasetest.Exec(t, first, string(content))
 
-	if regexp.MustCompile(`(?i)password\s+'`).Match(content) {
-		t.Errorf("%s sets a password, want none", path.Base(files[0]))
+	// The comments of the file may name the password; the statements must not.
+	statements := regexp.MustCompile(`(?m)--.*$`).ReplaceAll(content, nil)
+	if regexp.MustCompile(`(?i)\bpassword\b`).Match(statements) {
+		t.Errorf("%s names a password in a statement, want none", path.Base(files[0]))
 	}
 	for _, cfg := range []config.Database{first, second} {
 		app, ctx := openAs(t, databasetest.AppUser(t, cfg, rand.Text()))
