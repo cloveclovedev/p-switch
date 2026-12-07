@@ -24,7 +24,7 @@ func wantWrongPassword(t *testing.T, err error) {
 }
 
 func TestSetPassword_AppUserLogsInWithPasswordOfFile(t *testing.T) {
-	owner := databasetest.StartMigrated(t, rand.Text())
+	owner := databasetest.StartMigratedOwner(t, rand.Text())
 	db, err := Open(owner, timeout)
 	if err != nil {
 		t.Fatal(err)

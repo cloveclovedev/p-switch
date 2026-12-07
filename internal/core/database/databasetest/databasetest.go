@@ -2,6 +2,7 @@
 package databasetest
 
 import (
+	"crypto/rand"
 	"io/fs"
 	"os"
 	"path"
@@ -34,8 +35,20 @@ func Start(t *testing.T, password string) config.Database {
 	return db
 }
 
-// StartMigrated is Start, and also runs the committed migration files.
+// StartMigrated is StartMigratedOwner, but returns the settings of the
+// database user of web and worker, with the password password. A test with
+// these settings so has the rights of web and worker. The user that owns the
+// tables gets another, random password, so that only the database user of web
+// and worker logs in with password.
 func StartMigrated(t *testing.T, password string) config.Database {
+	t.Helper()
+	return AppUser(t, StartMigratedOwner(t, rand.Text()), password)
+}
+
+// StartMigratedOwner is Start, and also runs the committed migration files.
+// It returns the settings of the user that owns the tables, for a test that
+// changes the tables.
+func StartMigratedOwner(t *testing.T, password string) config.Database {
 	t.Helper()
 	db := Start(t, password)
 	Migrate(t, db)

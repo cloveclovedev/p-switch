@@ -124,7 +124,7 @@ func TestRun_MigrateSetsPasswordOfAppUser(t *testing.T) {
 	fakeAtlas(t, 0)
 	// The fake Atlas applies nothing, so the test applies the migrations and
 	// creates the table of the revisions as Atlas does.
-	owner := databasetest.StartMigrated(t, rand.Text())
+	owner := databasetest.StartMigratedOwner(t, rand.Text())
 	databasetest.Exec(t, owner, "CREATE SCHEMA atlas_schema_revisions;\n"+
 		"CREATE TABLE atlas_schema_revisions.atlas_schema_revisions (version text PRIMARY KEY);\n"+
 		"INSERT INTO atlas_schema_revisions.atlas_schema_revisions VALUES ('20260101000000')")

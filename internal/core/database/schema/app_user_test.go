@@ -40,7 +40,7 @@ func openAs(t *testing.T, cfg config.Database) (*sql.DB, context.Context) {
 // owns the tables and as the database user of web and worker.
 func startWithAppUser(t *testing.T) (owner, app *sql.DB, ctx context.Context) {
 	t.Helper()
-	ownerCfg := databasetest.StartMigrated(t, rand.Text())
+	ownerCfg := databasetest.StartMigratedOwner(t, rand.Text())
 	owner, ctx = openAs(t, ownerCfg)
 	app, _ = openAs(t, databasetest.AppUser(t, ownerCfg, rand.Text()))
 	return owner, app, ctx
@@ -196,7 +196,7 @@ func TestAppUser_CannotChangeTables(t *testing.T) {
 }
 
 func TestAppUser_IsNoSuperuserAndOwnsNoTable(t *testing.T) {
-	owner, _ := openAs(t, databasetest.StartMigrated(t, rand.Text()))
+	owner, _ := openAs(t, databasetest.StartMigratedOwner(t, rand.Text()))
 	ctx := t.Context()
 
 	var super, createDB, createRole, login, hasPassword bool
@@ -244,7 +244,7 @@ func TestAppUser_GetsTheRightsOnLaterTables(t *testing.T) {
 // database of the same server, where the role exists already with other
 // attributes, and applies the migration of the role again.
 func TestAppUserMigration_RunsTwiceOnOneServer(t *testing.T) {
-	first := databasetest.StartMigrated(t, rand.Text())
+	first := databasetest.StartMigratedOwner(t, rand.Text())
 	databasetest.Exec(t, first, `CREATE DATABASE p_switch_second`)
 	// A role that exists with other attributes gets the attributes of the
 	// migration.
