@@ -130,7 +130,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 図の元ファイル: [local-stack.puml](local-stack.puml)
 
-ローカルの構成は`compose.yaml`に書き、`scripts/up.sh`で起動する。`scripts/up.sh`は、PostgreSQLの2つのパスワード（`p_switch`と`p_switch_app`）のファイルがなければ乱数で作り、イメージを作る。次に`postgres`を起動し、`migrate`を単独で動かし、最後にすべてのサービスを起動する。`/readyz`が成功するまで30秒まで待って、ダッシュボードのアドレスを表示する。
+ローカルの構成は`compose.yaml`に書き、`scripts/up.sh`で起動する。`scripts/up.sh`は、PostgreSQLの2つのパスワード（`p_switch`と`p_switch_app`）のファイルがなければ乱数で作り、イメージを作る。次に`postgres`を起動し、`migrate`を単独で動かし、最後にすべてのサービスを起動する。`p_switch_app`のパスワードのファイルを新しく作ったときは、`web`と`worker`を作り直して、新しいパスワードで起動し直す。`/readyz`が成功するまで30秒まで待って、ダッシュボードのアドレスを表示する。
 
 | サービス | 中身 |
 |---|---|

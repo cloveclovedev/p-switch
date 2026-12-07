@@ -46,7 +46,8 @@ goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
 stops with an error until you reset the stack. Only the password of
 `p_switch` stays in the volume: `migrate` sets the password of `p_switch_app` at
 each run, so `scripts/up.sh` creates a lost `.local/postgres-app-password` again
-and needs no reset for it. Two branches can give the same
+and needs no reset for it. `web` and `worker` read that password only when they
+start, so `scripts/up.sh` then starts them again. Two branches can give the same
 project name, so first check that the data is not that of another worktree.
 Branches whose names differ only in letter case or in characters such as `_`, `-`,
 `.`, and `/` give the same project name, and so use the same volume, also in one

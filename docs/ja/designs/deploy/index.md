@@ -80,7 +80,7 @@ Atlasは`atlas.hcl`の接続先を使い、2と3は設定ファイルの接続�
 - 理由: パスワードをマイグレーションに書くと、gitとデータベースの記録に残る。`migrate`は表を持つユーザーを使う唯一のサービスで、どちらの場合も必ず動くので、毎回設定する。ファイルを変えて`migrate`を動かせば、パスワードが変わる。
 - 2の文は`ALTER ROLE p_switch_app PASSWORD '<検証子>'`である。検証子は、プロセスが`crypto/pbkdf2`で計算したSCRAM-SHA-256の形（`SCRAM-SHA-256$4096:<ソルト>$<StoredKey>:<ServerKey>`）で、ソルトは毎回乱数で作る。PostgreSQLはこの形の値をそのまま保存する。パスワードそのものは、文にも、ログにも、引数にも、環境変数にも入らない。
 - PostgreSQLはパスワードをSASLprepで正規化する。ASCIIのパスワードは変わらないので、検証子は印字できるASCIIのパスワードだけを受け付け、ほかの文字はエラーにする。`scripts/up.sh`が作るパスワードは16進数である。
-- ローカルの構成では、`scripts/up.sh`が`.local/postgres-app-password`を最初のパスワードと同じように乱数で作る。このファイルは既にあるボリュームでもなくしてよい。次の`migrate`が新しいファイルのパスワードを設定する。
+- ローカルの構成では、`scripts/up.sh`が`.local/postgres-app-password`を最初のパスワードと同じように乱数で作る。このファイルは既にあるボリュームでもなくしてよい。次の`migrate`が新しいファイルのパスワードを設定する。`web`と`worker`はパスワードを起動したときにだけ読むので、ファイルを新しく作ったとき、`scripts/up.sh`は最後に`web`と`worker`を作り直して起動し直す。
 - Atlasのイメージ（`arigaio/atlas`）にはシェルがなく、Atlasは`/atlas`にある。`Dockerfile.migrate`は、ビルドの段で作った`p-switch`のバイナリと設定ファイルをAtlasのイメージに足す。イメージはパスワードを持たず、Composeが実行時にシークレットをマウントする。
 - 採らなかった案: パスワードを`psql`の`\password`や平文の`ALTER ROLE ... PASSWORD '<パスワード>'`で設定する。平文の文は、PostgreSQLのログや`pg_stat_activity`にパスワードを残しうる。
 
