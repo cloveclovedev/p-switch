@@ -2,14 +2,20 @@
 
 Status: Draft
 
-p-switchをホームサーバで動かすための決めごとを書く。今は、PostgreSQLの2つのデータベースのユーザーと、`p_switch_app`のパスワードの設定と、マイグレーションのレビューで確かめることと、ダンプの取り方と、毎日のダンプで失うデータの最大を書く。
+p-switchをホームサーバで動かすための決めごとを書く。今は、本番のComposeファイルと、PostgreSQLの2つのデータベースのユーザーと、`p_switch_app`のパスワードの設定と、マイグレーションのレビューで確かめることと、ダンプの取り方と、毎日のダンプで失うデータの最大を書く。
 
 ## 要件
 
 - [セキュリティ](../../requirements/security/index.md)
+  - `PSW-SECURITY-001` シークレットはファイルで受け取る（本番のComposeファイルとイメージの部分）
+  - `PSW-SECURITY-002` tailnetの中からだけ開く（本番のComposeファイルの部分）
+  - `PSW-SECURITY-006` コンテナの権限を絞る
   - `PSW-SECURITY-007` 表を変えられないデータベースのユーザーでつなぐ（データベースのユーザーと権限、`web`と`worker`の接続の部分）
 - [デプロイ](../../requirements/deploy/index.md)
+  - `PSW-DEPLOY-001` イメージはCIで作る（本番のComposeファイルの部分）
+  - `PSW-DEPLOY-002` マイグレーションを先に適用する（本番のComposeファイルの`migrate`の部分）
   - `PSW-DEPLOY-005` 前のバージョンと両立するマイグレーション
+  - `PSW-DEPLOY-006` home-infraが決めたユーザーで動く
 - [バックアップと復元](../../requirements/backup/index.md)
   - `PSW-BACKUP-001` 毎日のダンプ（ダンプを書く処理と、デプロイの直前の`p-switch export`と、毎日のジョブ`dump-database`の部分）
   - `PSW-BACKUP-003` 失うデータは最大1日分
@@ -25,6 +31,34 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 赤い箱が、表の行だけを読み書きできるデータベースのユーザー`p_switch_app`である。`web`と`worker`は`p_switch_app`でつなぎ、`migrate`だけが`p_switch`でつなぐ。
 
 ## 決めたこと
+
+### 本番のComposeファイルは`deploy/compose.yaml`に置き、home-infraの決まりに従う
+
+![本番のComposeファイル](production-compose.svg)
+
+図の元ファイル: [production-compose.puml](production-compose.puml)
+
+赤い箱が、`deploy/compose.yaml`が書くComposeのプロジェクトである。home-infraのデプロイの手順が、成果物の中のこのファイルで動かす。ローカルの構成の`compose.yaml`は、`PSW-DEPLOY-004`のために残す。
+
+| サービス | イメージ | プロファイル | シークレット | 受け渡し場所 |
+|---|---|---|---|---|
+| `postgres` | `postgres:18`をタグとダイジェストで | なし | `postgres_password` | なし |
+| `migrate` | `${P_SWITCH_MIGRATE_IMAGE}` | `ops` | `postgres_password`、`postgres_app_password` | なし |
+| `web` | `${P_SWITCH_IMAGE}` | なし | `postgres_app_password` | なし |
+| `worker` | `${P_SWITCH_IMAGE}` | なし | `postgres_app_password`、`healthchecks_ping_key` | `/backup-inbox` |
+| `export` | `${P_SWITCH_IMAGE}` | `ops` | `postgres_app_password` | `/backup-inbox` |
+
+- 変数はhome-infraが決める。`P_SWITCH_IMAGE`と`P_SWITCH_MIGRATE_IMAGE`（CIが作ったイメージ）、`APP_UID`と`APP_GID`、`APP_SECRETS_DIR`、`BACKUP_INBOX_DIR`、`WEB_CGROUP_PARENT`である。`WEB_CGROUP_PARENT`のほかは、なければComposeがエラーで止まる（`${...:?}`）。
+- p-switchのイメージは`pull_policy: never`で、レジストリから取らない。すべてのサービスに`cgroup_parent: ${WEB_CGROUP_PARENT:-}`を付ける。
+- プロジェクト、ネットワーク、ボリュームの名前を書かない。ホストのポートを開かない。`web`だけが外部のネットワーク`edge`に別名`p-switch-web`で入り、8080で待つ。PostgreSQLはプロジェクトの既定のネットワークにだけいる。
+- `migrate`と`export`はプロファイル`ops`に入れ、`docker compose up`では起動しない。home-infraが`docker compose --profile ops run --rm migrate`と`export`を動かす。初めてのデプロイではスタックが動いていないので、`migrate`は`postgres`が正常になるまで待つ。`web`と`worker`は`migrate`を待たない。`ops`のサービスに依存すると、プロファイルなしの`up`が動かないからである。
+- `web`、`worker`、`migrate`、`export`は`user: "${APP_UID}:${APP_GID}"`、`read_only: true`、`cap_drop: [ALL]`、`security_opt: [no-new-privileges:true]`で動き、`/tmp`だけを`tmpfs`にする。`postgres`には`user:`を付けない。
+- 受け渡し場所`${BACKUP_INBOX_DIR}`は、`worker`と`export`だけに`/backup-inbox`としてマウントし、`P_SWITCH_BACKUP_INBOX_DIR`で渡す。`worker`は`P_SWITCH_HEALTHCHECKS_PING_KEY_FILE`でping keyのファイルを受け取る。
+- `stop_grace_period`と、`worker`の`restart: on-failure:3`は、ローカルの構成に合わせる。本番では、`postgres`と`web`に`restart: unless-stopped`を足す。ローカルの構成の`postgres`と`web`には`restart`がない。
+- 受け渡し場所は長い書き方でマウントし、`create_host_path: false`にする。ディレクトリがなければ、Dockerが`root`のディレクトリを作らずに、起動が失敗する。
+- イメージは、どのUIDとGIDでも動く。ホームディレクトリを使わず、書くのは`/tmp`の`tmpfs`と受け渡し場所だけである。`Dockerfile.migrate`は、設定ファイルをビルドの段でモード0644にしてから足す。Atlasのイメージにはシェルがなく、`COPY --chmod`はディレクトリ`config`のモードも0644にして、`root`でないユーザーが開けなくなるからである。
+- 理由: home-infraの[個人のプロダクトのデプロイ](https://github.com/mkuri/home-infra/blob/main/docs/designs/host/app-deployment.md)の決まりに合わせる。
+- `scripts/check-deploy.sh`が、開発の機械でこのファイルを確かめる。2つのイメージを作り、作り物のシークレット、一時的な受け渡し場所、どのイメージも知らないUIDとGIDで動かす。`migrate`を動かし、スタックを起動し、ネットワーク`edge`から`p-switch-web:8080`の`/readyz`を読む。最初の`dump-database`の成功と`export`のダンプを確かめ、作ったものをすべて消す。確認のスタックは外に出られない。`edge`と既定のネットワークを`internal`にするので、作り物のping keyでpingを送らない。
 
 ### データベースのユーザーは、表を持つ`p_switch`と、行だけを扱う`p_switch_app`の2つにする
 
@@ -56,7 +90,7 @@ p-switchをホームサーバで動かすための決めごとを書く。今は
 | シークレット | 受け取るサービス |
 |---|---|
 | `postgres_password`（`p_switch`のパスワード） | `postgres`、`migrate` |
-| `postgres_app_password`（`p_switch_app`のパスワード） | `migrate`、`web`、`worker` |
+| `postgres_app_password`（`p_switch_app`のパスワード） | `migrate`、`web`、`worker`、`export` |
 
 - 理由: `PSW-SECURITY-007`のとおり、表を作り変えるユーザーは`migrate`だけが使う。`web`と`worker`が`p_switch`のパスワードを持たなければ、表を消すことはできない。
 - テストが、コミットした設定ファイルのユーザーでつなぎ、`DROP TABLE`が断られることを確かめる。

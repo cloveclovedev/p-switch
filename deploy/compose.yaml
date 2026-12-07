@@ -1,0 +1,175 @@
+# The production stack on the home server. home-infra's deploy steps run this
+# file from the artifact, by its own rules, and set every variable below:
+#   P_SWITCH_IMAGE, P_SWITCH_MIGRATE_IMAGE  the images that CI built
+#   APP_UID, APP_GID                        the user of p-switch's services
+#   APP_SECRETS_DIR                         the directory of the secret files
+#   BACKUP_INBOX_DIR                        the backup inbox
+#   WEB_CGROUP_PARENT                       the cgroup of the stack, or empty
+# This file names no project, network, or volume, and has no host port. The
+# local stack is compose.yaml; scripts/check-deploy.sh runs this file on a
+# developer machine.
+#
+# The deploy steps run migrate once, before the switch:
+#   docker compose --profile ops run --rm migrate
+# and the dump before a deploy:
+#   docker compose --profile ops run --rm export
+
+services:
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    environment:
+      POSTGRES_USER: p_switch
+      POSTGRES_DB: p_switch
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres:/var/lib/postgresql
+    # Only the network of the project reaches PostgreSQL.
+    networks:
+      - default
+    healthcheck:
+      # The server that initializes the volume listens on the socket only, so
+      # the check uses TCP.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=p_switch", "--dbname=p_switch"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+  migrate:
+    # Applies the migrations, and then sets the password of p_switch_app from
+    # its secret. The first deploy starts with no running stack, so migrate
+    # waits for a healthy postgres.
+    image: ${P_SWITCH_MIGRATE_IMAGE:?}
+    pull_policy: never
+    profiles: [ops]
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    user: "${APP_UID:?}:${APP_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+    environment:
+      ATLAS_NO_UPDATE_NOTIFIER: "true"
+    secrets:
+      - postgres_password
+      - postgres_app_password
+    networks:
+      - default
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    image: ${P_SWITCH_IMAGE:?}
+    pull_policy: never
+    command: ["web"]
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    user: "${APP_UID:?}:${APP_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+    # web and worker connect as p_switch_app, so they get only its password.
+    secrets:
+      - postgres_app_password
+    # Caddy of home-infra reaches web on the network edge, at p-switch-web:8080.
+    networks:
+      default: {}
+      edge:
+        aliases:
+          - p-switch-web
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+  worker:
+    image: ${P_SWITCH_IMAGE:?}
+    pull_policy: never
+    command: ["worker"]
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    user: "${APP_UID:?}:${APP_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # pg_dump reads its password file from a new directory under /tmp.
+    tmpfs:
+      - /tmp
+    environment:
+      P_SWITCH_BACKUP_INBOX_DIR: /backup-inbox
+      P_SWITCH_HEALTHCHECKS_PING_KEY_FILE: /run/secrets/healthchecks_ping_key
+    secrets:
+      - postgres_app_password
+      - healthchecks_ping_key
+    # Docker would create a missing inbox as root, and every dump would fail.
+    volumes:
+      - type: bind
+        source: ${BACKUP_INBOX_DIR:?}
+        target: /backup-inbox
+        bind:
+          create_host_path: false
+    networks:
+      - default
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Docker starts worker again after an exit with an error, at most three
+    # times in total since the last manual start or re-creation of the
+    # container. After that, worker stays stopped, daily-healthcheck sends
+    # no ping, and Healthchecks.io notices the stop.
+    restart: on-failure:3
+    stop_grace_period: 15s
+
+  export:
+    # Writes one dump into the backup inbox and exits.
+    image: ${P_SWITCH_IMAGE:?}
+    pull_policy: never
+    command: ["export"]
+    profiles: [ops]
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    user: "${APP_UID:?}:${APP_GID:?}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+    environment:
+      P_SWITCH_BACKUP_INBOX_DIR: /backup-inbox
+    secrets:
+      - postgres_app_password
+    # Docker would create a missing inbox as root, and every dump would fail.
+    volumes:
+      - type: bind
+        source: ${BACKUP_INBOX_DIR:?}
+        target: /backup-inbox
+        bind:
+          create_host_path: false
+    networks:
+      - default
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  edge:
+    external: true
+
+secrets:
+  # The user that owns the tables. Only postgres and migrate get it.
+  postgres_password:
+    file: ${APP_SECRETS_DIR:?}/postgres_password
+  # The user of web and worker, p_switch_app.
+  postgres_app_password:
+    file: ${APP_SECRETS_DIR:?}/postgres_app_password
+  healthchecks_ping_key:
+    file: ${APP_SECRETS_DIR:?}/healthchecks_ping_key
+
+volumes:
+  postgres:
