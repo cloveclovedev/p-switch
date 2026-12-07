@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#C62828"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#FFFFFF"/>
+  <text x="225" y="26" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="675" y="26" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="450" y1="10" x2="450" y2="370" stroke="#999" stroke-dasharray="6,6"/>
+
+  <!-- Before -->
+  <rect x="20" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="80" y="85" text-anchor="middle">migrate</text>
+  <rect x="165" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="225" y="85" text-anchor="middle">web</text>
+  <rect x="310" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="370" y="85" text-anchor="middle">worker</text>
+  <text x="225" y="52" text-anchor="middle" font-size="12">all three get the secret postgres_password</text>
+  <rect x="40" y="240" width="160" height="56" rx="4" fill="#F1F1F1" stroke="#333"/><text x="120" y="263" text-anchor="middle">p_switch</text><text x="120" y="283" text-anchor="middle" font-size="12">owns the tables</text>
+  <rect x="250" y="240" width="160" height="56" rx="4" fill="#F1F1F1" stroke="#333"/><text x="330" y="263" text-anchor="middle">p_switch_app</text><text x="330" y="283" text-anchor="middle" font-size="12">rows only, unused</text>
+  <line x1="80" y1="100" x2="110" y2="238" stroke="#333" marker-end="url(#a)"/>
+  <line x1="225" y1="100" x2="140" y2="238" stroke="#333" marker-end="url(#a)"/>
+  <line x1="370" y1="100" x2="175" y2="238" stroke="#333" marker-end="url(#a)"/>
+  <text x="225" y="335" text-anchor="middle" font-size="12">web and worker can drop a table</text>
+
+  <!-- After -->
+  <rect x="470" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="530" y="85" text-anchor="middle">migrate</text>
+  <rect x="615" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="675" y="85" text-anchor="middle">web</text>
+  <rect x="760" y="60" width="120" height="40" rx="4" fill="#F1F1F1" stroke="#333"/><text x="820" y="85" text-anchor="middle">worker</text>
+  <text x="530" y="52" text-anchor="middle" font-size="12">postgres_password</text>
+  <text x="750" y="52" text-anchor="middle" font-size="12" fill="#C62828">only postgres_app_password</text>
+  <rect x="490" y="240" width="160" height="56" rx="4" fill="#F1F1F1" stroke="#333"/><text x="570" y="263" text-anchor="middle">p_switch</text><text x="570" y="283" text-anchor="middle" font-size="12">owns the tables</text>
+  <rect x="700" y="240" width="160" height="56" rx="4" fill="#FFE0E0" stroke="#C62828" stroke-width="2"/><text x="780" y="263" text-anchor="middle">p_switch_app</text><text x="780" y="283" text-anchor="middle" font-size="12">rows only</text>
+  <line x1="530" y1="100" x2="560" y2="238" stroke="#333" marker-end="url(#a)"/>
+  <line x1="675" y1="100" x2="760" y2="238" stroke="#C62828" stroke-width="2" marker-end="url(#r)"/>
+  <line x1="820" y1="100" x2="800" y2="238" stroke="#C62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="675" y="335" text-anchor="middle" font-size="12">DROP TABLE by web or worker is refused</text>
+</svg>
