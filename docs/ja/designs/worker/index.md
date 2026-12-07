@@ -114,7 +114,16 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 
 ### ジョブは名前と関数で、一覧は`cmd/p-switch`が持つ
 
-ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を持つ。`worker`は起動するときに、データベースを使うジョブ`retrieve-prices`と`estimate-prices`（[価格の設計](../price/index.md)）と、その最後に`daily-healthcheck`を足す。3つのジョブは、照らしたあとに開くデータベースを使う。
+ジョブは`job.Job`で、名前と`func(context.Context) error`を持つ。`cmd/p-switch`の`workerJobs`がジョブの一覧を持つ。`worker`は起動するときに、次のジョブをこの順に足す。
+
+| ジョブ | すること | 設計 |
+|---|---|---|
+| `dump-database` | データベースのダンプを受け渡し場所に書く | [デプロイの設計](../deploy/index.md) |
+| `retrieve-prices` | 価格の元から最新の価格を保存する | [価格の設計](../price/index.md) |
+| `estimate-prices` | 今日の推定の価格を保存する | [価格の設計](../price/index.md) |
+| `daily-healthcheck` | すべてのジョブの結果をHealthchecks.ioに送る。最後に置くので、同じ時刻のジョブの実行を見る | この設計 |
+
+`retrieve-prices`と`estimate-prices`と`daily-healthcheck`は、照らしたあとに開くデータベースを使う。`dump-database`は`pg_dump`でデータベースを読む。
 
 `worker`は起動するときに、`job.Plan`で一覧を設定の`[worker.jobs]`と照らす。
 

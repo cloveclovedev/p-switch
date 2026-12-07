@@ -1,0 +1,23 @@
+@startuml backup-timeline
+title Largest loss of data: the dump at 02:30 and the snapshot at 03:00
+skinparam shadowing false
+
+start
+:day N 02:30 Asia/Tokyo
+worker starts dump-database
+pg_dump reads the data of 02:30;
+:day N 02:40 at the latest
+the limit of 10 minutes ends the run
+p-switch.dump of day N is complete;
+:day N 03:00
+home-infra takes the snapshot of the inbox
+the snapshot holds the dump of day N;
+#FFE0E0:day N 02:30 to day N+1 02:30
+the rows written after the dump of day N
+only the database holds them;
+:day N+1 02:30
+the next dump holds those rows;
+:day N+1 03:00
+the next snapshot holds them;
+stop
+@enduml
