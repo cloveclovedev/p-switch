@@ -134,7 +134,7 @@ CREATE TABLE job_runs (
   ended_at timestamptz NOT NULL,
   result text NOT NULL,
   failure_reason text,
-  outside_reason text,
+  failure_reason_external text,
   PRIMARY KEY (id),
   CONSTRAINT job_runs_job_name_not_empty CHECK (job_name <> ''),
   CONSTRAINT job_runs_result_check CHECK (result IN ('success', 'failure')),
@@ -146,9 +146,11 @@ CREATE TABLE job_runs (
   CONSTRAINT job_runs_failure_reason_not_empty CHECK (btrim(failure_reason, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000') <> ''),
   -- The reason that may leave the home server. Only a failure has one, but a
   -- failure can have none. The same list as job_runs_failure_reason_not_empty.
-  CONSTRAINT job_runs_outside_reason_failure_only CHECK (outside_reason IS NULL OR result = 'failure'),
-  CONSTRAINT job_runs_outside_reason_not_empty CHECK (btrim(outside_reason, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000') <> '')
+  CONSTRAINT job_runs_failure_reason_external_failure_only CHECK (failure_reason_external IS NULL OR result = 'failure'),
+  CONSTRAINT job_runs_failure_reason_external_not_empty CHECK (btrim(failure_reason_external, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000') <> '')
 );
+
+COMMENT ON COLUMN job_runs.failure_reason_external IS 'The reason of a failure that may leave the home server. It holds no amount, quantity, or account number.';
 
 -- For the last run of each job.
 CREATE INDEX job_runs_job_name_started_at_idx ON job_runs (job_name, started_at);
