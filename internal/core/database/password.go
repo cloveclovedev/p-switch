@@ -32,8 +32,12 @@ func SetPassword(ctx context.Context, db *sql.DB, user, passwordFile string) err
 		return err
 	}
 	statement, err := setPasswordStatement(user, password)
-	if err != nil {
+	var charErr *passwordCharacterError
+	if errors.As(err, &charErr) {
 		return fmt.Errorf("password file %s: %w", passwordFile, err)
+	}
+	if err != nil {
+		return fmt.Errorf("compute the verifier of the password of %s: %w", user, err)
 	}
 	if _, err := db.ExecContext(ctx, statement); err != nil {
 		return fmt.Errorf("set the password of %s: %w", user, err)
@@ -70,7 +74,7 @@ func scramVerifier(password string, salt []byte, iterations int) (string, error)
 		if password[i] < 0x20 || password[i] > 0x7e {
 			// The position, not the character, so that the error holds no part
 			// of the password.
-			return "", fmt.Errorf("the password holds a character other than printable ASCII at byte %d", i)
+			return "", &passwordCharacterError{position: i}
 		}
 	}
 	if password == "" {
@@ -85,6 +89,17 @@ func scramVerifier(password string, salt []byte, iterations int) (string, error)
 	serverKey := hmacSHA256(salted, "Server Key")
 	b64 := base64.StdEncoding.EncodeToString
 	return "SCRAM-SHA-256$" + strconv.Itoa(iterations) + ":" + b64(salt) + "$" + b64(storedKey[:]) + ":" + b64(serverKey), nil
+}
+
+// passwordCharacterError means that the password holds a character other
+// than printable ASCII. It is a problem of the password file.
+type passwordCharacterError struct {
+	// position is the byte position of the character.
+	position int
+}
+
+func (e *passwordCharacterError) Error() string {
+	return fmt.Sprintf("the password holds a character other than printable ASCII at byte %d", e.position)
 }
 
 func hmacSHA256(key []byte, message string) []byte {
