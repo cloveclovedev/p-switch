@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mkuri/p-switch/internal/asset"
+	"github.com/mkuri/p-switch/internal/backup"
 	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/health"
@@ -231,6 +232,31 @@ func rateSource(yahooFinanceURL string) price.Rates {
 // today.
 const estimatePricesName = "estimate-prices"
 
+// dumpDatabaseName is the name of the job that writes the daily dump of the
+// database into backup.inbox_dir.
+const dumpDatabaseName = "dump-database"
+
+// dumpLimit limits one run of dump-database. A run from the set time 02:30
+// of the committed settings ends by 02:40, and pg_dump then has the stop
+// limit of internal/backup to end. So the dump is ready before 02:45, well
+// before the snapshot of home-infra at 03:00.
+const dumpLimit = 10 * time.Minute
+
+// jobList returns the list of the jobs of worker: workerJobs, then the jobs of
+// p-switch with the given work. dump-database comes first, so that a slow
+// price source cannot delay the dump. retrieve-prices comes before
+// estimate-prices, so that an estimate of the same set time can use a
+// retrieved price. daily-healthcheck is the last job, so that the jobs with
+// the same set time run before it and it sees their runs.
+func jobList(dump, retrieve, estimate, healthcheck func(context.Context) error) []job.Job {
+	return append(slices.Clone(workerJobs),
+		job.Job{Name: dumpDatabaseName, Run: dump},
+		job.Job{Name: retrievePricesName, Run: retrieve},
+		job.Job{Name: estimatePricesName, Run: estimate},
+		job.Job{Name: job.DailyHealthcheckName, Run: healthcheck},
+	)
+}
+
 // runWorker matches the jobs with the settings, reads the secret files of
 // cfg, and then runs worker. Every error of the settings names configPath, and
 // comes before the read of a secret file. Every error of a secret file names
@@ -243,23 +269,18 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	var healthcheck job.Job
 	sources := priceSources(mufgFundURL, yahooFinanceURL)
 	rates := rateSource(yahooFinanceURL)
-	// retrieve-prices comes before estimate-prices, so that an estimate of
-	// the same set time can use a retrieved price. daily-healthcheck is the
-	// last job, so that the jobs with the same set time run before it and it
-	// sees their runs.
-	jobs := append(slices.Clone(workerJobs), job.Job{
-		Name: retrievePricesName,
-		Run:  func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources, rates) },
-	}, job.Job{
-		Name: estimatePricesName,
-		Run:  func(ctx context.Context) error { return prices.SaveEstimates(ctx) },
-	}, job.Job{
-		Name: job.DailyHealthcheckName,
-		Run:  func(ctx context.Context) error { return healthcheck.Run(ctx) },
-	})
+	jobs := jobList(
+		dumpDatabase(pgDumpCommand, cfg.Database, cfg.Backup.InboxDir, dumpLimit),
+		func(ctx context.Context) error { return prices.RetrievePrices(ctx, sources, rates) },
+		func(ctx context.Context) error { return prices.SaveEstimates(ctx) },
+		func(ctx context.Context) error { return healthcheck.Run(ctx) },
+	)
 	schedule, err := job.Plan(jobs, cfg.Worker)
 	if err != nil {
 		return fmt.Errorf("settings file %s: %w", configPath, err)
+	}
+	if cfg.Backup.InboxDir == "" {
+		slog.Info("backup.inbox_dir is not set, so dump-database writes no dump")
 	}
 	pinger, err := newPinger(cfg.Healthchecks)
 	if err != nil {
@@ -272,6 +293,25 @@ func runWorker(ctx context.Context, cfg config.Config, configPath string) error 
 	prices = price.NewService(price.NewStore(db))
 	healthcheck = job.DailyHealthcheck(job.NewStore(db), cfg.Worker, pinger)
 	return worker(ctx, db, cfg.Database.Host, pingLimit, schedule)
+}
+
+// dumpDatabase returns the work of the job dump-database. The work runs the
+// pg_dump at the path pgDump, and writes one dump of db into the directory
+// inbox, within limit. A run over limit fails, and leaves no .partial. Without
+// inbox, the work writes nothing and succeeds.
+func dumpDatabase(pgDump string, db config.Database, inbox string, limit time.Duration) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if inbox == "" {
+			return nil
+		}
+		limitCtx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		err := backup.Dump(limitCtx, pgDump, db, inbox)
+		if err != nil && ctx.Err() == nil && errors.Is(limitCtx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("the dump ran over its limit of %v: %w", limit, err)
+		}
+		return err
+	}
 }
 
 // newPinger returns the client of Healthchecks.io. Without

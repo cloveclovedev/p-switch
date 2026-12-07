@@ -116,6 +116,7 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 			SSLMode: "disable", PasswordFile: "/run/secrets/postgres_app_password",
 		},
 		Worker: Worker{TimeZone: "Asia/Tokyo", Jobs: map[string]Job{
+			"dump-database":     {Times: []string{"02:30"}, TimesOfDay: []TimeOfDay{{Hour: 2, Minute: 30}}},
 			"retrieve-prices":   {Times: []string{"06:15"}, TimesOfDay: []TimeOfDay{{Hour: 6, Minute: 15}}},
 			"estimate-prices":   {Times: []string{"06:30"}, TimesOfDay: []TimeOfDay{{Hour: 6, Minute: 30}}},
 			"daily-healthcheck": {Times: []string{"07:00"}, TimesOfDay: []TimeOfDay{{Hour: 7, Minute: 0}}},
