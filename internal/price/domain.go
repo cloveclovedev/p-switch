@@ -444,7 +444,10 @@ type retrievalFailure struct {
 	// target names the asset by its source and its code, or the rate by
 	// "rate" and its currency.
 	target string
-	err    error
+	// externalTarget is the target in the text that may leave the home
+	// server. It is empty when it is the same as target.
+	externalTarget string
+	err            error
 }
 
 func (f retrievalFailure) Error() string { return f.target + ": " + f.err.Error() }
@@ -453,7 +456,13 @@ func (f retrievalFailure) Unwrap() error { return f.err }
 
 // external returns the text of f that may leave the home server: the target
 // and the kind of the error.
-func (f retrievalFailure) external() string { return f.target + ": " + string(kindOf(f.err)) }
+func (f retrievalFailure) external() string {
+	target := f.externalTarget
+	if target == "" {
+		target = f.target
+	}
+	return target + ": " + string(kindOf(f.err))
+}
 
 // retrievalError is the error of a retrieval with failed assets or rates.
 // Its text is the text of err, which names each failure with its reason.

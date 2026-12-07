@@ -292,12 +292,22 @@ func callRates(ctx context.Context, rates Rates, currencies []string, today time
 		}
 		if err != nil {
 			slog.Error("no retrieved rate", "currency", c, "source", rates.Name, "error", err)
-			failures = append(failures, retrievalFailure{target: "rate " + c, err: err})
+			failures = append(failures, retrievalFailure{target: "rate " + c, externalTarget: rateTarget(rates.Name, c), err: err})
 			continue
 		}
 		saved = append(saved, r)
 	}
 	return saved, failures, nil
+}
+
+// rateTarget names the rate of currency in the text that may leave the home
+// server: by the name of the source, "rate", and the currency, the code of
+// the rate. Without a name of the source, it leaves the name out.
+func rateTarget(source, currency string) string {
+	if source == "" {
+		return "rate " + currency
+	}
+	return source + " rate " + currency
 }
 
 // retrieve calls the source of a and returns the price of a, with the wait

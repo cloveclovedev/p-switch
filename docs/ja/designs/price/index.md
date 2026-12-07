@@ -259,7 +259,7 @@ Status: Draft
 
 - 1つの資産の失敗では、ほかの資産の価格を保存する（`PSW-PRICE-007`）。失敗は、情報源のエラー、その名前の情報源がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。値と日付はトランザクションの前に確かめる。失敗した資産は価格を保存せず、前の価格が残る。
 - 保存のあと、ジョブは1つのエラーを返す。エラーは、失敗した資産ごとに情報源とコードと理由を1行で書く（例: `mufg_fund_api EXF2: made-up service unavailable`）。`worker`がそのエラーを`job_runs`の`failure_reason`に残す。ログ（`no retrieved price`）にも同じことを残す。
-- エラーはメソッド`FailureReasonExternal() string`を持つ。その文は、失敗した資産ごとに`<情報源> <コード>: <エラーの種類>`を1行で書き、失敗した通貨ごとに`rate <通貨>: <エラーの種類>`を1行で書く（例: `mufg_fund_api EXF2: error`）。`worker`がその文を`failure_reason_external`に残し、`daily-healthcheck`がその文だけをHealthchecks.ioに送る（`PSW-SECURITY-010`、[`worker`の設計](../worker/index.md)）。
+- エラーはメソッド`FailureReasonExternal() string`を持つ。その文は、失敗した資産ごとに`<情報源> <コード>: <エラーの種類>`を1行で書き、失敗した通貨ごとに`<為替の情報源の名前> rate <通貨>: <エラーの種類>`を1行で書く（例: `mufg_fund_api EXF2: error`、`yahoo_finance rate USD: error`）。為替の情報源に名前がないときは、`rate <通貨>: no source name`である。`worker`がその文を`failure_reason_external`に残し、`daily-healthcheck`がその文だけをHealthchecks.ioに送る（`PSW-SECURITY-010`、[`worker`の設計](../worker/index.md)）。
 - エラーの種類は、`internal/price/domain.go`の決まった一覧の1つである。
 
 | エラーの種類 | 失敗 |
@@ -274,6 +274,7 @@ Status: Draft
 | `second wait` | 待ったあとの2回目の待ち時間の指定 |
 | `error` | 一覧にないエラー。情報源のエラーはこれになる |
 
+- 理由: 為替は、資産と同じく情報源とコードで書く。通貨（`USD`など）は為替のコードで、金額でも数量でもない。`PSW-SECURITY-010`が認める情報源とコードの形に合わせ、同じ名前の資産のコードと見分けるために`rate`を入れる。
 - 理由: 情報源のエラーの文は、外部のサービスの応答を含み、値を含むことがある。外部に送る文は、`PSW-SECURITY-010`が認める資産のコード、情報源、エラーの種類だけで作る。エラーの文から種類を読み取らず、`internal/price`が失敗を見つけた場所で種類を付ける。
 - 採らなかった案: 情報源のエラーを細かい種類に分ける。アダプタのエラーは`internal/price`の型を使わないので、`internal/price`は種類を知らない。詳しい理由は画面`/job-runs`で見る。
 - 1つの通貨の為替の失敗も、資産の失敗と同じである。ほかの価格と為替は保存し、前の為替が残る。失敗は、情報源のエラー、為替の情報源かその名前がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。エラーは、失敗した通貨ごとに通貨と理由を1行で書く（例: `rate USD: made-up rate unavailable`）。ログは`no retrieved rate`である。待ち時間の指定も、資産と同じに扱う。

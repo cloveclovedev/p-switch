@@ -118,14 +118,14 @@ func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
 		external string
 	}{
 		{"error of the source", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Err: errors.New("made-up rate unavailable")}})),
-			"rate USD: made-up rate unavailable", "rate USD: error"},
+			"rate USD: made-up rate unavailable", "yahoo_finance rate USD: error"},
 		{"value of 0", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "0", On: yesterdayText()}})),
-			"rate USD: the value 0 is not greater than 0", "rate USD: value not positive"},
+			"rate USD: the value 0 is not greater than 0", "yahoo_finance rate USD: value not positive"},
 		{"no date", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150"}})),
-			"rate USD: the source gave no date", "rate USD: no date"},
+			"rate USD: the source gave no date", "yahoo_finance rate USD: no date"},
 		{"date after today", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: tomorrow}})),
-			"rate USD: the date " + tomorrow + " is after today", "rate USD: date after today"},
-		{"no source of rates", Rates{Name: "yahoo_finance"}, "rate USD: no source of rates", "rate USD: no rate source"},
+			"rate USD: the date " + tomorrow + " is after today", "yahoo_finance rate USD: date after today"},
+		{"no source of rates", Rates{Name: "yahoo_finance"}, "rate USD: no source of rates", "yahoo_finance rate USD: no rate source"},
 		{"no name of the source", Rates{Source: newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: yesterdayText()}})},
 			"rate USD: the source of rates has no name", "rate USD: no source name"},
 	} {

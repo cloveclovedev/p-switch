@@ -244,7 +244,7 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 | 見つけたもの | ping |
 |---|---|
 | なし | `POST <ping_url>/<pingキー>/daily-healthcheck` |
-| 失敗した実行、または最後の予定の時刻を逃したジョブ | `POST <ping_url>/<pingキー>/daily-healthcheck/fail`。本文の1行に、ジョブ、時刻、理由を1つずつ書く。理由の中の改行は`; `に変える |
+| 失敗した実行、または最後の予定の時刻を逃したジョブ | `POST <ping_url>/<pingキー>/daily-healthcheck/fail`。本文の1行に、ジョブと時刻と、実行にあれば`failure_reason_external`を1つずつ書く。`failure_reason_external`の中の改行は`; `に変える |
 
 本文の1行は次のどれかである。
 
