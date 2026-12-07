@@ -14,7 +14,7 @@ endif
 if (Found any?) then (no)
   #FFE0E0:POST <ping_url>/<ping key>/daily-healthcheck;
 else (yes)
-  #FFE0E0:POST <ping_url>/<ping key>/daily-healthcheck/fail\nbody: each job, its time, and the reason;
+  #FFE0E0:POST <ping_url>/<ping key>/daily-healthcheck/fail\nbody: each job, its time, and failure_reason_external\nwhen the run has one; never failure_reason;
 endif
 note right
   One try, at most 10 seconds.

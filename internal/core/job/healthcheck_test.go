@@ -77,7 +77,7 @@ func TestDailyHealthcheck(t *testing.T) {
 		reset(t)
 		record(t, DailyHealthcheckName, now.Add(-24*time.Hour), nil)
 		// A failure before the previous run of the job was in its last ping.
-		record(t, "made-up-job", now.Add(-25*time.Hour), errors.New("made-up old failure"))
+		record(t, "made-up-job", now.Add(-25*time.Hour), withAmount("made-up old failure"))
 		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
@@ -92,7 +92,7 @@ func TestDailyHealthcheck(t *testing.T) {
 		reset(t)
 		// With no run of the job, it reads the last 24 hours.
 		// A reason with a line break stays on the line of its job.
-		record(t, "made-up-job", now.Add(-30*time.Minute), errors.New("made-up failure\nmade-up cause"))
+		record(t, "made-up-job", now.Add(-30*time.Minute), withAmount("made-up failure\nmade-up cause"))
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
 			t.Fatalf("Run = %v, want nil", err)
@@ -106,6 +106,26 @@ func TestDailyHealthcheck(t *testing.T) {
 		}
 		if n := strings.Count(body, "\n"); n != 1 {
 			t.Errorf("body = %q has %d lines, want one line for the one failure", body, n)
+		}
+		if strings.Contains(body, madeUpAmount) {
+			t.Errorf("body = %q holds the amount of failure_reason", body)
+		}
+	})
+
+	t.Run("a failure without an external reason", func(t *testing.T) {
+		reset(t)
+		startedAt := now.Add(-30 * time.Minute)
+		record(t, "made-up-job", startedAt, errors.New("made-up failure of "+madeUpAmount))
+		var p fakePinger
+		if err := runJob(t, &p); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		if len(p.pings) != 1 || !p.pings[0].fail {
+			t.Fatalf("pings = %+v, want one failure ping", p.pings)
+		}
+		want := "failed: made-up-job at " + startedAt.UTC().Format(time.RFC3339) + "\n"
+		if got := p.pings[0].body; got != want {
+			t.Errorf("body = %q, want %q, the job and the time only", got, want)
 		}
 	})
 
@@ -128,10 +148,10 @@ func TestDailyHealthcheck(t *testing.T) {
 	t.Run("a failed ping of the previous run", func(t *testing.T) {
 		reset(t)
 		record(t, DailyHealthcheckName, now.Add(-24*time.Hour), nil)
-		record(t, "made-up-job", now.Add(-3*time.Hour), errors.New("made-up failure"))
+		record(t, "made-up-job", now.Add(-3*time.Hour), withAmount("made-up failure"))
 		// The previous run of the job sent no ping, so the failure of
 		// made-up-job is not in any ping yet.
-		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), errors.New("made-up ping error"))
+		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), withAmount("made-up ping error"))
 		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
@@ -146,10 +166,10 @@ func TestDailyHealthcheck(t *testing.T) {
 
 	t.Run("a failure before the last successful run", func(t *testing.T) {
 		reset(t)
-		record(t, "made-up-job", now.Add(-3*time.Hour), errors.New("made-up old failure"))
+		record(t, "made-up-job", now.Add(-3*time.Hour), withAmount("made-up old failure"))
 		// The successful run of the job sent the failure of made-up-job.
 		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), nil)
-		record(t, DailyHealthcheckName, now.Add(-90*time.Minute), errors.New("made-up ping error"))
+		record(t, DailyHealthcheckName, now.Add(-90*time.Minute), withAmount("made-up ping error"))
 		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
@@ -164,9 +184,9 @@ func TestDailyHealthcheck(t *testing.T) {
 	t.Run("no successful run of the job", func(t *testing.T) {
 		reset(t)
 		// With no successful run of the job, it reads the last 24 hours.
-		record(t, "made-up-job", now.Add(-25*time.Hour), errors.New("made-up old failure"))
-		record(t, "made-up-job", now.Add(-23*time.Hour), errors.New("made-up failure"))
-		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), errors.New("made-up ping error"))
+		record(t, "made-up-job", now.Add(-25*time.Hour), withAmount("made-up old failure"))
+		record(t, "made-up-job", now.Add(-23*time.Hour), withAmount("made-up failure"))
+		record(t, DailyHealthcheckName, now.Add(-2*time.Hour), withAmount("made-up ping error"))
 		record(t, "made-up-job", now.Add(-30*time.Minute), nil)
 		var p fakePinger
 		if err := runJob(t, &p); err != nil {
@@ -225,11 +245,30 @@ func TestDailyHealthcheck(t *testing.T) {
 
 	t.Run("no pinger", func(t *testing.T) {
 		reset(t)
-		record(t, "made-up-job", now.Add(-30*time.Minute), errors.New("made-up failure"))
+		record(t, "made-up-job", now.Add(-30*time.Minute), withAmount("made-up failure"))
 		if err := runJob(t, nil); err != nil {
 			t.Errorf("Run = %v, want nil", err)
 		}
 	})
+}
+
+// madeUpAmount is a made-up amount in the text of the errors of the tests.
+const madeUpAmount = "12345.67 JPY"
+
+// externalError is an error of a job with a reason that may leave the home
+// server.
+type externalError struct {
+	text, external string
+}
+
+func (e externalError) Error() string { return e.text }
+
+func (e externalError) FailureReasonExternal() string { return e.external }
+
+// withAmount returns an error whose text holds reason and madeUpAmount, and
+// whose external reason is reason only.
+func withAmount(reason string) error {
+	return externalError{text: reason + ": " + madeUpAmount, external: reason}
 }
 
 // timeOfDay returns the time of day of t in UTC.

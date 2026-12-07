@@ -31,8 +31,9 @@ type Pinger interface {
 // with the result of every job of settings. It reads the run records in store
 // since the start of its last successful run, or of the last 24 hours when it
 // has no successful run. It sends a failure ping when it finds a failed run, or a job that
-// missed its last set time. The text of the ping names each such job, its
-// time, and the reason. Otherwise it sends a success ping. A failed ping is a
+// missed its last set time. The text of the ping names each such job and its
+// time. For a failed run, it adds failure_reason_external when the run has
+// one, and never failure_reason, which can hold an amount. Otherwise it sends a success ping. A failed ping is a
 // failure of the job. With a nil pinger, the job sends no ping and succeeds.
 func DailyHealthcheck(store *Store, settings config.Worker, pinger Pinger) Job {
 	return Job{Name: DailyHealthcheckName, Run: func(ctx context.Context) error {
@@ -50,7 +51,7 @@ func DailyHealthcheck(store *Store, settings config.Worker, pinger Pinger) Job {
 	}}
 }
 
-// reasonLines replaces each line break of a failure reason, so that each
+// reasonLines replaces each line break of an external reason, so that each
 // problem stays on one line of the body.
 var reasonLines = strings.NewReplacer("\r\n", "; ", "\n", "; ", "\r", "; ")
 
@@ -80,8 +81,11 @@ func findProblems(ctx context.Context, store *Store, settings config.Worker, now
 	}
 	var problems []string
 	for _, f := range failures {
-		problems = append(problems, fmt.Sprintf("failed: %s at %s: %s",
-			f.JobName, f.StartedAt.In(settings.Location).Format(time.RFC3339), reasonLines.Replace(f.Reason)))
+		line := fmt.Sprintf("failed: %s at %s", f.JobName, f.StartedAt.In(settings.Location).Format(time.RFC3339))
+		if f.ReasonExternal != "" {
+			line += ": " + reasonLines.Replace(f.ReasonExternal)
+		}
+		problems = append(problems, line)
 	}
 	due := previous(settings.Jobs[DailyHealthcheckName].TimesOfDay, settings.Location, now)
 	if due.IsZero() {

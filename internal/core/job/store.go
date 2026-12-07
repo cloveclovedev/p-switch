@@ -3,6 +3,7 @@ package job
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -30,15 +31,45 @@ func (r Run) result() (result string, reason sql.NullString) {
 	if r.Err == nil {
 		return "success", sql.NullString{}
 	}
-	// PostgreSQL text refuses a NUL byte and invalid UTF-8, so both become
-	// U+FFFD.
-	text := strings.ToValidUTF8(strings.ReplaceAll(r.Err.Error(), "\x00", "\uFFFD"), "\uFFFD")
+	text := validText(r.Err.Error())
 	// strings.TrimSpace removes the characters of unicode.White_Space, the
 	// same list as the constraint job_runs_failure_reason_not_empty.
 	if strings.TrimSpace(text) == "" {
 		text = emptyReason
 	}
 	return "failure", sql.NullString{String: text, Valid: true}
+}
+
+// externalReasoner is an error that gives the reason of its failure that may
+// leave the home server. That reason holds no amount, no quantity, and no
+// account number.
+type externalReasoner interface {
+	FailureReasonExternal() string
+}
+
+// externalReason returns the reason of the failure of r that may leave the
+// home server, for the column failure_reason_external. It is the text of
+// FailureReasonExternal of the first error in the tree of r.Err that has the
+// method. It is NULL for a success, for an error without the method, and
+// for a text of only white space, which job_runs refuses.
+func (r Run) externalReason() sql.NullString {
+	var e externalReasoner
+	if r.Err == nil || !errors.As(r.Err, &e) {
+		return sql.NullString{}
+	}
+	text := validText(e.FailureReasonExternal())
+	// The same list of white space as the constraint
+	// job_runs_failure_reason_external_not_empty.
+	if strings.TrimSpace(text) == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: text, Valid: true}
+}
+
+// validText returns s for a PostgreSQL text. PostgreSQL text refuses a NUL
+// byte and invalid UTF-8, so both become U+FFFD.
+func validText(s string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", "\uFFFD"), "\uFFFD")
 }
 
 // Store writes the run records in PostgreSQL.
@@ -57,9 +88,9 @@ func (s *Store) Record(ctx context.Context, r Run) error {
 	defer cancel()
 	result, reason := r.result()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO job_runs
-		(job_name, started_at, ended_at, result, failure_reason)
-		VALUES ($1, $2, $3, $4, $5)`,
-		r.JobName, r.StartedAt, r.EndedAt, result, reason)
+		(job_name, started_at, ended_at, result, failure_reason, failure_reason_external)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		r.JobName, r.StartedAt, r.EndedAt, result, reason, r.externalReason())
 	if err != nil {
 		return fmt.Errorf("record the run of job %q: %w", r.JobName, err)
 	}
@@ -104,11 +135,14 @@ func (s *Store) LastSuccessStart(ctx context.Context, name string) (startedAt ti
 	return last.Time, last.Valid, nil
 }
 
-// Failure is a failed run in job_runs.
+// Failure is a failed run in job_runs. It holds only the items that may
+// leave the home server, so it has no failure_reason.
 type Failure struct {
 	JobName   string
 	StartedAt time.Time
-	Reason    string
+	// ReasonExternal is failure_reason_external, and empty when the run has
+	// none.
+	ReasonExternal string
 }
 
 // Failures returns the failed runs in job_runs that started after since, in
@@ -116,7 +150,8 @@ type Failure struct {
 func (s *Store) Failures(ctx context.Context, since time.Time) ([]Failure, error) {
 	ctx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
-	rows, err := s.db.QueryContext(ctx, `SELECT job_name, started_at, failure_reason FROM job_runs
+	rows, err := s.db.QueryContext(ctx, `SELECT job_name, started_at,
+		coalesce(failure_reason_external, '') FROM job_runs
 		WHERE result = 'failure' AND started_at > $1 ORDER BY started_at, id`, since)
 	if err != nil {
 		return nil, fmt.Errorf("read the failed runs: %w", err)
@@ -125,7 +160,7 @@ func (s *Store) Failures(ctx context.Context, since time.Time) ([]Failure, error
 	var failures []Failure
 	for rows.Next() {
 		var f Failure
-		if err := rows.Scan(&f.JobName, &f.StartedAt, &f.Reason); err != nil {
+		if err := rows.Scan(&f.JobName, &f.StartedAt, &f.ReasonExternal); err != nil {
 			return nil, fmt.Errorf("read the failed runs: %w", err)
 		}
 		failures = append(failures, f)

@@ -5,6 +5,9 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -353,6 +356,74 @@ func TestRunResult(t *testing.T) {
 			result, reason := Run{JobName: "example", Err: tt.err}.result()
 			if result != tt.wantResult || reason != tt.wantReason {
 				t.Errorf("result = %q, %v, want %q, %v", result, reason, tt.wantResult, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestRunExternalReason(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		want sql.NullString
+	}{
+		{"success", nil, sql.NullString{}},
+		{"error without an external reason", errors.New("made-up failure of " + madeUpAmount), sql.NullString{}},
+		{"external reason", withAmount("made-up kind"), sql.NullString{String: "made-up kind", Valid: true}},
+		{"wrapped external reason", fmt.Errorf("made-up wrap: %w", withAmount("made-up kind")), sql.NullString{String: "made-up kind", Valid: true}},
+		{"joined external reason", errors.Join(errors.New("made-up other"), withAmount("made-up kind")), sql.NullString{String: "made-up kind", Valid: true}},
+		{"external reason of white space", externalError{text: "made-up failure", external: "\t　\n"}, sql.NullString{}},
+		{"NUL byte", externalError{text: "made-up failure", external: "made-up\x00kind\xff"}, sql.NullString{String: "made-up�kind�", Valid: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (Run{JobName: "example", Err: tt.err}).externalReason(); got != tt.want {
+				t.Errorf("externalReason = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStore_RecordKeepsTheFullReasonAndSendsTheExternalOne(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	store := NewStore(db)
+	startedAt := time.Date(2026, 1, 10, 6, 0, 0, 0, time.UTC)
+
+	for _, tt := range []struct {
+		name         string
+		err          error
+		wantExternal sql.NullString
+	}{
+		{"external", withAmount("made-up kind"), sql.NullString{String: "made-up kind", Valid: true}},
+		{"no-external", errors.New("made-up failure: " + madeUpAmount), sql.NullString{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := Run{JobName: tt.name, StartedAt: startedAt, EndedAt: startedAt, Err: tt.err}
+			if err := store.Record(t.Context(), r); err != nil {
+				t.Fatal(err)
+			}
+			var reason string
+			var external sql.NullString
+			if err := db.QueryRowContext(t.Context(), `SELECT failure_reason, failure_reason_external
+				FROM job_runs WHERE job_name = $1`, tt.name).Scan(&reason, &external); err != nil {
+				t.Fatal(err)
+			}
+			if reason != tt.err.Error() || !strings.Contains(reason, madeUpAmount) {
+				t.Errorf("failure_reason = %q, want the full text %q", reason, tt.err.Error())
+			}
+			if external != tt.wantExternal {
+				t.Errorf("failure_reason_external = %v, want %v", external, tt.wantExternal)
+			}
+			failures, err := store.Failures(t.Context(), startedAt.Add(-time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(failures, func(f Failure) bool { return f.JobName == tt.name })
+			if i < 0 || failures[i].ReasonExternal != tt.wantExternal.String {
+				t.Errorf("Failures = %+v, want %s with the external reason %q", failures, tt.name, tt.wantExternal.String)
 			}
 		})
 	}

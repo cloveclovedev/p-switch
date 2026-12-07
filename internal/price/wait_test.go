@@ -118,12 +118,15 @@ func TestCallSources_WaitsAndCallsAgain(t *testing.T) {
 
 func TestCallSources_FailureAfterTheWait(t *testing.T) {
 	for _, tt := range []struct {
-		name   string
-		second answer
-		reason string
+		name     string
+		second   answer
+		reason   string
+		external string
 	}{
-		{"error", answer{Err: errors.New("made-up service unavailable")}, "mufg_fund_api EXF2: made-up service unavailable"},
-		{"second wait", answer{Err: waitError{10 * time.Second}}, "mufg_fund_api EXF2: the source asked to wait again after a wait of 30s"},
+		{"error", answer{Err: errors.New("made-up service unavailable")}, "mufg_fund_api EXF2: made-up service unavailable",
+			"mufg_fund_api EXF2: error"},
+		{"second wait", answer{Err: waitError{10 * time.Second}}, "mufg_fund_api EXF2: the source asked to wait again after a wait of 30s",
+			"mufg_fund_api EXF2: second wait"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -138,8 +141,8 @@ func TestCallSources_FailureAfterTheWait(t *testing.T) {
 					t.Fatalf("callSources = %v, want nil", err)
 				}
 
-				if len(failures) != 1 || !strings.Contains(failures[0].Error(), tt.reason) {
-					t.Errorf("failures = %v, want one that holds %q", failures, tt.reason)
+				if len(failures) != 1 || !strings.Contains(failures[0].Error(), tt.reason) || failures[0].external() != tt.external {
+					t.Errorf("failures = %v, want one that holds %q, with the external reason %q", failures, tt.reason, tt.external)
 				}
 				if len(prices) != 2 || prices[0].AssetID != 1 || prices[1].AssetID != 3 {
 					t.Errorf("prices = %+v, want the prices of the assets 1 and 3", prices)
@@ -168,6 +171,9 @@ func TestCallSources_WaitAboveTheLimitFails(t *testing.T) {
 		want := "mufg_fund_api EXF1: the source asked to wait 1m1s, longer than the limit of 1m0s"
 		if len(failures) != 1 || !strings.Contains(failures[0].Error(), want) {
 			t.Errorf("failures = %v, want one that holds %q", failures, want)
+		}
+		if len(failures) == 1 && failures[0].external() != "mufg_fund_api EXF1: wait too long" {
+			t.Errorf("external reason = %q, want the kind wait too long", failures[0].external())
 		}
 		checkCalls(t, src, map[string]int{"EXF1": 1})
 		if got := time.Since(began); got != 0 {

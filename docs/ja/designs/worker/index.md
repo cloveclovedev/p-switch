@@ -17,7 +17,7 @@ Status: Draft
   - `PSW-DEPLOY-003` 終了シグナルで止まる（`worker`のジョブの途中の部分）
 - [セキュリティ](../../requirements/security/index.md)
   - `PSW-SECURITY-001` シークレットはファイルで受け取る（pingキーの部分）
-  - `PSW-SECURITY-010` 外部に送る失敗の理由（`job_runs`の列`failure_reason_external`の部分）
+  - `PSW-SECURITY-010` 外部に送る失敗の理由（`job_runs`の列`failure_reason_external`と、pingの本文の部分）
 
 ## 全体像
 
@@ -85,7 +85,7 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 - `worker`は終了時刻を`startedAt.Add(time.Since(startedAt))`で決める。`time.Since`は単調な時計を使うので、実行の途中でNTPが時計を戻しても、終了時刻は開始時刻より前にならない。`time.Now()`で決めると、そのときに制約が記録を断り、終わった実行に行が残らない。
 - 理由: `TIMESTAMPTZ`は`infinity`と`-infinity`も持てる。`started_at`が`infinity`の行は、索引の中でいつもそのジョブの最後の実行になり、画面にはない時刻が出る。Goの`time.Time`はこの値を持てないので、SQLを直接書いたときだけ入る。
 - 理由: 成功には理由がなく、失敗には必ず理由がある。失敗の理由が空か空白だけだと、画面と通知で原因がわからない。空白の文字は、口座の名前の制約`accounts_name_trimmed`と同じ一覧で`btrim`に渡す。
-- 理由: `failure_reason`は金額を含みうるので、そのままHealthchecks.ioに送らない（`PSW-SECURITY-010`）。`failure_reason_external`は外に送る安全な文を別に持つ列である。名前は外に出る文であることを示し、`failure_reason`の隣に並ぶ。列のコメント（`COMMENT ON COLUMN`）にも、外に出てよい文で、金額、数量、口座番号を含まないことを書く。理由を分けられない失敗もあるので、`failure`でも`NULL`を認める。空白の文字は`job_runs_failure_reason_not_empty`と同じ一覧で`btrim`に渡し、テストが2つの一覧を`accounts_name_trimmed`の一覧と同じに保つ。まだこの列を書くコードはない。
+- 理由: `failure_reason`は金額を含みうるので、そのままHealthchecks.ioに送らない（`PSW-SECURITY-010`）。`failure_reason_external`は外に送る安全な文を別に持つ列である。名前は外に出る文であることを示し、`failure_reason`の隣に並ぶ。列のコメント（`COMMENT ON COLUMN`）にも、外に出てよい文で、金額、数量、口座番号を含まないことを書く。理由を分けられない失敗もあるので、`failure`でも`NULL`を認める。空白の文字は`job_runs_failure_reason_not_empty`と同じ一覧で`btrim`に渡し、テストが2つの一覧を`accounts_name_trimmed`の一覧と同じに保つ。この列を書くのは`Store.Record`である（下の「ジョブが返ってから、`job_runs`に1行を足す」）。
 - 理由: 索引は、ジョブごとに最後の実行を探す問い合わせのためである。止まっていた間のジョブを探す問い合わせ（下の「起動したときに、止まっていた間のジョブを1回だけ動かす」）が使える。実行の記録の画面の問い合わせには使えない（下の「実行の記録の画面は、ジョブごとに最後に始めた実行だけを出す」）。
 - 採らなかった案: `job_name`を設定のジョブの一覧で`CHECK`する。ジョブを足すたびにマイグレーションが要る。知らないジョブの名前は設定の読み込みが断る。
 - 採らなかった案: `result`をPostgreSQLの`ENUM`にする。口座の`update_method`と同じ理由で`CHECK`にする。
@@ -161,10 +161,13 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 | `ended_at` | ジョブが返ったあとの`startedAt.Add(time.Since(startedAt))` |
 | `result` | ジョブが`nil`を返したら`success`、エラーを返したかpanicしたら`failure` |
 | `failure_reason` | `failure`のときだけ、エラーの文字列。panicは`panic: `で始まる。NULの文字と正しくないUTF-8は`U+FFFD`に置き換える |
+| `failure_reason_external` | エラーの木にメソッド`FailureReasonExternal() string`を持つエラーがあれば、その最初のエラーの文。なければ`NULL`。NULの文字と正しくないUTF-8は`failure_reason`と同じに置き換える |
 
 - 理由: 行を足すのはジョブが返ってからなので、動いている途中の実行には行がない（上の「1行は、終わった1回の実行を表す」）。
 - エラーの文字列のNULの文字（`0x00`）と、UTF-8として正しくないバイト列は、それぞれ`U+FFFD`に置き換える。PostgreSQLの`text`は両方を断るので、そのままでは失敗した実行の行が残らない。外部のサービスの応答をそのまま含むエラーでも、行が残る。
 - 置き換えたあとのエラーの文字列が空か、`unicode.White_Space`の文字だけのときは、`failure_reason`に`error with no text`を書く。制約`job_runs_failure_reason_not_empty`が空の理由を断り、失敗した実行の行が残らなくなるのを防ぐ。
+- `internal/core/job`は`errors.As`でメソッド`FailureReasonExternal() string`を持つエラーを探す。ジョブはこのメソッドで、金額、数量、口座番号を含まない理由を渡す（`PSW-SECURITY-010`）。`internal/core/job`は機能のパッケージをインポートせずに、その文を受け取る。今このメソッドを持つのは、`retrieve-prices`のエラーだけである（[価格の設計](../price/index.md)）。
+- `FailureReasonExternal`の文が空か、`unicode.White_Space`の文字だけのときは、`failure_reason_external`を`NULL`にする。制約`job_runs_failure_reason_external_not_empty`が断るためである。
 - `INSERT`が失敗したら、ログの`job run not recorded`にジョブの名前とエラーを残し、次のジョブを待つ。記録の失敗で`worker`は止まらない。その実行の行は残らない。
 - 1回の`INSERT`は長くても10秒で打ち切る。PostgreSQLが応答しなくても、次のジョブが待ち続けない。
 - `INSERT`は、終了の合図で終わらない`context`で動く。合図のあとに返ったジョブの扱いは、下の「ジョブの途中で終了の合図を受けたら、ジョブを`context`で止める」に書く。
@@ -241,7 +244,18 @@ Healthchecks.ioへの通知は、`internal/core/job`のジョブ`daily-healthche
 | 見つけたもの | ping |
 |---|---|
 | なし | `POST <ping_url>/<pingキー>/daily-healthcheck` |
-| 失敗した実行、または最後の予定の時刻を逃したジョブ | `POST <ping_url>/<pingキー>/daily-healthcheck/fail`。本文の1行に、ジョブ、時刻、理由を1つずつ書く。理由の中の改行は`; `に変える |
+| 失敗した実行、または最後の予定の時刻を逃したジョブ | `POST <ping_url>/<pingキー>/daily-healthcheck/fail`。本文の1行に、ジョブと時刻と、実行にあれば`failure_reason_external`を1つずつ書く。`failure_reason_external`の中の改行は`; `に変える |
+
+本文の1行は次のどれかである。
+
+| 見つけたもの | 本文の1行 |
+|---|---|
+| `failure_reason_external`のある失敗した実行 | `failed: <ジョブ> at <時刻>: <failure_reason_external>` |
+| `failure_reason_external`のない失敗した実行 | `failed: <ジョブ> at <時刻>` |
+| 逃したジョブ | `missed: <ジョブ> at <予定の時刻>: no run since the set time` |
+
+- 理由: `failure_reason`はエラーの文字列で、金額や数量を含みうる。Healthchecks.ioは外部のサービスなので、本文には`failure_reason`を入れない（`PSW-SECURITY-010`）。`Store.Failures`は`failure_reason`を読まないので、pingの本文に入る道がない。全体の理由は、実行の記録と画面`/job-runs`とログに残る。
+- 理由: 外部に送れる理由のないジョブも、ジョブと時刻で失敗がわかる。利用者は画面`/job-runs`で全体の理由を見る。
 
 - 読む範囲: `job_runs`の、自分の最後の成功した実行の開始より後に始めた実行である。自分の成功した実行がなければ、最近24時間である。成功した実行で知らせた失敗は、もう一度知らせない。自分の失敗した実行も、ほかのジョブの失敗と同じく本文の1行になる。
   - 理由: 自分の実行が失敗したとき（たとえば短いネットワークの障害でpingが届かなかったとき）、その前の失敗はどのpingにも入っていない。前の実行の開始から読むと、その失敗はHealthchecks.ioに届かず、利用者には「down」のあと「up」だけが見える。成功した実行から読めば、届かなかった失敗を次のpingで知らせる（[issue #89](https://github.com/cloveclovedev/p-switch/issues/89)の制約「最後の成功から失敗した実行がない」）。

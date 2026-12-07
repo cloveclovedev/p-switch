@@ -378,17 +378,112 @@ func (s sourced) Price(value decimal.Decimal, on, today time.Time) (NewPrice, er
 // the day in Japan time, at midnight in UTC.
 func sourceDay(value decimal.Decimal, on, today time.Time) (time.Time, error) {
 	if !value.IsPositive() {
-		return time.Time{}, fmt.Errorf("the value %s is not greater than 0", value)
+		return time.Time{}, withKind(kindNotPositive, fmt.Errorf("the value %s is not greater than 0", value))
 	}
 	if on.IsZero() {
-		return time.Time{}, errors.New("the source gave no date")
+		return time.Time{}, withKind(kindNoDate, errors.New("the source gave no date"))
 	}
 	y, m, d := on.Date()
 	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	if day.After(today) {
-		return time.Time{}, fmt.Errorf("the date %s is after today (%s)", day.Format(time.DateOnly), today.Format(time.DateOnly))
+		return time.Time{}, withKind(kindFutureDate,
+			fmt.Errorf("the date %s is after today (%s)", day.Format(time.DateOnly), today.Format(time.DateOnly)))
 	}
 	return day, nil
+}
+
+// failureKind is the kind of the failure of one asset or one rate in the
+// retrieval of the prices. The text of a failure that leaves the home server
+// names the failure only by its kind, so that it holds no amount and no
+// quantity.
+type failureKind string
+
+// The kinds of a failure. An error that is not on this list, such as an
+// error of a source, has the kind kindUnknown.
+const (
+	kindUnknown      failureKind = "error"
+	kindNoSource     failureKind = "no source"
+	kindNoRateSource failureKind = "no rate source"
+	kindNoSourceName failureKind = "no source name"
+	kindNotPositive  failureKind = "value not positive"
+	kindNoDate       failureKind = "no date"
+	kindFutureDate   failureKind = "date after today"
+	kindLongWait     failureKind = "wait too long"
+	kindSecondWait   failureKind = "second wait"
+)
+
+// kindError is an error with its kind of failure. Its text is the text of
+// err.
+type kindError struct {
+	kind failureKind
+	err  error
+}
+
+func (e *kindError) Error() string { return e.err.Error() }
+
+func (e *kindError) Unwrap() error { return e.err }
+
+// withKind returns err with the kind k.
+func withKind(k failureKind, err error) error {
+	return &kindError{kind: k, err: err}
+}
+
+// kindOf returns the kind of the first error in the tree of err that has
+// one, and kindUnknown when no error has one.
+func kindOf(err error) failureKind {
+	var k *kindError
+	if errors.As(err, &k) {
+		return k.kind
+	}
+	return kindUnknown
+}
+
+// retrievalFailure is the failure of one asset or one rate in the retrieval
+// of the prices.
+type retrievalFailure struct {
+	// target names the asset by its source and its code, or the rate by
+	// "rate" and its currency.
+	target string
+	// externalTarget is the target in the text that may leave the home
+	// server. It is empty when it is the same as target.
+	externalTarget string
+	err            error
+}
+
+func (f retrievalFailure) Error() string { return f.target + ": " + f.err.Error() }
+
+func (f retrievalFailure) Unwrap() error { return f.err }
+
+// external returns the text of f that may leave the home server: the target
+// and the kind of the error.
+func (f retrievalFailure) external() string {
+	target := f.externalTarget
+	if target == "" {
+		target = f.target
+	}
+	return target + ": " + string(kindOf(f.err))
+}
+
+// retrievalError is the error of a retrieval with failed assets or rates.
+// Its text is the text of err, which names each failure with its reason.
+type retrievalError struct {
+	err      error
+	failures []retrievalFailure
+}
+
+func (e *retrievalError) Error() string { return e.err.Error() }
+
+func (e *retrievalError) Unwrap() error { return e.err }
+
+// FailureReasonExternal returns the reason of the failure that may leave the
+// home server: one line for each failed asset and rate, with its target and
+// the kind of its error.
+func (e *retrievalError) FailureReasonExternal() string {
+	lines := make([]string, len(e.failures))
+	for i, f := range e.failures {
+		lines[i] = f.external()
+	}
+	return strings.Join(lines, "\n")
 }
 
 // NewRate is an automatic rate of a currency before it is saved: the price

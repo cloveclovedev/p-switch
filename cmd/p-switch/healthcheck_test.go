@@ -194,6 +194,59 @@ func TestWorker_DailyHealthcheck(t *testing.T) {
 	})
 }
 
+func TestWorker_DailyHealthcheckSendsNoAmount(t *testing.T) {
+	cfg := databasetest.StartMigrated(t, rand.Text())
+	db, err := database.Open(cfg, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	bodies := make(chan string, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies <- r.URL.EscapedPath() + "\n" + string(body)
+	}))
+	t.Cleanup(srv.Close)
+	// test-job has the same set time as daily-healthcheck and comes first in
+	// the list, so both run once at the start, test-job first.
+	at := time.Now().UTC().Add(12 * time.Hour).Format("15:04")
+	path := writeConfig(t, workerConfig(cfg)+fmt.Sprintf(`
+[worker.jobs.test-job]
+times = [%q]
+
+[worker.jobs.daily-healthcheck]
+times = [%q]
+
+[healthchecks]
+ping_url = %q
+ping_key_file = %q
+`, at, at, srv.URL, writeKeyFile(t, rand.Text())))
+
+	p := startWorker(t, path, envTestJob+"=amount-error")
+	p.waitLine(t, "job ended job=daily-healthcheck")
+	p.signal(t, syscall.SIGTERM)
+	if code, output := p.end(t); code != 0 {
+		t.Errorf("worker ended with code %d, want 0:\n%s", code, output)
+	}
+
+	got := wait(t, bodies, "no ping")
+	if !strings.Contains(got, "/daily-healthcheck/fail\n") || !strings.Contains(got, "failed: test-job at ") ||
+		!strings.Contains(got, ": made-up kind\n") {
+		t.Errorf("ping = %q, want a failure ping with test-job and its external reason", got)
+	}
+	if strings.Contains(got, madeUpAmount) {
+		t.Errorf("ping = %q holds the amount", got)
+	}
+	var reason string
+	if err := db.QueryRowContext(t.Context(), `SELECT failure_reason FROM job_runs
+		WHERE job_name = 'test-job'`).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != (amountError{}).Error() {
+		t.Errorf("failure_reason = %q, want the full text %q", reason, amountError{}.Error())
+	}
+}
+
 func TestWorker_RejectsPingKeyFile(t *testing.T) {
 	for _, tt := range []struct {
 		name, path string

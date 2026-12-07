@@ -20,6 +20,8 @@ Status: Draft
   - `PSW-PRICE-010` 価格の手動入力（価格の一覧の画面と、入力と、手動入力の価格の編集と削除）
   - `PSW-PRICE-011` 推定した価格
   - `PSW-PRICE-012` 推定の係数の更新（手動入力した基準価額から新しい係数を出し、適用する画面）
+- [セキュリティ](../../requirements/security/index.md)
+  - `PSW-SECURITY-010` 外部に送る失敗の理由（`retrieve-prices`のエラーの種類の部分）
 
 ## 全体像
 
@@ -256,7 +258,25 @@ Status: Draft
 | 情報源 | `Rates`の名前（`yahoo_finance`） |
 
 - 1つの資産の失敗では、ほかの資産の価格を保存する（`PSW-PRICE-007`）。失敗は、情報源のエラー、その名前の情報源がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。値と日付はトランザクションの前に確かめる。失敗した資産は価格を保存せず、前の価格が残る。
-- 保存のあと、ジョブは1つのエラーを返す。エラーは、失敗した資産ごとに情報源とコードと理由を1行で書く（例: `mufg_fund_api EXF2: made-up service unavailable`）。`worker`がそのエラーを`job_runs`に残し、`daily-healthcheck`が知らせる。ログ（`no retrieved price`）にも同じことを残す。
+- 保存のあと、ジョブは1つのエラーを返す。エラーは、失敗した資産ごとに情報源とコードと理由を1行で書く（例: `mufg_fund_api EXF2: made-up service unavailable`）。`worker`がそのエラーを`job_runs`の`failure_reason`に残す。ログ（`no retrieved price`）にも同じことを残す。
+- エラーはメソッド`FailureReasonExternal() string`を持つ。その文は、失敗した資産ごとに`<情報源> <コード>: <エラーの種類>`を1行で書き、失敗した通貨ごとに`<為替の情報源の名前> rate <通貨>: <エラーの種類>`を1行で書く（例: `mufg_fund_api EXF2: error`、`yahoo_finance rate USD: error`）。為替の情報源に名前がないときは、`rate <通貨>: no source name`である。`worker`がその文を`failure_reason_external`に残し、`daily-healthcheck`がその文だけをHealthchecks.ioに送る（`PSW-SECURITY-010`、[`worker`の設計](../worker/index.md)）。
+- エラーの種類は、`internal/price/domain.go`の決まった一覧の1つである。
+
+| エラーの種類 | 失敗 |
+|---|---|
+| `no source` | その名前の情報源がない |
+| `no rate source` | 為替の情報源がない |
+| `no source name` | 為替の情報源に名前がない |
+| `value not positive` | 0以下の値 |
+| `no date` | 日付がない |
+| `date after today` | 日本時間の今日より後の日付 |
+| `wait too long` | 60秒より長い待ち時間の指定 |
+| `second wait` | 待ったあとの2回目の待ち時間の指定 |
+| `error` | 一覧にないエラー。情報源のエラーはこれになる |
+
+- 理由: 為替は、資産と同じく情報源とコードで書く。通貨（`USD`など）は為替のコードで、金額でも数量でもない。`PSW-SECURITY-010`が認める情報源とコードの形に合わせ、同じ名前の資産のコードと見分けるために`rate`を入れる。
+- 理由: 情報源のエラーの文は、外部のサービスの応答を含み、値を含むことがある。外部に送る文は、`PSW-SECURITY-010`が認める資産のコード、情報源、エラーの種類だけで作る。エラーの文から種類を読み取らず、`internal/price`が失敗を見つけた場所で種類を付ける。
+- 採らなかった案: 情報源のエラーを細かい種類に分ける。アダプタのエラーは`internal/price`の型を使わないので、`internal/price`は種類を知らない。詳しい理由は画面`/job-runs`で見る。
 - 1つの通貨の為替の失敗も、資産の失敗と同じである。ほかの価格と為替は保存し、前の為替が残る。失敗は、情報源のエラー、為替の情報源かその名前がないこと、0以下の値、日付がないこと、日本時間の今日より後の日付である。エラーは、失敗した通貨ごとに通貨と理由を1行で書く（例: `rate USD: made-up rate unavailable`）。ログは`no retrieved rate`である。待ち時間の指定も、資産と同じに扱う。
 - トランザクションは、`JPY`以外の`price_currency`を持つ資産の定義を`FOR SHARE`で読み直す。情報源を呼ぶ間に、その通貨を持つ資産の定義がなくなった為替は、保存しない。ログ（`no retrieved rate: no asset definition has the currency any more`）に残し、実行は成功である。
 - 保存は上の`Save`で行う。同じ日付の手動入力の価格は残り、同じ日の2回目の実行は1回目の`automatic`の価格を置き換えて、行を増やさない（`PSW-PRICE-008`）。為替は上の`SaveRate`で、同じ規則で保存する。

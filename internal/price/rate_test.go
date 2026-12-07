@@ -3,6 +3,7 @@ package price
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -111,21 +112,22 @@ func TestRetrievePrices_AsksForTheRateOfEachCurrencyOtherThanYenOnce(t *testing.
 func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
 	tomorrow := today().AddDate(0, 0, 1).Format(time.DateOnly)
 	for _, tt := range []struct {
-		name   string
-		rates  Rates
-		reason string
+		name     string
+		rates    Rates
+		reason   string
+		external string
 	}{
 		{"error of the source", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Err: errors.New("made-up rate unavailable")}})),
-			"rate USD: made-up rate unavailable"},
+			"rate USD: made-up rate unavailable", "yahoo_finance rate USD: error"},
 		{"value of 0", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "0", On: yesterdayText()}})),
-			"rate USD: the value 0 is not greater than 0"},
+			"rate USD: the value 0 is not greater than 0", "yahoo_finance rate USD: value not positive"},
 		{"no date", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150"}})),
-			"rate USD: the source gave no date"},
+			"rate USD: the source gave no date", "yahoo_finance rate USD: no date"},
 		{"date after today", namedRates(newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: tomorrow}})),
-			"rate USD: the date " + tomorrow + " is after today"},
-		{"no source of rates", Rates{Name: "yahoo_finance"}, "rate USD: no source of rates"},
+			"rate USD: the date " + tomorrow + " is after today", "yahoo_finance rate USD: date after today"},
+		{"no source of rates", Rates{Name: "yahoo_finance"}, "rate USD: no source of rates", "yahoo_finance rate USD: no rate source"},
 		{"no name of the source", Rates{Source: newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: yesterdayText()}})},
-			"rate USD: the source of rates has no name"},
+			"rate USD: the source of rates has no name", "rate USD: no source name"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newPricePages(t)
@@ -137,6 +139,9 @@ func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
 			err := NewService(NewStore(p.db)).RetrievePrices(t.Context(), map[string]Source{"yahoo_finance": listed}, tt.rates)
 			if err == nil || !strings.Contains(err.Error(), tt.reason) || !strings.Contains(err.Error(), "1 of 1 currencies failed") {
 				t.Errorf("RetrievePrices = %v, want an error that holds %q", err, tt.reason)
+			}
+			if got := externalLines(t, err); !slices.Equal(got, []string{tt.external}) {
+				t.Errorf("external reason = %q, want %q", got, tt.external)
 			}
 
 			p.checkPrices(t, etf, []savedPrice{
