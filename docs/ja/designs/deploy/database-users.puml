@@ -1,0 +1,24 @@
+@startuml database-users
+title The two database users of PostgreSQL
+skinparam shadowing false
+hide circle
+hide methods
+allowmixing
+
+rectangle "migrate (Atlas)" as migrate
+rectangle "web" as web
+rectangle "worker" as worker
+
+database "PostgreSQL" as pg {
+  rectangle "p_switch\nowns the tables\nall rights" as owner
+  rectangle "p_switch_app\nLOGIN, no superuser\nSELECT, INSERT, UPDATE, DELETE\non the tables of public\nUSAGE, SELECT on the sequences\nno CREATE, owns no table" as app #FFE0E0
+  rectangle "tables and sequences\nof the schema public" as tables
+}
+
+migrate --> owner : "connects as"
+web ..> app : "connects as\n(a later issue)"
+worker ..> app : "connects as\n(a later issue)"
+owner --> tables : "creates and changes"
+app --> tables : "reads and writes rows"
+owner --> app : "default privileges:\nlater tables get the same rights"
+@enduml
