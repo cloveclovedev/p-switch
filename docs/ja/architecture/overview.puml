@@ -41,7 +41,7 @@ package "internal/price/" {
   [handler.go\nGET /prices,\nGET and POST /assets/{id}/prices,\nGET /prices/{id}/edit, POST /prices/{id},\nGET and POST /prices/{id}/delete,\nGET and POST /prices/{id}/coefficient,\nadds its routes] as priceHandler
   [service.go\nread the assets, the prices of an asset,\nand the price in yen on a day,\nsave, edit, and delete a manual price,\npropose a new coefficient and apply it,\nretrieve-prices: save the prices\nand the rates from the sources,\nestimate-prices: save the\nestimated prices of today] as priceService
   [domain.go\nasset, price, labels, whether it is editable,\ntime of saving in Japan time,\nprice in yen of one unit,\ncheck the fields of a manual price,\nestimate, new coefficient,\nSource and RateSource,\nprice and rate from a source] as priceDomain
-  [store.go\nSQL of asset_definitions and prices:\nread the assets, prices, and rates,\nsave a price, edit and delete a price,\nwrite the coefficient\nof an asset definition] as priceStore
+  [store.go\nSQL of asset_definitions and prices:\nread the assets, prices, and rates,\nRateCurrencies: read the currencies,\nsave a price, SaveRate: save a rate,\nedit and delete a price,\nwrite the coefficient\nof an asset definition] as priceStore
   [templates/prices.html, asset_prices.html\ntemplates/price_form.html, delete_confirm.html\ntemplates/coefficient.html] as priceTemplates
 }
 
@@ -49,7 +49,7 @@ package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
   [healthchecks\nread the ping key file,\nPOST a ping to Healthchecks.io] as healthchecks
   [mufgfund\nGET the latest NAV of a fund\nfrom the MUFG fund API] as mufgfund
-  [yahoofinance\nGET the close of a listed asset\nfrom the Yahoo Finance chart API] as yahoofinance
+  [yahoofinance\nGET the close of a listed asset\nand the rate in yen of a currency\nfrom the Yahoo Finance chart API] as yahoofinance
 }
 
 package "internal/core/" {
@@ -99,8 +99,10 @@ worker --> mufgfund : wires as the Source\nmufg_fund_api of retrieve-prices
 mufgfund ..|> priceService : implements Source
 mufgfund --> ext : reads the NAV\nfrom the MUFG fund API
 worker --> yahoofinance : wires as the Source\nyahoo_finance of retrieve-prices
+worker --> yahoofinance : wires as the RateSource\nyahoo_finance of retrieve-prices
 yahoofinance ..|> priceService : implements Source
-yahoofinance --> ext : reads the close\nfrom Yahoo Finance
+yahoofinance ..|> priceService : implements RateSource
+yahoofinance --> ext : reads the close and the rate\nfrom Yahoo Finance
 
 handler --> service
 service --> domain
