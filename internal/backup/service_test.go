@@ -2,7 +2,7 @@ package backup
 
 import (
 	"crypto/rand"
-	"fmt"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,16 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mkuri/p-switch/internal/backup/backuptest"
 	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
 )
-
-// image holds the pg_dump and the pg_restore of the tests. Its major version
-// is the one of the server of databasetest and of the client of Dockerfile.
-const image = "postgres:18"
-
-// dockerHost is the name of the host of the tests inside a container.
-const dockerHost = "host.docker.internal"
 
 // dumpSetup is one run of Dump against a throwaway PostgreSQL.
 type dumpSetup struct {
@@ -31,74 +25,19 @@ type dumpSetup struct {
 	// log holds what the fake pg_dump saw: its arguments, its environment,
 	// and the mode of the pass file.
 	log string
+	// pgDump is the path of the pg_dump of backuptest.
+	pgDump string
 }
 
-// setup starts a migrated PostgreSQL, and replaces pgDumpCommand with a
-// script that runs pg_dump in a container of image. The container has a
-// read-only file system, and sees only the temporary directory of Dump, also
-// read-only. pg_dump writes the dump to its output, and the script writes
-// that output to the file of --file on the host. A bind mount of the inbox
-// would let a cache of the container see a file that the host renamed. The
-// container runs with the user and the group of the test, which have no name
-// in it.
+// setup starts a migrated PostgreSQL, and writes the pg_dump of backuptest.
 func setup(t *testing.T) dumpSetup {
 	t.Helper()
-	docker, err := exec.LookPath("docker")
-	if err != nil {
-		t.Fatal(err)
-	}
 	s := dumpSetup{password: rand.Text(), inbox: t.TempDir(), tmp: t.TempDir(), log: t.TempDir()}
 	s.db = databasetest.StartMigrated(t, s.password)
-	s.db.Host = dockerHost
+	s.db.Host = backuptest.DockerHost
 	t.Setenv("TMPDIR", s.tmp)
-
-	// The script gets only the environment that Dump gives pg_dump, so it
-	// sets what the docker client needs after it records that environment.
-	var env strings.Builder
-	for _, name := range []string{"HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"} {
-		if value, ok := os.LookupEnv(name); ok {
-			fmt.Fprintf(&env, "export %s=%s\n", name, quote(value))
-		}
-	}
-	script := fmt.Sprintf(`#!/bin/sh
-printf '%%s\n' "$@" > %[1]s/args
-env > %[1]s/env
-ls -ln "$PGPASSFILE" > %[1]s/passfile
-%[2]s
-# Move --file and its value out of the arguments.
-file=
-n=$#
-while [ "$n" -gt 0 ]; do
-  arg=$1
-  shift
-  n=$((n - 1))
-  if [ "$arg" = --file ]; then
-    file=$1
-    shift
-    n=$((n - 1))
-    continue
-  fi
-  set -- "$@" "$arg"
-done
-exec %[3]s run --rm --read-only --user %[4]d:%[5]d \
-  --add-host %[6]s:host-gateway \
-  -v %[7]s:%[7]s:ro -e PGPASSFILE -e PGSSLMODE \
-  %[8]s pg_dump "$@" > "$file"
-`, quote(s.log), env.String(), quote(docker), os.Getuid(), os.Getgid(), dockerHost,
-		quote(s.tmp), image)
-	path := filepath.Join(t.TempDir(), "pg_dump")
-	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	old := pgDumpCommand
-	pgDumpCommand = path
-	t.Cleanup(func() { pgDumpCommand = old })
+	s.pgDump = backuptest.PGDump(t, s.tmp, s.log)
 	return s
-}
-
-// quote quotes value for the shell.
-func quote(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 // names returns the names of the entries of dir.
@@ -128,7 +67,7 @@ func readFile(t *testing.T, path string) string {
 func restoreList(t *testing.T, inbox string) string {
 	t.Helper()
 	out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm",
-		"-v", inbox+":"+inbox+":ro", image,
+		"-v", inbox+":"+inbox+":ro", backuptest.Image,
 		"pg_restore", "--list", filepath.Join(inbox, DumpName)).CombinedOutput()
 	if err != nil {
 		t.Fatalf("pg_restore --list: %v\n%s", err, out)
@@ -139,12 +78,19 @@ func restoreList(t *testing.T, inbox string) string {
 func TestDump_TwoRunsLeaveOneCompleteDump(t *testing.T) {
 	s := setup(t)
 	for run := 1; run <= 2; run++ {
-		if err := Dump(t.Context(), s.db, s.inbox); err != nil {
+		if err := Dump(t.Context(), s.pgDump, s.db, s.inbox); err != nil {
 			t.Fatalf("run %d: Dump = %v, want nil", run, err)
 		}
 		if got := names(t, s.inbox); !slices.Equal(got, []string{DumpName}) {
 			t.Errorf("run %d: inbox holds %q, want only %s", run, got, DumpName)
 		}
+	}
+	info, err := os.Stat(filepath.Join(s.inbox, DumpName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Errorf("mode of the dump = %o, want 600", mode)
 	}
 	list := restoreList(t, s.inbox)
 	for _, want := range []string{"Format: CUSTOM", "Compression: none", "TABLE public accounts"} {
@@ -156,7 +102,7 @@ func TestDump_TwoRunsLeaveOneCompleteDump(t *testing.T) {
 
 func TestDump_WritesOnlyTheInbox(t *testing.T) {
 	s := setup(t)
-	if err := Dump(t.Context(), s.db, s.inbox); err != nil {
+	if err := Dump(t.Context(), s.pgDump, s.db, s.inbox); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, s.tmp); len(got) != 0 {
@@ -173,7 +119,7 @@ func TestDump_RemovesPartialOfEarlierRun(t *testing.T) {
 	if err := os.WriteFile(partial, []byte("unfinished"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Dump(t.Context(), s.db, s.inbox); err != nil {
+	if err := Dump(t.Context(), s.pgDump, s.db, s.inbox); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, s.inbox); !slices.Equal(got, []string{DumpName}) {
@@ -191,7 +137,7 @@ func TestDump_FailedRunKeepsEarlierDump(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.db.PasswordFile = databasetest.WritePasswordFile(t, "wrong-"+s.password+"\n")
-	err := Dump(t.Context(), s.db, s.inbox)
+	err := Dump(t.Context(), s.pgDump, s.db, s.inbox)
 	if err == nil || !strings.Contains(err.Error(), "pg_dump") {
 		t.Fatalf("Dump with a wrong password = %v, want an error of pg_dump", err)
 	}
@@ -210,7 +156,7 @@ func TestDump_PasswordOnlyInPassFile(t *testing.T) {
 	s := setup(t)
 	// A password in the environment of this process must not reach pg_dump.
 	t.Setenv("PGPASSWORD", s.password)
-	if err := Dump(t.Context(), s.db, s.inbox); err != nil {
+	if err := Dump(t.Context(), s.pgDump, s.db, s.inbox); err != nil {
 		t.Fatal(err)
 	}
 	args := readFile(t, filepath.Join(s.log, "args"))
@@ -237,7 +183,7 @@ func TestDump_PasswordOnlyInPassFile(t *testing.T) {
 func TestDump_RejectsLineBreakInPassword(t *testing.T) {
 	inbox := t.TempDir()
 	db := config.Database{PasswordFile: databasetest.WritePasswordFile(t, "made\nup\n")}
-	err := Dump(t.Context(), db, inbox)
+	err := Dump(t.Context(), "/missing/pg_dump", db, inbox)
 	if err == nil || !strings.Contains(err.Error(), db.PasswordFile) || strings.Contains(err.Error(), "made") {
 		t.Errorf("Dump = %v, want an error that names the file and not the password", err)
 	}
@@ -249,5 +195,47 @@ func TestDump_RejectsLineBreakInPassword(t *testing.T) {
 func TestPassFileLine_EscapesSeparators(t *testing.T) {
 	if got, want := passFileLine(`a:b\c`), `*:*:*:*:a\:b\\c`+"\n"; got != want {
 		t.Errorf("passFileLine = %q, want %q", got, want)
+	}
+}
+
+func TestDump_RefusesSecondRun(t *testing.T) {
+	inbox := t.TempDir()
+	unlock, err := lock(inbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	db := config.Database{SSLMode: "disable", PasswordFile: databasetest.WritePasswordFile(t, "made-up\n")}
+	if err := Dump(t.Context(), "/missing/pg_dump", db, inbox); !errors.Is(err, ErrBusy) {
+		t.Errorf("Dump while another run holds the inbox = %v, want ErrBusy", err)
+	}
+	if got := names(t, inbox); len(got) != 0 {
+		t.Errorf("inbox holds %q, want nothing", got)
+	}
+}
+
+func TestDump_RefusesVerifyCA(t *testing.T) {
+	inbox := t.TempDir()
+	db := config.Database{SSLMode: "verify-ca", PasswordFile: databasetest.WritePasswordFile(t, "made-up\n")}
+	err := Dump(t.Context(), "/missing/pg_dump", db, inbox)
+	if err == nil || !strings.Contains(err.Error(), "verify-ca") {
+		t.Errorf("Dump with verify-ca = %v, want an error that names verify-ca", err)
+	}
+	if got := names(t, inbox); len(got) != 0 {
+		t.Errorf("inbox holds %q, want nothing", got)
+	}
+}
+
+func TestPGDumpEnv(t *testing.T) {
+	for _, tt := range []struct {
+		sslMode string
+		want    []string
+	}{
+		{"disable", []string{"PGPASSFILE=/t/pgpass", "PGSSLMODE=disable", "PGCONNECT_TIMEOUT=10"}},
+		{"verify-full", []string{"PGPASSFILE=/t/pgpass", "PGSSLMODE=verify-full", "PGCONNECT_TIMEOUT=10", "PGSSLROOTCERT=system"}},
+	} {
+		if got := pgDumpEnv(tt.sslMode, "/t/pgpass"); !slices.Equal(got, tt.want) {
+			t.Errorf("pgDumpEnv(%q) = %q, want %q", tt.sslMode, got, tt.want)
+		}
 	}
 }
