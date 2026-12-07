@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="900" height="380" fill="#ffffff"/>
+  <text x="200" y="30" font-size="18" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="660" y="30" font-size="18" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="420" y1="15" x2="420" y2="365" stroke="#999" stroke-dasharray="6,4"/>
+  <!-- before -->
+  <rect x="40" y="60" width="320" height="60" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="200" y="85" text-anchor="middle">compose.yaml (local stack)</text>
+  <text x="200" y="105" text-anchor="middle" font-size="12">started by scripts/up.sh</text>
+  <rect x="40" y="150" width="320" height="60" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="200" y="175" text-anchor="middle">no production Compose file</text>
+  <text x="200" y="195" text-anchor="middle" font-size="12">home-infra has nothing to deploy</text>
+  <rect x="40" y="240" width="320" height="60" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="200" y="265" text-anchor="middle">migrate image</text>
+  <text x="200" y="285" text-anchor="middle" font-size="12">settings file readable only by root</text>
+  <!-- after -->
+  <rect x="470" y="60" width="380" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="660" y="90" text-anchor="middle">compose.yaml (local stack, unchanged)</text>
+  <rect x="470" y="125" width="380" height="110" rx="6" fill="#ffe0e0" stroke="#c00" stroke-width="2"/>
+  <text x="660" y="148" text-anchor="middle" font-weight="bold">deploy/compose.yaml (new)</text>
+  <text x="660" y="170" text-anchor="middle" font-size="12">postgres, web, worker; migrate and export in profile ops</text>
+  <text x="660" y="190" text-anchor="middle" font-size="12">APP_UID:APP_GID, read_only, cap_drop ALL, tmpfs /tmp</text>
+  <text x="660" y="210" text-anchor="middle" font-size="12">only web joins edge as p-switch-web:8080</text>
+  <text x="660" y="228" text-anchor="middle" font-size="12">inbox only in worker and export</text>
+  <rect x="470" y="250" width="380" height="50" rx="6" fill="#ffe0e0" stroke="#c00" stroke-width="2"/>
+  <text x="660" y="272" text-anchor="middle">scripts/check-deploy.sh (new)</text>
+  <text x="660" y="290" text-anchor="middle" font-size="12">runs the file with made-up secrets, then removes all</text>
+  <rect x="470" y="315" width="380" height="50" rx="6" fill="#ffe0e0" stroke="#c00" stroke-width="2"/>
+  <text x="660" y="337" text-anchor="middle">migrate image</text>
+  <text x="660" y="355" text-anchor="middle" font-size="12">settings file readable by any UID</text>
+</svg>
