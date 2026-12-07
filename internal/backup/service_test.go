@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,18 +62,6 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// restoreList runs pg_restore --list of image on the dump in inbox.
-func restoreList(t *testing.T, inbox string) string {
-	t.Helper()
-	out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm",
-		"-v", inbox+":"+inbox+":ro", backuptest.Image,
-		"pg_restore", "--list", filepath.Join(inbox, DumpName)).CombinedOutput()
-	if err != nil {
-		t.Fatalf("pg_restore --list: %v\n%s", err, out)
-	}
-	return string(out)
-}
-
 func TestDump_TwoRunsLeaveOneCompleteDump(t *testing.T) {
 	s := setup(t)
 	for run := 1; run <= 2; run++ {
@@ -92,7 +79,7 @@ func TestDump_TwoRunsLeaveOneCompleteDump(t *testing.T) {
 	if mode := info.Mode().Perm(); mode != 0o600 {
 		t.Errorf("mode of the dump = %o, want 600", mode)
 	}
-	list := restoreList(t, s.inbox)
+	list := backuptest.RestoreList(t, filepath.Join(s.inbox, DumpName))
 	for _, want := range []string{"Format: CUSTOM", "Compression: none", "TABLE public accounts"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("pg_restore --list does not hold %q:\n%s", want, list)

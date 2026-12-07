@@ -81,3 +81,16 @@ exec %[3]s run --rm --read-only --user %[4]d:%[5]d \
 func quote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
+
+// RestoreList runs pg_restore --list of Image on the dump at path, and
+// returns its output.
+func RestoreList(t *testing.T, path string) string {
+	t.Helper()
+	dir := filepath.Dir(path)
+	out, err := exec.CommandContext(t.Context(), "docker", "run", "--rm",
+		"-v", dir+":"+dir+":ro", Image, "pg_restore", "--list", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("pg_restore --list: %v\n%s", err, out)
+	}
+	return string(out)
+}

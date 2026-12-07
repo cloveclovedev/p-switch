@@ -386,8 +386,13 @@ func TestWorker_KnowsRetrievePricesWithoutTimes(t *testing.T) {
 	p.waitLine(t, "job="+estimatePricesName)
 	p.waitLine(t, "worker started")
 	p.signal(t, syscall.SIGTERM)
-	if code, output := p.end(t); code != 0 {
+	code, output := p.end(t)
+	if code != 0 {
 		t.Errorf("worker ended with code %d, want 0:\n%s", code, output)
+	}
+	// dump-database does not run, so the missing inbox needs no line.
+	if strings.Contains(output, "backup.inbox_dir is not set") {
+		t.Errorf("the output logs the missing inbox of a job that does not run:\n%s", output)
 	}
 }
 

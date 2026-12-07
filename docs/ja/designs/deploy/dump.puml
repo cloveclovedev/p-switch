@@ -1,5 +1,5 @@
 @startuml dump
-title One run of the dump (p-switch export)
+title One run of the dump (p-switch export and dump-database)
 skinparam shadowing false
 hide empty description
 
