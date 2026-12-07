@@ -9,11 +9,13 @@ address = ":8080"
 host = "postgres"
 port = 5432
 name = "p_switch"
-user = "p_switch"
+# The database user of web and worker. It reads and writes rows, and cannot
+# change the tables. It is the app_user of [migrate].
+user = "p_switch_app"
 ssl_mode = "disable"
 # The file that holds the password. P_SWITCH_DATABASE_PASSWORD_FILE overrides
 # the path.
-password_file = "/run/secrets/postgres_password"
+password_file = "/run/secrets/postgres_app_password"
 
 [worker]
 # The IANA name of the time zone of the times of the jobs.

@@ -8,7 +8,7 @@ import (
 )
 
 func TestGrantRead_AppUserReadsTablesOfSchema(t *testing.T) {
-	owner := databasetest.StartMigrated(t, rand.Text())
+	owner := databasetest.StartMigratedOwner(t, rand.Text())
 	databasetest.Exec(t, owner, "CREATE SCHEMA test_revisions;\n"+
 		"CREATE TABLE test_revisions.revisions (version text PRIMARY KEY);\n"+
 		"INSERT INTO test_revisions.revisions VALUES ('20260101000000')")
@@ -44,7 +44,7 @@ func TestGrantRead_AppUserReadsTablesOfSchema(t *testing.T) {
 }
 
 func TestGrantRead_MissingSchema(t *testing.T) {
-	owner := databasetest.StartMigrated(t, rand.Text())
+	owner := databasetest.StartMigratedOwner(t, rand.Text())
 	db, err := Open(owner, timeout)
 	if err != nil {
 		t.Fatal(err)

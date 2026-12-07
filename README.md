@@ -21,8 +21,10 @@ applies the migrations, and `web` and `worker` start. The command prints the nam
 of the Compose project and the address of the dashboard. It needs no
 production secret: it creates a random password of PostgreSQL in
 `.local/postgres-password`, and one of the database user `p_switch_app` in
-`.local/postgres-app-password`. Neither file is in git. Run it again after a change; the
-data stays. The address can change each time.
+`.local/postgres-app-password`. Neither file is in git. Only `migrate` connects
+as `p_switch`, the database user that owns the tables. `web` and `worker` connect
+as `p_switch_app`, which reads and writes rows and cannot change the tables. Run
+it again after a change; the data stays. The address can change each time.
 
 The project is `p-switch-<branch>`, in lower case, with `-` in place of each
 character other than `a-z0-9-`. A detached HEAD gives `p-switch-detached-<hash>`,
@@ -41,7 +43,11 @@ docker image rm <project>-app <project>-migrate         # after down: removes th
 Run `stop` before you switch the branch. Run `down --volumes` before you remove
 the worktree: the volume keeps the password of its first start, and the password
 goes with the worktree. When `.local/postgres-password` is lost, `scripts/up.sh`
-stops with an error until you reset the stack. Two branches can give the same
+stops with an error until you reset the stack. Only the password of
+`p_switch` stays in the volume: `migrate` sets the password of `p_switch_app` at
+each run, so `scripts/up.sh` creates a lost `.local/postgres-app-password` again
+and needs no reset for it. `web` and `worker` read that password only when they
+start, so `scripts/up.sh` then starts them again. Two branches can give the same
 project name, so first check that the data is not that of another worktree.
 Branches whose names differ only in letter case or in characters such as `_`, `-`,
 `.`, and `/` give the same project name, and so use the same volume, also in one
@@ -87,11 +93,15 @@ go test -race ./...                   # needs Docker, for a throwaway PostgreSQL
 `web` and `worker` read their settings from `config/p-switch.toml`. Run them at
 the top of the repository, or name another file with `-config <path>`.
 
-Both need the password file of PostgreSQL. `P_SWITCH_DATABASE_HOST` and
-`P_SWITCH_DATABASE_PASSWORD_FILE` override the host and the path of the password
-file. The password itself is never a setting. With a PostgreSQL, the file must
-hold its password. `worker` needs a PostgreSQL when it
-starts. `web` starts without one, and `/readyz` then answers 503.
+Both connect as the database user `p_switch_app` and need its password file.
+`P_SWITCH_DATABASE_HOST` and `P_SWITCH_DATABASE_PASSWORD_FILE` override the host
+and the path of the password file. The password itself is never a setting. With
+a PostgreSQL, the file must hold the password of `p_switch_app`. `p-switch
+migrate` sets that password, so the user has a password only after `migrate`
+ran. In the local stack, the file is `.local/postgres-app-password`. To connect
+as another user, name another settings file with `-config <path>`. `worker`
+needs a PostgreSQL when it starts. `web` starts without one, and `/readyz` then
+answers 503.
 
 When the tests do not find Docker, set `DOCKER_HOST` to the endpoint that
 `docker context ls` shows.

@@ -50,6 +50,8 @@ password_file="$local_dir/postgres-password"
 # The password of p_switch_app. migrate sets it at each run, so a new file
 # also works with a volume that exists.
 app_password_file="$local_dir/postgres-app-password"
+# web and worker read the password of p_switch_app only when they start.
+app_password_created=false
 
 # A new password never matches a volume that exists.
 if [ ! -s "$password_file" ] && docker volume inspect "${project}_postgres" >/dev/null 2>&1; then
@@ -67,6 +69,7 @@ for file in "$password_file" "$app_password_file"; do
     # The move makes sure that an interrupted run leaves no partial password.
     od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$file.tmp"
     mv "$file.tmp" "$file"
+    [ "$file" = "$app_password_file" ] && app_password_created=true
   fi
   chmod 0644 "$file"
 done
@@ -89,6 +92,11 @@ compose build || fail "the images did not build"
 compose up --detach --wait postgres || fail "postgres did not start"
 compose up --no-deps --exit-code-from migrate migrate || fail "migrate did not apply the migrations or did not set the password of p_switch_app"
 compose up --detach --wait || fail "the stack did not start"
+# Compose keeps a running web and worker whose settings did not change. With a
+# new password file, they would keep the old password of p_switch_app.
+if [ "$app_password_created" = true ]; then
+  compose up --detach --wait --no-deps --force-recreate web worker || fail "web and worker did not start again with the new password of p_switch_app"
+fi
 
 address="http://$(compose port web 8080)"
 deadline=$(($(date +%s) + 30))

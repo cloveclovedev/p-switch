@@ -16,8 +16,8 @@ database "PostgreSQL" as pg {
 }
 
 migrate --> owner : "connects as"
-web ..> app : "connects as\n(a later issue)"
-worker ..> app : "connects as\n(a later issue)"
+web --> app : "connects as"
+worker --> app : "connects as"
 owner --> tables : "creates and changes"
 app --> tables : "reads and writes rows"
 owner --> app : "default privileges:\nlater tables get the same rights"

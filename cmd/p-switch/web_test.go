@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mkuri/p-switch/internal/core/config"
 	"github.com/mkuri/p-switch/internal/core/database"
@@ -474,4 +478,34 @@ func TestRun_WebClosesDatabase(t *testing.T) {
 		}
 	}
 	t.Errorf("open connections of web = %d, want 0", open)
+}
+
+func TestCommittedSettings_WebAndWorkerCannotDropTable(t *testing.T) {
+	// The test checks the committed file, without the override of the shell.
+	// t.Setenv restores the variable when the test ends.
+	t.Setenv("P_SWITCH_DATABASE_PASSWORD_FILE", "")
+	os.Unsetenv("P_SWITCH_DATABASE_PASSWORD_FILE")
+	cfg, err := config.Load("../../" + defaultConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Database.User != cfg.Migrate.AppUser || cfg.Database.PasswordFile != cfg.Migrate.AppPasswordFile {
+		t.Errorf("database user and password file = %q, %q, want the app user of migrate, %q, %q",
+			cfg.Database.User, cfg.Database.PasswordFile, cfg.Migrate.AppUser, cfg.Migrate.AppPasswordFile)
+	}
+
+	// The test connects as the user of the committed settings, with the
+	// password that the test gives the database user of web and worker.
+	settings := databasetest.StartMigrated(t, rand.Text())
+	settings.User = cfg.Database.User
+	db, err := database.Open(settings, timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.ExecContext(t.Context(), `DROP TABLE accounts`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Errorf("DROP TABLE accounts = %v, want the error 42501 (insufficient privilege)", err)
+	}
 }
