@@ -154,3 +154,20 @@ COMMENT ON COLUMN job_runs.failure_reason_external IS 'The reason of a failure t
 
 -- For the last run of each job.
 CREATE INDEX job_runs_job_name_started_at_idx ON job_runs (job_name, started_at);
+
+-- The database user of web and worker, with the rights on the rows only. Atlas
+-- Community drops roles and grants, so `atlas migrate diff` ignores this part,
+-- and a hand-written migration holds the same statements. The test of the same
+-- schema compares the grants.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'p_switch_app') THEN
+    CREATE ROLE p_switch_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+$$;
+GRANT USAGE ON SCHEMA public TO p_switch_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO p_switch_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO p_switch_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO p_switch_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO p_switch_app;

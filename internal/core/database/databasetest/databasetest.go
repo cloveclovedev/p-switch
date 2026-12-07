@@ -22,6 +22,8 @@ const (
 	port  = "5432/tcp"
 	name  = "p_switch"
 	user  = "p_switch"
+	// appUser is the database user of web and worker. A migration creates it.
+	appUser = "p_switch_app"
 )
 
 // Start runs a PostgreSQL whose password is password until the test ends. The
@@ -113,6 +115,18 @@ func Migrate(t *testing.T, db config.Database) {
 			t.Fatalf("migration %s: %v", path.Base(file), err)
 		}
 	}
+}
+
+// AppUser gives the database user of web and worker the password password,
+// and returns the settings of that user on the database of db. db is the
+// settings of the user that owns the tables, after Migrate.
+func AppUser(t *testing.T, db config.Database, password string) config.Database {
+	t.Helper()
+	// ALTER ROLE takes no parameter, so the password is a quoted literal.
+	Exec(t, db, "ALTER ROLE "+appUser+" PASSWORD '"+strings.ReplaceAll(password, "'", "''")+"'")
+	db.User = appUser
+	db.PasswordFile = WritePasswordFile(t, password+"\n")
+	return db
 }
 
 // Exec runs sql on db. sql may hold several statements, which run in one
