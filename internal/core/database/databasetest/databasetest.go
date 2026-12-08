@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -18,11 +19,23 @@ import (
 	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
+// Image is the PostgreSQL of the tests. It is the image of the service
+// postgres of deploy/compose.yaml, with its digest, and a test checks it.
+const Image = "postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+
+// pinned is the form of an image with a tag and a digest.
+var pinned = regexp.MustCompile(`^[^@\s]+:[^@/:\s]+@sha256:[0-9a-f]{64}$`)
+
+// Pinned reports whether image names its image by tag and digest, as every
+// image of the tests does.
+func Pinned(image string) bool {
+	return pinned.MatchString(image)
+}
+
 const (
-	image = "postgres:18"
-	port  = "5432/tcp"
-	name  = "p_switch"
-	user  = "p_switch"
+	port = "5432/tcp"
+	name = "p_switch"
+	user = "p_switch"
 	// appUser is the database user of web and worker. A migration creates it.
 	appUser = "p_switch_app"
 )
@@ -72,7 +85,7 @@ func StartWithStop(t *testing.T, password string) (db config.Database, stop func
 // StartContainer is Start, and also returns the container of the PostgreSQL.
 func StartContainer(t *testing.T, password string) (testcontainers.Container, config.Database) {
 	t.Helper()
-	ctr, err := testcontainers.Run(t.Context(), image,
+	ctr, err := testcontainers.Run(t.Context(), Image,
 		testcontainers.WithEnv(map[string]string{
 			"POSTGRES_DB":       name,
 			"POSTGRES_USER":     user,

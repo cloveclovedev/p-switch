@@ -29,16 +29,17 @@ import (
 	"github.com/mkuri/p-switch/internal/core/database/schema"
 )
 
-// atlasImage is the only version of Atlas that the project runs. The FROM line
-// of Dockerfile.migrate names the same image with its digest, and a test
-// checks it.
-const atlasImage = "arigaio/atlas:1.4.2-community"
+// atlasImage is the only version of Atlas that the project runs. The last
+// FROM line of Dockerfile.migrate names the same image with the same digest,
+// and a test checks it.
+const atlasImage = "arigaio/atlas:1.4.2-community@sha256:37e1d408c3e0606102bfb41cf5421b3c8d6a99a935100e879c6011dc67278723"
 
 // timeout only bounds a test that would otherwise hang.
 const timeout = 2 * time.Minute
 
 // TestDockerfileMigrate_UsesAtlasImage keeps the local stack and the tests on
-// one version of Atlas. The image of Dockerfile.migrate is its last stage.
+// one image of Atlas, by tag and digest. The image of Dockerfile.migrate is
+// its last stage.
 func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 	data, err := os.ReadFile("../../../../Dockerfile.migrate")
 	if err != nil {
@@ -47,24 +48,22 @@ func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 	var images []string
 	for line := range strings.Lines(string(data)) {
 		if fields := strings.Fields(line); len(fields) > 0 && strings.EqualFold(fields[0], "FROM") {
-			// The image is the first field after the flags. The digest after
-			// "@" pins the image; the tag names the version. The fields after
+			// The image is the first field after the flags. The fields after
 			// the image stay, so that a stage name fails the test.
 			i := 1
 			for i < len(fields) && strings.HasPrefix(fields[i], "--") {
 				i++
 			}
-			rest := slices.Clone(fields[i:])
-			if len(rest) > 0 {
-				rest[0], _, _ = strings.Cut(rest[0], "@")
-			}
-			images = append(images, strings.Join(rest, " "))
+			images = append(images, strings.Join(fields[i:], " "))
 		}
 	}
 	// The stages before the last one build p-switch. The last stage is the
 	// image, so it is Atlas, with no stage name.
 	if len(images) == 0 || images[len(images)-1] != atlasImage {
 		t.Errorf("FROM of Dockerfile.migrate = %q, want %q last", images, atlasImage)
+	}
+	if !databasetest.Pinned(atlasImage) {
+		t.Errorf("atlasImage = %q, want a tag and a digest", atlasImage)
 	}
 }
 

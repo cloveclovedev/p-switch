@@ -9,11 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mkuri/p-switch/internal/core/database/databasetest"
 )
 
-// Image holds the pg_dump and the pg_restore of the tests. Its major version
-// is the one of the server of databasetest and of the client of Dockerfile.
-const Image = "postgres:18"
+// Image holds the pg_dump and the pg_restore of the tests. It is the image of
+// the server of databasetest. Its major version is the one of the client of
+// Dockerfile.
+const Image = databasetest.Image
 
 // DockerHost is the name of the host of the tests inside a container. Give
 // it as the host of the database to the pg_dump of PGDump.
