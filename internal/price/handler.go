@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mkuri/p-switch/internal/core/japantime"
 	"github.com/mkuri/p-switch/internal/core/page"
 )
 
@@ -87,7 +88,7 @@ func (h *Handler) AssetPrices(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	now := today()
+	now := japantime.Today()
 	h.renderPrices(w, r, http.StatusOK, id, now, PriceInput{Date: now.Format(time.DateOnly)}, nil)
 }
 
@@ -115,7 +116,7 @@ func (h *Handler) SavePrice(w http.ResponseWriter, r *http.Request) {
 	}
 	in := PriceInput{Date: r.PostForm.Get(FieldDate), Value: r.PostForm.Get(FieldValue)}
 	// One day for the check and the form, also at the change of the day.
-	now := today()
+	now := japantime.Today()
 	saved, errs, err := h.service.SaveManual(r.Context(), id, in, now)
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
@@ -181,7 +182,7 @@ func (h *Handler) ApplyCoefficient(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	e, errs, err := h.service.ApplyCoefficient(r.Context(), id, r.PostForm.Get(FieldCoefficient), today())
+	e, errs, err := h.service.ApplyCoefficient(r.Context(), id, r.PostForm.Get(FieldCoefficient), japantime.Today())
 	if errors.Is(err, ErrNotFound) {
 		http.NotFound(w, r)
 		return

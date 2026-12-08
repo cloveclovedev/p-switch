@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // Service reads the prices, and saves the prices of manual entry, the
@@ -21,12 +23,6 @@ type Service struct {
 // NewService returns a service that reads from store.
 func NewService(store *Store) *Service {
 	return &Service{store: store}
-}
-
-// today returns the day in Japan time, at midnight in UTC.
-func today() time.Time {
-	y, m, d := time.Now().In(japan).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Assets returns every asset definition except the price method fixed, in
@@ -57,15 +53,15 @@ func (s *Service) AssetPrices(ctx context.Context, id int64) (AssetPrices, error
 }
 
 // PriceInYen returns the price in yen of one unit of the asset definition
-// with id on the day on, and whether one exists. on is a date: its calendar
-// day in its own location is the day. The price is the newest price on or
+// with id on the day of on in Japan time, and whether one exists. A time at
+// midnight in UTC is its own day. The price is the newest price on or
 // before the day. A price in another currency is multiplied by the newest
 // rate on or before the day. The result is divided by the price unit size of
 // the asset definition, as InYen divides. No price, or no rate for a price in another currency, gives no price in
 // yen and no error. It returns ErrNotFound when no asset definition has the
 // id.
 func (s *Service) PriceInYen(ctx context.Context, id int64, on time.Time) (decimal.Decimal, bool, error) {
-	return priceInYen(ctx, s.store, id, on)
+	return priceInYen(ctx, s.store, id, japantime.Day(on))
 }
 
 // priceInYen is PriceInYen that reads through st.
@@ -81,14 +77,16 @@ func priceInYen(ctx context.Context, st *Store, id int64, on time.Time) (decimal
 }
 
 // PricesInYen returns the price in yen of one unit of every asset definition
-// on the day on, by the id of the asset definition. Each price follows the
-// rules of PriceInYen, and holds the date of the saved price that it uses and
-// whether that saved price is estimated. An asset with the price method fixed
+// on the day of on in Japan time, by the id of the asset definition. A time
+// at midnight in UTC is its own day. Each price follows the rules of
+// PriceInYen, and holds the date of the saved price that it uses and whether
+// that saved price is estimated. An asset with the price method fixed
 // has a price without a date. An asset without a price in yen has no entry,
 // and gives no error. It reads the database with two queries, whatever the
 // number of assets: the assets with their newest prices, and the newest rate
 // of each currency.
 func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenPrice, error) {
+	on = japantime.Day(on)
 	assets, err := s.store.AssetsOn(ctx, on)
 	if err != nil {
 		return nil, err
@@ -126,7 +124,7 @@ func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenP
 // value. It saves every price in one transaction, and saves nothing when ctx
 // ends before the commit.
 func (s *Service) SaveEstimates(ctx context.Context) error {
-	on := today()
+	on := japantime.Today()
 	return s.store.InTx(ctx, func(st *Store) error {
 		estimates, err := st.LockEstimates(ctx)
 		if err != nil {
@@ -193,7 +191,7 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source,
 	if err != nil {
 		return err
 	}
-	on := today()
+	on := japantime.Today()
 	prices, called, failures, err := callSources(ctx, sources, assets, on)
 	if err != nil {
 		return err

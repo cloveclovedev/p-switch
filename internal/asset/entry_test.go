@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // savedRecord is one row of holding_records.
@@ -119,10 +121,10 @@ func TestHoldingEntry_TodayAndPastDate(t *testing.T) {
 	body := p.get(t, holdingsPath(account)).Body.String()
 	for _, want := range []string{
 		`method="post" action="` + holdingsPath(account) + `"`,
-		`<input type="hidden" name="date" value="` + today().Format(time.DateOnly) + `">`,
+		`<input type="hidden" name="date" value="` + japantime.Today().Format(time.DateOnly) + `">`,
 		`<option value="` + idText(fund) + `">Fund A（FA01）</option>`,
 		`<option value="` + idText(coin) + `">Coin B（CB01）</option>`,
-		`>` + today().Format(time.DateOnly) + `の数量として保存する</button>`,
+		`>` + japantime.Today().Format(time.DateOnly) + `の数量として保存する</button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET holdings = %q, want %q in it", body, want)
@@ -130,7 +132,7 @@ func TestHoldingEntry_TodayAndPastDate(t *testing.T) {
 	}
 
 	before := time.Now()
-	day := today().Format(time.DateOnly)
+	day := japantime.Today().Format(time.DateOnly)
 	checkEntered(t, p.enter(t, account, idText(fund), day, "10.5"), account, day)
 	checkEntered(t, p.enter(t, account, idText(coin), "2020-05-01", "0.25"), account, "2020-05-01")
 

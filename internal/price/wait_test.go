@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // waitError is an error of a source that asks the caller to wait.
@@ -49,7 +51,7 @@ func (s *answeringSource) Latest(ctx context.Context, code, currency string) (de
 	if a.Err != nil {
 		return decimal.Decimal{}, time.Time{}, a.Err
 	}
-	return decimal.RequireFromString(a.Value), today().AddDate(0, 0, -1), nil
+	return decimal.RequireFromString(a.Value), japantime.Today().AddDate(0, 0, -1), nil
 }
 
 // answeringRates is a source of rates that gives the answers of the
@@ -92,7 +94,7 @@ func TestCallSources_WaitsAndCallsAgain(t *testing.T) {
 			"EXF1": {{Err: waitError{30 * time.Second}}, {Value: "12000"}},
 		})
 
-		prices, called, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), today())
+		prices, called, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), japantime.Today())
 		if err != nil {
 			t.Fatalf("callSources = %v, want nil", err)
 		}
@@ -136,7 +138,7 @@ func TestCallSources_FailureAfterTheWait(t *testing.T) {
 					"EXF3": {{Value: "13000"}},
 				})
 
-				prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1", "EXF2", "EXF3"), today())
+				prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1", "EXF2", "EXF3"), japantime.Today())
 				if err != nil {
 					t.Fatalf("callSources = %v, want nil", err)
 				}
@@ -160,7 +162,7 @@ func TestCallSources_WaitAboveTheLimitFails(t *testing.T) {
 		})
 		began := time.Now()
 
-		prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), today())
+		prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), japantime.Today())
 		if err != nil {
 			t.Fatalf("callSources = %v, want nil", err)
 		}
@@ -192,7 +194,7 @@ func TestCallSources_ContextEndsDuringTheWait(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 
-		prices, _, failures, err := callSources(ctx, map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1", "EXF2"), today())
+		prices, _, failures, err := callSources(ctx, map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1", "EXF2"), japantime.Today())
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("callSources = %v, want the error of the context", err)
 		}
@@ -214,7 +216,7 @@ func TestCallSources_CallsOnceAndTwiceAfterAWait(t *testing.T) {
 		})
 		assets := append(fundAssets("EXF1", "EXF2"), sourced{AssetID: 3, Code: "EXE", Currency: "USD", Source: "yahoo_finance"})
 
-		prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": funds, "yahoo_finance": listed}, assets, today())
+		prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": funds, "yahoo_finance": listed}, assets, japantime.Today())
 		if err != nil {
 			t.Fatalf("callSources = %v, want nil", err)
 		}
@@ -235,7 +237,7 @@ func TestCallSources_WaitOfZeroOrLessWaitsOneSecond(t *testing.T) {
 					"EXF1": {{Err: waitError{wait}}, {Value: "12000"}},
 				})
 
-				prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), today())
+				prices, _, failures, err := callSources(t.Context(), map[string]Source{"mufg_fund_api": src}, fundAssets("EXF1"), japantime.Today())
 				if err != nil {
 					t.Fatalf("callSources = %v, want nil", err)
 				}
