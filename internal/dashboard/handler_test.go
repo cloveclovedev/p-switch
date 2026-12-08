@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -22,9 +23,10 @@ import (
 )
 
 const (
-	noRecord     = "まだ保有記録がありません。"
-	leftOutText  = "次の資産は、価格か為替がないため合計に入っていません。"
-	notAvailable = "出せません（その日以前の保有記録がありません）"
+	allocationText = "今日の配分"
+	noRecord       = "まだ保有記録がありません。"
+	leftOutText    = "次の資産は、価格か為替がないため合計に入っていません。"
+	notAvailable   = "出せません（その日以前の保有記録がありません）"
 )
 
 // dashboardPage is the dashboard on a migrated PostgreSQL, and the number of
@@ -75,9 +77,16 @@ func (p *dashboardPage) insertAccount(t *testing.T, name string) int64 {
 // insertAsset saves a stock with a manual price in yen and returns its id.
 func (p *dashboardPage) insertAsset(t *testing.T, name, code string) int64 {
 	t.Helper()
+	return p.insertAssetOfKind(t, name, code, asset.KindStock)
+}
+
+// insertAssetOfKind saves an asset of the kind with a manual price in yen and
+// returns its id.
+func (p *dashboardPage) insertAssetOfKind(t *testing.T, name, code string, kind asset.Kind) int64 {
+	t.Helper()
 	return p.insertID(t, `INSERT INTO asset_definitions
 		(name, code, kind, price_method, price_currency, is_estimate)
-		VALUES ($1, $2, 'stock', 'manual', 'JPY', false) RETURNING id`, name, code)
+		VALUES ($1, $2, $3, 'manual', 'JPY', false) RETURNING id`, name, code, kind)
 }
 
 // insertHolding saves a holding record of manual entry.
@@ -139,6 +148,38 @@ func total(t *testing.T, body string) string {
 	return shown(t, body, "total")
 }
 
+// tableRows returns the text of the cells of each row in the body of the
+// table with the id in body, unescaped as a browser shows it.
+func tableRows(t *testing.T, body, id string) [][]string {
+	t.Helper()
+	_, rest, ok := strings.Cut(body, ` id="`+id+`"`)
+	if !ok {
+		t.Fatalf("body = %q, want the table %s", body, id)
+	}
+	table, _, _ := strings.Cut(rest, "</table>")
+	_, tbody, _ := strings.Cut(table, "<tbody>")
+	untag := strings.NewReplacer("<code>", "", "</code>", "")
+	var rows [][]string
+	for _, tr := range strings.Split(tbody, "<tr")[1:] {
+		var cells []string
+		for _, td := range strings.Split(tr, "<td")[1:] {
+			_, cell, _ := strings.Cut(td, ">")
+			cell, _, _ = strings.Cut(cell, "</td>")
+			cells = append(cells, html.UnescapeString(untag.Replace(cell)))
+		}
+		rows = append(rows, cells)
+	}
+	return rows
+}
+
+// checkTable checks the rows of the table with the id in body.
+func checkTable(t *testing.T, body, id string, want [][]string) {
+	t.Helper()
+	if got := tableRows(t, body, id); !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("%s = %q, want %q", id, got, want)
+	}
+}
+
 // checkChanges checks the total, and the changes from the day before and from
 // a month before, with their dates, that body shows.
 func checkChanges(t *testing.T, body, wantTotal, dayBefore, fromDayBefore, monthBefore, fromMonthBefore string) {
@@ -196,8 +237,10 @@ func TestDashboard_Empty(t *testing.T) {
 	if !strings.Contains(body, noRecord) {
 		t.Errorf("body = %q, want %q", body, noRecord)
 	}
-	if strings.Contains(body, leftOutText) {
-		t.Errorf("body = %q, want no %q", body, leftOutText)
+	for _, unwanted := range []string{leftOutText, allocationText, "<table"} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("body = %q, want no %q", body, unwanted)
+		}
 	}
 }
 
@@ -219,12 +262,95 @@ func TestDashboard_ListsAssetsLeftOut(t *testing.T) {
 	if !ok {
 		t.Fatalf("body = %q, want %q", body, leftOutText)
 	}
+	list, _, _ = strings.Cut(list, "</ul>")
 	if want := "Example &lt;Broker&gt;: Example Unpriced Fund（<code>EXU</code>）"; !strings.Contains(list, want) {
 		t.Errorf("list = %q, want %q in it", list, want)
 	}
 	if strings.Contains(list, "Example Fund（") || strings.Contains(body, noRecord) {
 		t.Errorf("body = %q, want only the unpriced fund in the list, and holding records", body)
 	}
+	// The unpriced fund is in no table of the allocation.
+	checkTable(t, body, "allocation-asset", [][]string{{"Example Fund（EXF）", "3,704円", "100.0%"}})
+	checkTable(t, body, "allocation-account", [][]string{{"Example Bank", "3,704円", "100.0%"}})
+	checkTable(t, body, "allocation-kind", [][]string{{"株式", "3,704円", "100.0%"}})
+}
+
+func TestDashboard_OnlyAssetsLeftOutShowNoAllocation(t *testing.T) {
+	p := newDashboardPage(t)
+	account := p.insertAccount(t, "Example Bank")
+	unpriced := p.insertAsset(t, "Example Unpriced Fund", "EXU")
+	p.insertHolding(t, account, unpriced, "2026-01-05", "7")
+
+	body := p.show(t)
+	if !strings.Contains(body, leftOutText) {
+		t.Errorf("body = %q, want %q", body, leftOutText)
+	}
+	for _, unwanted := range []string{allocationText, "<table"} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("body = %q, want no %q", body, unwanted)
+		}
+	}
+}
+
+func TestDashboard_Allocation(t *testing.T) {
+	p := newDashboardPage(t)
+	bank := p.insertAccount(t, "Example Bank")
+	broker := p.insertAccount(t, "Example Broker")
+	fund := p.insertAsset(t, "Example Fund", "EXF")
+	stock := p.insertAsset(t, "Example Stock", "EXS")
+	bond := p.insertAssetOfKind(t, "Example Bond", "EXB", asset.KindBond)
+	coin := p.insertAssetOfKind(t, "Example Coin", "EXC", asset.KindCrypto)
+	// The values are 2 × 150 = 300 and 1 × 100 = 100 in the bank, and
+	// 1 × 150 = 150 and 3 × 50 = 150 in the broker. The coin has no price.
+	p.insertHolding(t, bank, fund, "2026-01-05", "2")
+	p.insertHolding(t, bank, bond, "2026-01-05", "1")
+	p.insertHolding(t, broker, fund, "2026-01-05", "1")
+	p.insertHolding(t, broker, stock, "2026-01-05", "3")
+	p.insertHolding(t, broker, coin, "2026-01-05", "5")
+	p.insertPrice(t, fund, "2026-01-05", "150")
+	p.insertPrice(t, stock, "2026-01-05", "50")
+	p.insertPrice(t, bond, "2026-01-05", "100")
+
+	body := p.show(t)
+	if got := total(t, body); got != "700円" {
+		t.Errorf("total = %q, want 700円", got)
+	}
+	// The fund in two accounts is one item: 450 / 700 = 64.29%.
+	checkTable(t, body, "allocation-asset", [][]string{
+		{"Example Fund（EXF）", "450円", "64.3%"},
+		{"Example Stock（EXS）", "150円", "21.4%"},
+		{"Example Bond（EXB）", "100円", "14.3%"},
+	})
+	// 400 / 700 = 57.14% and 300 / 700 = 42.86%.
+	checkTable(t, body, "allocation-account", [][]string{
+		{"Example Bank", "400円", "57.1%"},
+		{"Example Broker", "300円", "42.9%"},
+	})
+	// The fund and the stock are one item: 600 / 700 = 85.71%.
+	checkTable(t, body, "allocation-kind", [][]string{
+		{"株式", "600円", "85.7%"},
+		{"債券", "100円", "14.3%"},
+	})
+}
+
+func TestDashboard_AllocationShareOfUnroundedValues(t *testing.T) {
+	p := newDashboardPage(t)
+	bank := p.insertAccount(t, "Example Bank")
+	broker := p.insertAccount(t, "Example Broker")
+	fund := p.insertAsset(t, "Example Fund", "EXF")
+	stock := p.insertAsset(t, "Example Stock", "EXS")
+	p.insertHolding(t, bank, fund, "2026-01-05", "1")
+	p.insertHolding(t, broker, stock, "2026-01-05", "2")
+	p.insertPrice(t, fund, "2026-01-05", "100.4")
+	p.insertPrice(t, stock, "2026-01-05", "100.2")
+
+	// The values are 100.4 and 200.4 yen, and the total is 300.8 yen.
+	// 200.4 / 300.8 = 66.62% and 100.4 / 300.8 = 33.38%. The rounded values
+	// would give 200 / 301 = 66.45% and 100 / 301 = 33.22%.
+	checkTable(t, p.show(t), "allocation-account", [][]string{
+		{"Example Broker", "200円", "66.6%"},
+		{"Example Bank", "100円", "33.4%"},
+	})
 }
 
 func TestDashboard_TodayInJapanTime(t *testing.T) {
@@ -367,6 +493,22 @@ func TestYen(t *testing.T) {
 	} {
 		if got := yen(decimal.RequireFromString(tc.in)); got != tc.want {
 			t.Errorf("yen(%s) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestPercent(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"0", "0.0%"},
+		{"0.04", "0.0%"},
+		{"0.05", "0.1%"},
+		{"12.25", "12.3%"},
+		{"12.3499", "12.3%"},
+		{"64.2857142857142857", "64.3%"},
+		{"100", "100.0%"},
+	} {
+		if got := percent(decimal.RequireFromString(tc.in)); got != tc.want {
+			t.Errorf("percent(%s) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }

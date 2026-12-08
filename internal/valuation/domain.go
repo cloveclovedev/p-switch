@@ -3,6 +3,7 @@
 package valuation
 
 import (
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -59,6 +60,7 @@ type TodayValuation struct {
 	Valuation
 	FromDayBefore   Change
 	FromMonthBefore Change
+	Allocation      Allocation
 }
 
 // valueOn returns the valuation of the day on from the quantities held on
@@ -128,4 +130,77 @@ func earlierDays(day time.Time) (dayBefore, monthBefore time.Time) {
 	last := time.Date(y, m, 0, 0, 0, 0, 0, time.UTC)
 	monthBefore = time.Date(last.Year(), last.Month(), min(d, last.Day()), 0, 0, 0, 0, time.UTC)
 	return day.AddDate(0, 0, -1), monthBefore
+}
+
+// Allocation is the allocation of the total of a day in three views. The
+// positions left out of the total are in no item. Each view lists its items
+// in the order of the value, the largest first.
+type Allocation struct {
+	ByAsset   []Item
+	ByAccount []Item
+	ByKind    []Item
+}
+
+// Item is one item of an allocation.
+type Item struct {
+	// Name is the display name of the asset or the account, or the label of
+	// the asset kind.
+	Name string
+	// Code is the code of the asset in the view by asset. It is empty in the
+	// other views.
+	Code string
+	// Value is the sum of the values of the positions of the item, without
+	// rounding.
+	Value decimal.Decimal
+	// Share is Value divided by the total, times 100. It is not rounded to
+	// a decimal place for display. A division that does not end rounds to
+	// decimal.DivisionPrecision decimal places. It is zero when the total is
+	// zero.
+	Share decimal.Decimal
+}
+
+// allocate returns the allocation of the valuation v by asset, by account,
+// and by asset kind.
+func allocate(v Valuation) Allocation {
+	return Allocation{
+		ByAsset: group(v, func(p Position) int64 { return p.AssetID },
+			func(p Position) Item { return Item{Name: p.AssetName, Code: p.AssetCode} }),
+		ByAccount: group(v, func(p Position) int64 { return p.AccountID },
+			func(p Position) Item { return Item{Name: p.AccountName} }),
+		ByKind: group(v, func(p Position) asset.Kind { return p.Kind },
+			func(p Position) Item { return Item{Name: p.Kind.Label()} }),
+	}
+}
+
+// hundred turns a ratio into a percentage.
+var hundred = decimal.NewFromInt(100)
+
+// group returns one item for each key of the positions of v, with the sum of
+// their values and its share of the total of v. item gives the name and the
+// code of the item from its first position. The items are in the order of
+// the value, the largest first. Items of the same value keep the order of
+// their first position.
+func group[K comparable](v Valuation, key func(Position) K, item func(Position) Item) []Item {
+	var items []Item
+	index := map[K]int{}
+	for _, p := range v.Positions {
+		k := key(p)
+		i, ok := index[k]
+		if !ok {
+			i = len(items)
+			index[k] = i
+			it := item(p)
+			it.Value = decimal.Zero
+			items = append(items, it)
+		}
+		items[i].Value = items[i].Value.Add(p.Value)
+	}
+	for i := range items {
+		items[i].Share = decimal.Zero
+		if !v.Total.IsZero() {
+			items[i].Share = items[i].Value.Mul(hundred).Div(v.Total)
+		}
+	}
+	slices.SortStableFunc(items, func(a, b Item) int { return b.Value.Cmp(a.Value) })
+	return items
 }

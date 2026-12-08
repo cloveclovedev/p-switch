@@ -52,6 +52,30 @@ type change struct {
 	Available bool
 }
 
+// item is one item of an allocation, as the dashboard shows it.
+type item struct {
+	Name string
+	// Code is the code of the asset in the view by asset. It is empty in the
+	// other views.
+	Code string
+	// Value is the value in yen.
+	Value string
+	// Share is the share of the total, with one decimal place and %.
+	Share string
+}
+
+// allocationTable is one view of the allocation of today, as the dashboard
+// shows it in a table.
+type allocationTable struct {
+	// ID is the id of the table element.
+	ID string
+	// Heading is the heading of the table, and Column is the heading of the
+	// column of the items.
+	Heading string
+	Column  string
+	Items   []item
+}
+
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
 	// On is the day of the valuation, as YYYY-MM-DD.
@@ -62,11 +86,15 @@ type dashboardData struct {
 	FromMonthBefore change
 	LeftOut         []leftOut
 	HasRecord       bool
+	// Allocation holds the tables of the allocation by asset, by account,
+	// and by asset kind. It is empty when no asset is in the total.
+	Allocation []allocationTable
 }
 
 // Show answers GET / with the dashboard: the total of today first, and the
-// changes from the day before and from a month before, and the assets that
-// are not in the total. It reads only the saved data.
+// changes from the day before and from a month before, the assets that are
+// not in the total, and the allocation of today by asset, by account, and by
+// asset kind. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -81,10 +109,34 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		FromMonthBefore: changeOf(v.FromMonthBefore),
 		HasRecord:       v.HasRecord,
 	}
+	if len(v.Allocation.ByAsset) > 0 {
+		data.Allocation = []allocationTable{
+			{ID: "allocation-asset", Heading: "資産ごと", Column: "資産", Items: itemsOf(v.Allocation.ByAsset)},
+			{ID: "allocation-account", Heading: "口座ごと", Column: "口座", Items: itemsOf(v.Allocation.ByAccount)},
+			{ID: "allocation-kind", Heading: "資産の種類ごと", Column: "資産の種類", Items: itemsOf(v.Allocation.ByKind)},
+		}
+	}
 	for _, p := range v.LeftOut {
 		data.LeftOut = append(data.LeftOut, leftOut{AccountName: p.AccountName, AssetName: p.AssetName, AssetCode: p.AssetCode})
 	}
 	page.Render(w, h.dashboard, data)
+}
+
+// itemsOf returns the items of an allocation as the dashboard shows them, in
+// the same order.
+func itemsOf(items []valuation.Item) []item {
+	var shown []item
+	for _, it := range items {
+		shown = append(shown, item{Name: it.Name, Code: it.Code, Value: yen(it.Value), Share: percent(it.Share)})
+	}
+	return shown
+}
+
+// percent returns the share d for display: rounded to one decimal place, half
+// away from zero, with % at the end. A share is not negative, so the rounding
+// is half up.
+func percent(d decimal.Decimal) string {
+	return d.StringFixed(1) + "%"
 }
 
 // changeOf returns the change c as the dashboard shows it.
