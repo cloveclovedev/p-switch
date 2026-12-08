@@ -108,7 +108,9 @@ type Change struct {
 }
 
 // changeFrom returns the change of the total from earlier to later. The
-// change is not available when earlier has no holding record.
+// change is not available when earlier has no holding record. It is the
+// plain difference of the totals, so an asset that is left out of only one
+// of the two days counts in the change at its full value.
 func changeFrom(earlier, later Valuation) Change {
 	if !earlier.HasRecord {
 		return Change{From: earlier.On, Amount: decimal.Zero}

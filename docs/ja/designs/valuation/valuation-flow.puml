@@ -13,7 +13,7 @@ package "internal/price" {
   [Service.PricesInYen\n2 queries] as pricesInYen
 }
 
-package "internal/dashboard" {
+package "internal/dashboard" #FFE0E0 {
   [handler.go\nGET /: format the total in yen,\nthe two changes with their sign,\nlist the assets left out] as dashboard
 }
 
