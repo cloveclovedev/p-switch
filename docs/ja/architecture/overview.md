@@ -152,7 +152,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 `migrate`が失敗したら、`scripts/up.sh`はエラーで終わる。止まっていた`web`と`worker`は起動しない。`migrate`はComposeが`web`と`worker`を作り直す前に動くので、動いていた`web`と`worker`は、イメージが変わっていても前のまま動き続ける。
 
-複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`にはプロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。
+複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`にはプロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。プロジェクト名の計算、コンテナの持ち主のディレクトリの確認、`compose.yaml`を使う関数`compose`は、共有のファイル`scripts/lib/stack.sh`にまとめる。`scripts/up.sh`はこのファイルを`.`で読む。
 
 `scripts/up.sh`は次のときに、何も変えずにエラーで止まる。
 

@@ -16,34 +16,8 @@ for tool in git docker curl; do
   command -v "$tool" >/dev/null || { echo "error: $tool is not installed" >&2; exit 1; }
 done
 
-# The project name is p-switch-<branch>, in the characters that Compose and
-# Docker allow in every position between "p-switch-" and the "-app" of the image.
-worktree="$(git -C "$root" rev-parse --show-toplevel)"
-if ref="$(git -C "$root" symbolic-ref --quiet HEAD)"; then
-  branch="${ref#refs/heads/}"
-else
-  # A detached HEAD has no branch. The path tells the worktrees apart. git gives
-  # one form of the path on a file system that ignores letter case.
-  branch="detached-$(printf '%s' "$worktree" | git hash-object --stdin | cut -c1-8)"
-fi
-project="p-switch-$(printf '%s' "$branch" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')"
-
-# Two branches can give one project name. Never take over the containers of
-# another directory.
-owners="$(docker ps --all --filter "label=com.docker.compose.project=$project" \
-  --format '{{.Label "com.docker.compose.project.working_dir"}}')"
-if [ -n "$owners" ]; then
-  while IFS= read -r owner; do
-    # One directory can have two paths that differ only in letter case.
-    if ! [ "$owner" -ef "$root" ]; then
-      echo "error: containers of the project $project belong to another directory: $owner" >&2
-      echo "Use another branch, or remove those containers with: docker compose --project-name $project down" >&2
-      exit 1
-    fi
-  done <<OWNERS
-$owners
-OWNERS
-fi
+. "$root/scripts/lib/stack.sh"
+check_owner
 
 local_dir="$root/.local"
 password_file="$local_dir/postgres-password"
@@ -73,10 +47,6 @@ for file in "$password_file" "$app_password_file"; do
   fi
   chmod 0644 "$file"
 done
-
-compose() {
-  docker compose --project-name "$project" --project-directory "$root" --file "$root/compose.yaml" "$@"
-}
 
 fail() {
   echo "error: $1" >&2
