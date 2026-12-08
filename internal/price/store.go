@@ -253,30 +253,66 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	return prices, nil
 }
 
+// assetsOnSQL reads each asset definition with its price of the newest date
+// on or before the day $1. AssetOn and AssetsOn add the rest of the
+// statement, and scanAssetOn reads a row.
+const assetsOnSQL = `SELECT d.id, d.price_method, coalesce(d.price_currency, ''), d.price_unit_size,
+	p.value, p.currency, p.priced_on, p.estimate_base_id IS NOT NULL
+	FROM asset_definitions d
+	LEFT JOIN LATERAL (SELECT value, currency, priced_on, estimate_base_id FROM prices
+		WHERE asset_definition_id = d.id AND priced_on <= $1
+		ORDER BY priced_on DESC LIMIT 1) p ON true`
+
+// scanAssetOn reads a row of assetsOnSQL with scan.
+func scanAssetOn(scan func(dest ...any) error) (assetOn, error) {
+	var a assetOn
+	var value decimal.NullDecimal
+	var currency sql.NullString
+	var pricedOn sql.NullTime
+	if err := scan(&a.ID, &a.Method, &a.Currency, &a.UnitSize, &value, &currency, &pricedOn, &a.Estimated); err != nil {
+		return assetOn{}, err
+	}
+	if value.Valid {
+		a.Newest = &Dated{Quote: Quote{Value: value.Decimal, Currency: currency.String}, On: pricedOn.Time}
+	}
+	return a, nil
+}
+
 // AssetOn returns the price method, the price currency, and the price unit
 // size of the asset definition with id, with its price of the newest date on or before on. It
 // returns ErrNotFound when no asset definition has the id.
 func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, error) {
-	var a assetOn
-	var value decimal.NullDecimal
-	var currency sql.NullString
-	err := s.q.QueryRowContext(ctx, `SELECT d.price_method, coalesce(d.price_currency, ''), d.price_unit_size, p.value, p.currency
-		FROM asset_definitions d
-		LEFT JOIN LATERAL (SELECT value, currency FROM prices
-			WHERE asset_definition_id = d.id AND priced_on <= $2
-			ORDER BY priced_on DESC LIMIT 1) p ON true
-		WHERE d.id = $1`, id, on.Format(time.DateOnly)).
-		Scan(&a.Method, &a.Currency, &a.UnitSize, &value, &currency)
+	a, err := scanAssetOn(s.q.QueryRowContext(ctx, assetsOnSQL+` WHERE d.id = $2`, on.Format(time.DateOnly), id).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return assetOn{}, ErrNotFound
 	}
 	if err != nil {
 		return assetOn{}, fmt.Errorf("read the price of the asset definition %d on %s: %w", id, on.Format(time.DateOnly), err)
 	}
-	if value.Valid {
-		a.Newest = &Quote{Value: value.Decimal, Currency: currency.String}
-	}
 	return a, nil
+}
+
+// AssetsOn returns every asset definition as AssetOn returns one, in the
+// order of registration, with one query.
+func (s *Store) AssetsOn(ctx context.Context, on time.Time) ([]assetOn, error) {
+	action := fmt.Sprintf("list the prices of the asset definitions on %s", on.Format(time.DateOnly))
+	rows, err := s.q.QueryContext(ctx, assetsOnSQL+` ORDER BY d.id`, on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var assets []assetOn
+	for rows.Next() {
+		a, err := scanAssetOn(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		assets = append(assets, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return assets, nil
 }
 
 // RateOn returns the price in yen of one unit of currency with the newest
@@ -287,6 +323,40 @@ func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (deci
 		return decimal.NullDecimal{}, err
 	}
 	return decimal.NewNullDecimal(rate.Value), nil
+}
+
+// RatesOn returns the price in yen of one unit of each currency with a
+// rate, as RateOn returns it, by the currency, with one query. A currency
+// without a rate on or before on has no entry.
+func (s *Store) RatesOn(ctx context.Context, on time.Time) (map[string]decimal.Decimal, error) {
+	action := fmt.Sprintf("list the rates on %s", on.Format(time.DateOnly))
+	rows, err := s.q.QueryContext(ctx, newestRates(""), on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	rates := map[string]decimal.Decimal{}
+	for rows.Next() {
+		var c string
+		var d Dated
+		if err := rows.Scan(&c, &d.Value, &d.Currency, &d.On); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		rates[c] = d.Value
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return rates, nil
+}
+
+// newestRates returns the statement that reads the rate of the newest date
+// on or before the day $1 of each currency, with the condition filter added
+// to its WHERE.
+func newestRates(filter string) string {
+	return `SELECT DISTINCT ON (target_currency) target_currency, value, currency, priced_on FROM prices
+		WHERE target_currency IS NOT NULL AND priced_on <= $1` + filter + `
+		ORDER BY target_currency, priced_on DESC`
 }
 
 // Save saves p with the time of saving now. A price of the same asset on the
@@ -503,9 +573,9 @@ func (s *Store) NewestPrice(ctx context.Context, id int64, on time.Time) (*Dated
 // date on or before on, and nil when no such rate exists.
 func (s *Store) NewestRate(ctx context.Context, currency string, on time.Time) (*Dated, error) {
 	var d Dated
-	err := s.q.QueryRowContext(ctx, `SELECT value, currency, priced_on FROM prices
-		WHERE target_currency = $1 AND priced_on <= $2
-		ORDER BY priced_on DESC LIMIT 1`, currency, on.Format(time.DateOnly)).Scan(&d.Value, &d.Currency, &d.On)
+	var c string
+	err := s.q.QueryRowContext(ctx, newestRates(` AND target_currency = $2`), on.Format(time.DateOnly), currency).
+		Scan(&c, &d.Value, &d.Currency, &d.On)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
