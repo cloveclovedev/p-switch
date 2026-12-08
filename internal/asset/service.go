@@ -305,6 +305,23 @@ func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, e
 	return s.store.HoldingsOn(ctx, japantime.Day(on))
 }
 
+// HoldingsBetween returns the holdings of every account on each day from the
+// day of from to the day of to in Japan time, with one query. The days take
+// from and to as HoldingsOn takes its time. The holdings of each day are the
+// list that HoldingsOn gives for that day. A from after to gives no day and
+// sends no query.
+func (s *Service) HoldingsBetween(ctx context.Context, from, to time.Time) ([]HoldingsOnDay, error) {
+	first, last := japantime.Day(from), japantime.Day(to)
+	if first.After(last) {
+		return nil, nil
+	}
+	records, err := s.store.HoldingRecordsFor(ctx, first, last)
+	if err != nil {
+		return nil, err
+	}
+	return holdingsByDay(first, last, records), nil
+}
+
 // SaveHoldings saves the holding records of manual entry of the account with
 // id that in describes, and returns their date. It saves the changed
 // quantities of the listed assets and the added asset in one transaction. A

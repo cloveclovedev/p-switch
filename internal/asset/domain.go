@@ -483,6 +483,48 @@ type DayHolding struct {
 	HeldOn time.Time
 }
 
+// HoldingsOnDay is the quantity held of each asset of every account on one
+// day, as HoldingsOn gives it.
+type HoldingsOnDay struct {
+	// On is the day in Japan time, at midnight in UTC.
+	On       time.Time
+	Holdings []DayHolding
+}
+
+// holdingsByDay returns the holdings of each day from from to to, both days
+// at midnight in UTC. records holds, for each account and asset, the newest
+// holding record on or before from and every holding record after from up to
+// to, in the order of the account id, the asset definition id, and the date.
+// The holdings of a day follow the rule of HoldingsOn: for each account and
+// asset, the newest holding record on or before the day, in the order of the
+// account id, then the asset definition id. A from after to gives no day.
+func holdingsByDay(from, to time.Time, records []DayHolding) []HoldingsOnDay {
+	// Split the records into one run for each account and asset.
+	var runs [][]DayHolding
+	for i, r := range records {
+		if i == 0 || r.AccountID != records[i-1].AccountID || r.AssetID != records[i-1].AssetID {
+			runs = append(runs, nil)
+		}
+		runs[len(runs)-1] = append(runs[len(runs)-1], r)
+	}
+	// next[i] is the number of records of runs[i] on or before the day.
+	next := make([]int, len(runs))
+	var days []HoldingsOnDay
+	for on := from; !on.After(to); on = on.AddDate(0, 0, 1) {
+		day := HoldingsOnDay{On: on}
+		for i, run := range runs {
+			for next[i] < len(run) && !run[next[i]].HeldOn.After(on) {
+				next[i]++
+			}
+			if next[i] > 0 {
+				day.Holdings = append(day.Holdings, run[next[i]-1])
+			}
+		}
+		days = append(days, day)
+	}
+	return days
+}
+
 // AccountHoldings is the quantity held of each asset of one account on one
 // day.
 type AccountHoldings struct {
