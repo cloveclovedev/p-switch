@@ -78,23 +78,6 @@ func checkGet(t *testing.T, url string, wantStatus int, wantBody string) {
 	}
 }
 
-// checkDashboard checks that url shows the dashboard.
-func checkDashboard(t *testing.T, url string) {
-	t.Helper()
-	resp, err := (&http.Client{Timeout: timeout}).Get(url + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "まだデータがありません。") {
-		t.Errorf("GET %s/ = %d, %q, want %d and the dashboard", url, resp.StatusCode, body, http.StatusOK)
-	}
-}
-
 // stopWeb stops p and returns its output.
 func stopWeb(t *testing.T, p *process) string {
 	t.Helper()
@@ -142,7 +125,8 @@ func TestWeb_ReportsIfPostgreSQLIsReachable(t *testing.T) {
 func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 	p, url := startWeb(t, unreachableDatabase(t))
 	checkHealth(t, url, false)
-	checkDashboard(t, url)
+	// The dashboard reads the database, as the other pages do.
+	checkGet(t, url+"/", http.StatusInternalServerError, "internal server error\n")
 	checkGet(t, url+"/unknown", http.StatusNotFound, "404 page not found\n")
 	stopWeb(t, p)
 }
@@ -193,6 +177,78 @@ func TestWebRoutes_PricePages(t *testing.T) {
 		if pattern != route.want {
 			t.Errorf("GET %s: pattern = %q, want %q", route.path, pattern, route.want)
 		}
+	}
+}
+
+// refusingTransport refuses every request and counts the requests.
+type refusingTransport struct {
+	n atomic.Int64
+}
+
+func (r *refusingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	r.n.Add(1)
+	return nil, errors.New("the test refuses every request")
+}
+
+func TestWebRoutes_DashboardReadsOnlySavedData(t *testing.T) {
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), timeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	insertID := func(query string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := db.QueryRowContext(t.Context(), query, args...).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	account := insertID(`INSERT INTO accounts (name, update_method, in_use)
+		VALUES ('Example Bank', 'manual', true) RETURNING id`)
+	fund := insertID(`INSERT INTO asset_definitions
+		(name, code, kind, price_method, price_currency, price_source, is_estimate)
+		VALUES ('Example Fund', 'EXF00001', 'stock', 'source', 'JPY', 'mufg_fund_api', false) RETURNING id`)
+	stock := insertID(`INSERT INTO asset_definitions
+		(name, code, kind, price_method, price_currency, price_source, is_estimate)
+		VALUES ('Example US Stock', 'EXUS', 'stock', 'source', 'USD', 'yahoo_finance', false) RETURNING id`)
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO holding_records (account_id, asset_definition_id, held_on, quantity, record_method, recorded_at)
+			VALUES ($1, $2, '2026-01-05', '2', 'manual', now()), ($1, $3, '2026-01-05', '3', 'manual', now())`,
+			[]any{account, fund, stock}},
+		{`INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, recorded_at)
+			VALUES ($1, '2026-01-05', '1000.25', 'JPY', 'manual', now()), ($2, '2026-01-05', '10', 'USD', 'manual', now())`,
+			[]any{fund, stock}},
+		{`INSERT INTO prices (target_currency, priced_on, value, currency, record_method, recorded_at)
+			VALUES ('USD', '2026-01-05', '150.1', 'JPY', 'manual', now())`, nil},
+	} {
+		if _, err := db.ExecContext(t.Context(), statement.query, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The clients of the price sources use the default transport of the
+	// process.
+	transport := &refusingTransport{}
+	saved := http.DefaultTransport
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	if _, err := (&http.Client{}).Get("http://127.0.0.1:1/"); err == nil || transport.n.Load() != 1 {
+		t.Fatalf("GET through the default transport = %v with %d requests, want a refusal and 1 request", err, transport.n.Load())
+	}
+	transport.n.Store(0)
+
+	rec := httptest.NewRecorder()
+	webRoutes(db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	// 2 × 1000.25 + 3 × 10 × 150.1 = 6503.5
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ">6,504円<") {
+		t.Errorf("GET / = %d, %q, want %d and the total 6,504円", rec.Code, rec.Body, http.StatusOK)
+	}
+	if n := transport.n.Load(); n != 0 {
+		t.Errorf("GET / sent %d HTTP requests, want 0", n)
 	}
 }
 
@@ -294,7 +350,7 @@ func TestWebHandler_RefusesFraming(t *testing.T) {
 		wantStatus int
 		wantBody   string // empty: the body is not checked
 	}{
-		{"dashboard", http.MethodGet, "/", nil, http.StatusOK, ""},
+		{"dashboard", http.MethodGet, "/", nil, http.StatusInternalServerError, "internal server error\n"},
 		// The image build adds app.css, which a fresh clone lacks. The status
 		// is 200 or 404, so only the headers are checked.
 		{"static path", http.MethodGet, "/static/app.css", nil, 0, ""},
