@@ -126,6 +126,7 @@ The chart libraries are committed files: `internal/core/page/static/d3.min.js`
 (D3) and `internal/core/page/static/plot.umd.min.js` (Observable Plot). `web`
 serves them from `/static/`, also outside the image. A test checks the SHA-256
 of each file. The design document of the valuation names their versions.
+`LICENSE-d3` and `LICENSE-plot` beside them hold their license texts.
 
 ## Check the production Compose file
 

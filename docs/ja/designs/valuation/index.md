@@ -189,7 +189,7 @@ Status: Draft
 
 - ビルドなしの画面が読むファイルは、Observable Plotの[Getting started](https://observablehq.com/plot/getting-started)の「Plot in vanilla HTML」で確かめた。UMDの例は`d3@7`と`@observablehq/plot@0.6`の2つを`<script>`で読む。jsDelivrがこの2つで返すのは、npmのパッケージの`jsdelivr`の欄が指す`dist/d3.min.js`と`dist/plot.umd.min.js`である。
 - URLはnpmに公開されたパッケージのファイルを返す。npmのパッケージ（`d3-7.9.2.tgz`、`plot-0.6.19.tgz`）の中のファイルも、同じSHA-256である。
-- ライセンスの表示は、各ファイルの1行目の著作権の行にある。ファイル名もnpmのパッケージのままにする。
+- ISCライセンスは、著作権の表示と許諾の表示をすべての複製に含めることを求める。各ファイルの1行目には著作権の行しかないので、npmのパッケージの`LICENSE`を変えずに`LICENSE-d3`と`LICENSE-plot`として同じ場所に置く。2つのファイルはリポジトリとイメージに入り、`/static/`でも返る。ファイル名はnpmのパッケージのままにする。
 - テストは、各ファイル全体のSHA-256を定数と比べる。ファイルを変えるとテストが失敗するので、変更は見える変更になる（`PSW-SECURITY-009`）。バージョンを上げるときは、ファイルと、テストの定数と、この表を同じ変更で変える。
 
 ### テスト

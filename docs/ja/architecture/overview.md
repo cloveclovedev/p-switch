@@ -116,6 +116,8 @@ gitに入れていないファイルがイメージに入らないように、`.
 | `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
 | `internal/core/page/static/d3.min.js` | D3の公式のファイル。Observable Plotが使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
 | `internal/core/page/static/plot.umd.min.js` | Observable PlotのUMDの公式のファイル。推移の図に使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
+| `internal/core/page/static/LICENSE-d3` | D3のライセンスの全文。npmのパッケージの`LICENSE`のまま |
+| `internal/core/page/static/LICENSE-plot` | Observable Plotのライセンスの全文。npmのパッケージの`LICENSE`のまま |
 
 ## イメージ
 
