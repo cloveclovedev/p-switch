@@ -1,0 +1,148 @@
+name: deploy
+
+# Builds the deploy artifact that home-infra's deploy steps fetch and run on
+# the home server (https://github.com/mkuri/home-infra/blob/main/docs/designs/host/app-deployment.md):
+#   deploy/deploy.sh p-switch <version>
+# where <version> is a tag (v0.0.1) or the full SHA of a commit on main.
+#
+# The artifact "deploy" holds three files:
+#   compose.yaml  the production Compose file, deploy/compose.yaml
+#   images.tar    p-switch's images, from docker save
+#   images.env    one line <NAME>_IMAGE=<tag> for each image
+#
+# Before the upload, the job starts the production Compose file under a UID
+# and GID that the images do not know, as home-infra does, and checks /readyz
+# and a dump through export.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The steps need no git credentials. Keep the token out of .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the images
+        id: build
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then version=$REF_NAME; else version=$SHA; fi
+          # The version becomes an image tag and a path on the home server.
+          [[ $version =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || { echo "unusable version: $version" >&2; exit 1; }
+          app=p-switch-app:$version
+          migrate=p-switch-migrate:$version
+          docker build -t "$app" -f Dockerfile .
+          docker build -t "$migrate" -f Dockerfile.migrate .
+          {
+            echo "version=$version"
+            echo "app=$app"
+            echo "migrate=$migrate"
+          } >>"$GITHUB_OUTPUT"
+
+      # The same variables that home-infra's deploy.sh writes into release.env.
+      # 54321 is in home-infra's range (20000 to 59999) and in no image.
+      - name: Start the production Compose file under a UID that no image knows
+        shell: bash
+        env:
+          APP: ${{ steps.build.outputs.app }}
+          MIGRATE: ${{ steps.build.outputs.migrate }}
+        run: |
+          set -euo pipefail
+          id=54321
+          secrets=$RUNNER_TEMP/secrets
+          inbox=$RUNNER_TEMP/inbox
+          mkdir -p "$secrets"
+          for name in postgres_password postgres_app_password healthchecks_ping_key; do
+            od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$secrets/$name"
+          done
+          # As home-infra delivers them: root:APP_GID, 0440.
+          sudo chown root:"$id" "$secrets"/*
+          sudo chmod 0440 "$secrets"/*
+          # As home-infra's inbox: owned by the app's UID, 0700.
+          sudo install -d -o "$id" -g "$id" -m 0700 "$inbox"
+          # No route out of the runner: worker must not reach Healthchecks.io
+          # or a price source with made-up secrets.
+          docker network create --internal edge
+          printf 'networks:\n  default:\n    internal: true\n' >"$RUNNER_TEMP/ci.yaml"
+          {
+            echo "P_SWITCH_IMAGE=$APP"
+            echo "P_SWITCH_MIGRATE_IMAGE=$MIGRATE"
+            echo "APP_UID=$id"
+            echo "APP_GID=$id"
+            echo "APP_SECRETS_DIR=$secrets"
+            echo "BACKUP_INBOX_DIR=$inbox"
+            echo "WEB_CGROUP_PARENT="
+          } >"$RUNNER_TEMP/release.env"
+          echo "COMPOSE=docker compose -p smoke -f deploy/compose.yaml -f $RUNNER_TEMP/ci.yaml --env-file $RUNNER_TEMP/release.env" >>"$GITHUB_ENV"
+          echo "INBOX=$inbox" >>"$GITHUB_ENV"
+
+      - name: Run migrate, start the stack, and wait for /readyz
+        shell: bash
+        run: |
+          set -euo pipefail
+          $COMPOSE run --rm migrate
+          $COMPOSE up -d
+          for _ in $(seq 60); do
+            if $COMPOSE exec -T web wget -q -T 3 -O /dev/null http://127.0.0.1:8080/readyz; then
+              echo "/readyz succeeded"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "/readyz did not succeed within 60 seconds" >&2
+          exit 1
+
+      - name: Write a dump through export
+        shell: bash
+        run: |
+          set -euo pipefail
+          $COMPOSE run --rm --no-deps export
+          sudo ls -l "$INBOX"
+          files=$(sudo find "$INBOX" -mindepth 1 -maxdepth 1 -type f)
+          [ "$(printf '%s\n' "$files" | grep -c .)" -eq 1 ] || { echo "expected one file in the inbox" >&2; exit 1; }
+          case $files in *.partial) echo "only a .partial in the inbox" >&2; exit 1 ;; esac
+          sudo test -s "$files" || { echo "the dump is empty" >&2; exit 1; }
+
+      - name: Show the logs
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${COMPOSE:-}" ]; then $COMPOSE logs --no-color || true; fi
+
+      - name: Pack the artifact
+        shell: bash
+        env:
+          APP: ${{ steps.build.outputs.app }}
+          MIGRATE: ${{ steps.build.outputs.migrate }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp deploy/compose.yaml out/compose.yaml
+          # home-infra loads images.tar and replaces each tag with the image ID.
+          docker save -o out/images.tar "$APP" "$MIGRATE"
+          printf 'P_SWITCH_IMAGE=%s\nP_SWITCH_MIGRATE_IMAGE=%s\n' "$APP" "$MIGRATE" >out/images.env
+          echo "version $VERSION"
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy
+          path: out/
+          retention-days: 90
+          if-no-files-found: error
