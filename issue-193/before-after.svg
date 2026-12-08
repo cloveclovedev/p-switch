@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="300" viewBox="0 0 820 300" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#c62828"/></marker></defs>
+  <rect width="820" height="300" fill="#fff"/>
+  <text x="200" y="28" text-anchor="middle" font-size="16" font-weight="600">Before</text>
+  <text x="610" y="28" text-anchor="middle" font-size="16" font-weight="600">After</text>
+  <line x1="410" y1="15" x2="410" y2="285" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="20" y="60" width="160" height="44" rx="6" fill="#fff" stroke="#333"/>
+  <text x="100" y="80" text-anchor="middle">Holdings page</text><text x="100" y="96" text-anchor="middle" font-size="11">(one account)</text>
+  <rect x="20" y="150" width="160" height="44" rx="6" fill="#fff" stroke="#333"/>
+  <text x="100" y="177" text-anchor="middle">Store.Holdings</text>
+  <rect x="210" y="150" width="180" height="60" rx="6" fill="#fff" stroke="#333"/>
+  <text x="300" y="172" text-anchor="middle">SQL inside Holdings</text><text x="300" y="190" text-anchor="middle" font-size="11">newest record on or before</text><text x="300" y="203" text-anchor="middle" font-size="11">the day, one account</text>
+  <line x1="100" y1="104" x2="100" y2="148" stroke="#333" marker-end="url(#a)"/>
+  <line x1="180" y1="172" x2="208" y2="174" stroke="#333" marker-end="url(#a)"/>
+  <!-- after -->
+  <rect x="430" y="60" width="160" height="44" rx="6" fill="#fff" stroke="#333"/>
+  <text x="510" y="80" text-anchor="middle">Holdings page</text><text x="510" y="96" text-anchor="middle" font-size="11">(one account)</text>
+  <rect x="430" y="150" width="160" height="44" rx="6" fill="#fff" stroke="#333"/>
+  <text x="510" y="177" text-anchor="middle">Store.Holdings</text>
+  <rect x="630" y="60" width="170" height="44" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="715" y="80" text-anchor="middle" fill="#c62828">Service.HoldingsOn</text><text x="715" y="96" text-anchor="middle" font-size="11" fill="#c62828">(every account, no caller yet)</text>
+  <rect x="630" y="150" width="170" height="44" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="715" y="170" text-anchor="middle" fill="#c62828">Store.HoldingsOn</text><text x="715" y="186" text-anchor="middle" font-size="11" fill="#c62828">one query</text>
+  <rect x="510" y="235" width="210" height="50" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="615" y="256" text-anchor="middle" fill="#c62828">heldOnDay (shared SQL)</text><text x="615" y="273" text-anchor="middle" font-size="11" fill="#c62828">newest record on or before the day</text>
+  <line x1="510" y1="104" x2="510" y2="148" stroke="#333" marker-end="url(#a)"/>
+  <line x1="715" y1="104" x2="715" y2="148" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="530" y1="194" x2="570" y2="233" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="700" y1="194" x2="660" y2="233" stroke="#c62828" marker-end="url(#r)"/>
+</svg>
