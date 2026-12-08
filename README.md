@@ -123,6 +123,12 @@ docker build --tag p-switch .         # one image for web and worker, with the C
 `go run` outside the image serves the page without CSS, because the image build
 generates the CSS.
 
+The chart libraries are committed files: `internal/core/page/static/d3.min.js`
+(D3) and `internal/core/page/static/plot.umd.min.js` (Observable Plot). `web`
+serves them from `/static/`, also outside the image. A test checks the SHA-256
+of each file. The design document of the valuation names their versions.
+`LICENSE-d3` and `LICENSE-plot` beside them hold their license texts.
+
 ## Check the production Compose file
 
 home-infra deploys p-switch with `deploy/compose.yaml`. Check the file on a

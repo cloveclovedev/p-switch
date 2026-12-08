@@ -140,6 +140,23 @@ func TestWebRoutes_StaticFiles(t *testing.T) {
 	}
 }
 
+// The package page checks every chart library. One file shows that web serves
+// the committed files.
+func TestWebRoutes_ServesCommittedStaticFile(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("..", "..", "internal", "core", "page", "static", "plot.umd.min.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	webRoutes(nil, config.Dashboard{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/plot.umd.min.js", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if rec.Body.String() != string(want) {
+		t.Errorf("body has %d bytes, want the %d bytes of the file", rec.Body.Len(), len(want))
+	}
+}
+
 func TestWebRoutes_AccountPages(t *testing.T) {
 	mux := webRoutes(nil, config.Dashboard{})
 	for _, route := range []struct{ method, path, want string }{

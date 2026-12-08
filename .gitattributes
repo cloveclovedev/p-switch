@@ -1,0 +1,2 @@
+# git keeps the bytes of the pinned chart libraries. A test checks their SHA-256.
+internal/core/page/static/*.js -text
