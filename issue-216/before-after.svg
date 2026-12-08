@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#fff"/>
+  <text x="200" y="28" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="660" y="28" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="420" y1="10" x2="420" y2="370" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- Before -->
+  <rect x="100" y="50" width="200" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="200" y="72" text-anchor="middle">Service.Today</text>
+  <text x="200" y="90" text-anchor="middle">today, day before, month before</text>
+  <rect x="100" y="140" width="200" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="200" y="162" text-anchor="middle">Service.On(day)</text>
+  <text x="200" y="180" text-anchor="middle">valueOn: one day</text>
+  <line x1="200" y1="100" x2="200" y2="138" stroke="#333" marker-end="url(#a)"/>
+  <rect x="20" y="230" width="170" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="105" y="252" text-anchor="middle">HoldingsOn</text>
+  <text x="105" y="270" text-anchor="middle">1 query</text>
+  <rect x="210" y="230" width="170" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="295" y="252" text-anchor="middle">PricesInYen</text>
+  <text x="295" y="270" text-anchor="middle">2 queries</text>
+  <line x1="170" y1="190" x2="110" y2="228" stroke="#333" marker-end="url(#a)"/>
+  <line x1="230" y1="190" x2="290" y2="228" stroke="#333" marker-end="url(#a)"/>
+  <text x="200" y="320" text-anchor="middle">No total for each day of a period</text>
+  <!-- After -->
+  <rect x="540" y="50" width="240" height="50" rx="4" fill="#fde2e2" stroke="#c0392b" stroke-width="2"/>
+  <text x="660" y="72" text-anchor="middle">Service.Trend(period)</text>
+  <text x="660" y="90" text-anchor="middle">month, year, or all, up to today</text>
+  <rect x="440" y="140" width="135" height="50" rx="4" fill="#fde2e2" stroke="#c0392b" stroke-width="2"/>
+  <text x="507" y="162" text-anchor="middle">OldestHeldOn</text>
+  <text x="507" y="180" text-anchor="middle">1 query</text>
+  <rect x="590" y="140" width="140" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="660" y="162" text-anchor="middle">HoldingsBetween</text>
+  <text x="660" y="180" text-anchor="middle">1 query</text>
+  <rect x="745" y="140" width="145" height="50" rx="4" fill="#f2f2f2" stroke="#555"/>
+  <text x="817" y="162" text-anchor="middle">PricesInYenBetween</text>
+  <text x="817" y="180" text-anchor="middle">2 queries</text>
+  <line x1="600" y1="100" x2="520" y2="138" stroke="#c0392b" marker-end="url(#r)"/>
+  <line x1="660" y1="100" x2="660" y2="138" stroke="#c0392b" marker-end="url(#r)"/>
+  <line x1="720" y1="100" x2="810" y2="138" stroke="#c0392b" marker-end="url(#r)"/>
+  <rect x="510" y="230" width="300" height="50" rx="4" fill="#fde2e2" stroke="#c0392b" stroke-width="2"/>
+  <text x="660" y="252" text-anchor="middle">valueOn for each day, then dayTotal</text>
+  <text x="660" y="270" text-anchor="middle">same total as Service.On</text>
+  <line x1="660" y1="190" x2="660" y2="228" stroke="#c0392b" marker-end="url(#r)"/>
+  <rect x="510" y="300" width="300" height="50" rx="4" fill="#fde2e2" stroke="#c0392b" stroke-width="2"/>
+  <text x="660" y="322" text-anchor="middle">one DayTotal for each day, no grouping</text>
+  <text x="660" y="340" text-anchor="middle">Total, value of each of 6 asset kinds</text>
+  <line x1="660" y1="280" x2="660" y2="298" stroke="#c0392b" marker-end="url(#r)"/>
+  <text x="660" y="372" text-anchor="middle">4 queries for any period</text>
+</svg>
