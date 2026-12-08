@@ -31,6 +31,8 @@ const (
 	noRecord       = "まだ保有記録がありません。"
 	leftOutText    = "次の資産は、価格か為替がないため合計に入っていません。"
 	notAvailable   = "出せません（その日以前の保有記録がありません）"
+	trendText      = "1か月の推移"
+	needsScript    = "推移の図を出すには、JavaScriptが要ります。"
 )
 
 // dashboardPage is the dashboard on a migrated PostgreSQL, and the number of
@@ -120,6 +122,21 @@ func (p *dashboardPage) insertPrice(t *testing.T, assetID int64, pricedOn, value
 	t.Helper()
 	p.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, recorded_at)
 		VALUES ($1, $2, $3, 'JPY', 'manual', now())`, assetID, pricedOn, value)
+}
+
+// valuationStatements reads the valuation of today and the trend of one
+// month, as the page does, and returns the number of statements that they
+// sent.
+func (p *dashboardPage) valuationStatements(t *testing.T) int64 {
+	t.Helper()
+	before := p.statements.Count()
+	if _, err := p.valuations.Today(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.valuations.Trend(t.Context(), valuation.PeriodMonth); err != nil {
+		t.Fatal(err)
+	}
+	return p.statements.Count() - before
 }
 
 // show answers GET /, checks the status 200, and returns the body.
@@ -269,7 +286,7 @@ func TestDashboard_Empty(t *testing.T) {
 	if !strings.Contains(body, noRecord) {
 		t.Errorf("body = %q, want %q", body, noRecord)
 	}
-	for _, unwanted := range []string{leftOutText, allocationText, "<table"} {
+	for _, unwanted := range []string{leftOutText, allocationText, "<table", trendText, "trend-data", "<script"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("body = %q, want no %q", body, unwanted)
 		}
@@ -450,9 +467,6 @@ func TestDashboard_HoldingsTable(t *testing.T) {
 	if !strings.Contains(table, `<thead role="rowgroup" class="max-sm:sr-only">`) {
 		t.Errorf("holdings = %q, want the header hidden below sm", table)
 	}
-	if strings.Contains(body, "<script") {
-		t.Errorf("body = %q, want no script", body)
-	}
 }
 
 func TestDashboard_TodayInJapanTime(t *testing.T) {
@@ -537,22 +551,38 @@ func TestDashboard_ChangeNotAvailable(t *testing.T) {
 
 func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 	p := newDashboardPage(t)
-	before := p.statements.Count()
-	p.show(t)
-	empty := p.statements.Count() - before
+	// The clock of the bubble starts at 2000-01-01 00:00 UTC, which is
+	// 2000-01-01 in Japan time. One record of today gives one day of the
+	// trend.
+	first := p.insertAccount(t, "Example Bank")
+	firstFund := p.insertAsset(t, "Example Fund", "EXF")
+	p.insertHolding(t, first, firstFund, "2000-01-01", "1")
+	p.insertPrice(t, firstFund, "2000-01-01", "100")
+	count := func() int64 {
+		t.Helper()
+		var n int64
+		synctest.Test(t, func(t *testing.T) {
+			before := p.statements.Count()
+			body := p.show(t)
+			n = p.statements.Count() - before
+			if !strings.Contains(body, "trend-data") {
+				t.Errorf("body = %q, want the data of the trend", body)
+			}
+		})
+		return n
+	}
+	one := count()
+	// Records from 1999-11-01 give the whole month from 1999-12-01, 32 days.
 	for i := range 4 {
 		account := p.insertAccount(t, fmt.Sprintf("Example Bank %d", i))
 		for j := range 2 {
 			fund := p.insertAsset(t, fmt.Sprintf("Example Fund %d-%d", i, j), fmt.Sprintf("EXF%d%d", i, j))
-			p.insertHolding(t, account, fund, "2000-01-01", "1")
-			p.insertPrice(t, fund, "2000-01-01", "100")
+			p.insertHolding(t, account, fund, "1999-11-01", "1")
+			p.insertPrice(t, fund, "1999-11-01", "100")
 		}
 	}
-	before = p.statements.Count()
-	p.show(t)
-	many := p.statements.Count() - before
-	if many != empty {
-		t.Errorf("GET / sent %d statements for 4 accounts and 8 assets, and %d for none, want the same", many, empty)
+	if many := count(); many != one {
+		t.Errorf("GET / sent %d statements for 5 accounts, 9 assets, and 32 days, and %d for 1 of each, want the same", many, one)
 	}
 }
 
