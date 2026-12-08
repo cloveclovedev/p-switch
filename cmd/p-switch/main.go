@@ -131,7 +131,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		ln.Close()
 		return err
 	}
-	err = web(ctx, ln, webHandler(db))
+	err = web(ctx, ln, webHandler(db, cfg.Dashboard))
 	if closeErr := db.Close(); closeErr != nil {
 		err = errors.Join(err, fmt.Errorf("close the database: %w", closeErr))
 	}
@@ -164,8 +164,8 @@ func web(ctx context.Context, ln net.Listener, handler http.Handler) error {
 // webHandler answers the requests of web. It refuses a write request that a
 // page of another site sends from the browser, before any route sees it.
 // Every response, the refusals included, forbids other sites to frame it.
-func webHandler(db *sql.DB) http.Handler {
-	return refuseFraming(http.NewCrossOriginProtection().Handler(webRoutes(db)))
+func webHandler(db *sql.DB, settings config.Dashboard) http.Handler {
+	return refuseFraming(http.NewCrossOriginProtection().Handler(webRoutes(db, settings)))
 }
 
 // refuseFraming sets the headers that forbid the browser to show the
@@ -180,11 +180,16 @@ func refuseFraming(next http.Handler) http.Handler {
 }
 
 // webRoutes holds the routes of web. The pages read and write db, and /readyz
-// pings it.
-func webRoutes(db *sql.DB) *http.ServeMux {
+// pings it. The dashboard takes the days of its warnings from settings.
+func webRoutes(db *sql.DB, settings config.Dashboard) *http.ServeMux {
 	mux := http.NewServeMux()
-	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
-	mux.HandleFunc("GET /{$}", dashboard.NewHandler(valuations).Show)
+	accounts := asset.NewService(asset.NewStore(db))
+	valuations := valuation.NewService(accounts, price.NewService(price.NewStore(db)))
+	warnings := dashboard.NewService(accounts, dashboard.Days{
+		Automatic: settings.OldHoldingRecordDaysAutomatic,
+		Manual:    settings.OldHoldingRecordDaysManual,
+	})
+	mux.HandleFunc("GET /{$}", dashboard.NewHandler(valuations, warnings).Show)
 	asset.NewHandler(db).Routes(mux)
 	monitor.NewHandler(db).Routes(mux)
 	price.NewHandler(db).Routes(mux)

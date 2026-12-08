@@ -1,0 +1,36 @@
+@startuml warnings
+title How the dashboard warns about old holding records
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+database "PostgreSQL" as db
+file "config/p-switch.toml\n[dashboard]\nold_holding_record_days_automatic = 2\nold_holding_record_days_manual = 35" as toml
+
+package "internal/core/config" {
+  [config.Load\nmissing key: default\nnegative: error with the key] as load
+}
+
+package "internal/asset" {
+  [Service.NewestRecords\n1 query:\nmax(held_on) of each account\nthat has a holding record] as newest #FFE0E0
+}
+
+package "internal/dashboard" {
+  [service.go\nService.OldHoldingRecords:\ntoday = japantime.Today()] as service #FFE0E0
+  [domain.go\noldHoldingRecords:\nnot in use: no warning\nold: today - date > days\nof the update method] as rule #FFE0E0
+  [handler.go\nGET /: warnings section\nbefore the total,\nonly with a warning] as handler #FFE0E0
+}
+
+package "cmd/p-switch" {
+  [webRoutes\nDays from the settings] as routes
+}
+
+toml --> load
+load --> routes : Config.Dashboard
+routes --> service : Days
+handler --> service
+service --> newest
+newest --> db : accounts,\nholding_records
+newest ..> service : name, update method,\nin use, newest date
+service --> rule
+rule ..> handler : account name,\ndate as YYYY-MM-DD
+@enduml
