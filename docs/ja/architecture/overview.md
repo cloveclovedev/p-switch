@@ -164,6 +164,8 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 データベースのユーザーは2つある。表を持つ`p_switch`は`migrate`だけが使い、`web`と`worker`は行だけを扱う`p_switch_app`でつなぐ（[デプロイの設計](../designs/deploy/index.md)）。`p_switch`のパスワードは`.local/postgres-password`に置き、シークレット`postgres_password`として`postgres`と`migrate`だけに渡す。`p_switch_app`のパスワードは`.local/postgres-app-password`に置き、シークレット`postgres_app_password`として`migrate`、`web`、`worker`に渡す。どちらのファイルも、gitにもイメージにも入れない。`migrate`は`atlas.hcl`の`file()`でシークレットのファイルを読み、`web`と`worker`と同じように末尾の改行を`chomp()`で除き、`urlescape()`で接続のURLに入れる。`urlescape()`は空白を`+`にするので、空白を含むパスワードでは接続できない。`scripts/up.sh`が作るパスワードは16進数である。パスワードを引数にも環境変数にも持たない。Linuxでは、マウントしたファイルの権限がホストとコンテナで同じになる。そのため、コンテナのユーザーが読めるようにファイルを`0644`にし、ホストのほかのユーザーから守るためにディレクトリを`0700`にする。
 
+`scripts/sample/`は、development環境の見本のデータを持つ。`sample.sql`は、p-switchの表のすべての行を消して見本のデータを入れるSQLで、動かす側が1つのトランザクションで`p_switch`として動かす。`sample_test.go`は、このファイルをディスクから読んで2回入れるテストである。ファイルはどのバイナリにも`embed`せず、どのイメージにもコピーしない（[development環境の設計](../designs/development/index.md)）。
+
 ## 本番の構成
 
 本番の構成は`deploy/compose.yaml`に書く。home-infraのデプロイの手順が、成果物の中のこのファイルで動かす（[デプロイの設計](../designs/deploy/index.md)）。サービスは`postgres`、`migrate`、`web`、`worker`、`export`で、`migrate`と`export`はプロファイル`ops`に入る。p-switchのイメージ、UIDとGID、シークレットのディレクトリ、受け渡し場所は、home-infraが変数で渡す。
