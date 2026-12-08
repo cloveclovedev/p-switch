@@ -2,9 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"time"
 
 	"github.com/mkuri/p-switch/internal/asset"
-	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // Service finds the warnings of the dashboard.
@@ -20,13 +20,14 @@ func NewService(accounts *asset.Service, days Days) *Service {
 }
 
 // OldHoldingRecords returns a warning for each account that is in use and
-// whose newest holding record is old today in Japan time, in the order of
-// the account id. It sends one query for any number of accounts. An account
-// without a holding record gets no warning.
-func (s *Service) OldHoldingRecords(ctx context.Context) ([]OldHoldingRecord, error) {
+// whose newest holding record is old on today, in the order of the account
+// id. today is a day in Japan time, at midnight in UTC, such as
+// japantime.Today gives. It sends one query for any number of accounts. An
+// account without a holding record gets no warning.
+func (s *Service) OldHoldingRecords(ctx context.Context, today time.Time) ([]OldHoldingRecord, error) {
 	records, err := s.accounts.NewestRecords(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return oldHoldingRecords(japantime.Today(), s.days, records), nil
+	return oldHoldingRecords(today, s.days, records), nil
 }

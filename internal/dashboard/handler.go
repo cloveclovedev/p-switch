@@ -132,9 +132,11 @@ type dashboardData struct {
 }
 
 // Show answers GET / with the dashboard: the warnings first, when there is
-// one, then the total of today, and the changes from the day before and from a month before, the assets that are
-// not in the total, the allocation of today by asset, by account, and by
-// asset kind, and the holdings table of today. It reads only the saved data.
+// one, then the total of today, and the changes from the day before and from
+// a month before, the assets that are not in the total, the allocation of
+// today by asset, by account, and by asset kind, and the holdings table of
+// today. The warnings use the day of the valuation as today, so that the page
+// shows one day. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -142,7 +144,7 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
-	old, err := h.warnings.OldHoldingRecords(r.Context())
+	old, err := h.warnings.OldHoldingRecords(r.Context(), v.On)
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
