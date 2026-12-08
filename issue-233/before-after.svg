@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="760" height="300" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="560" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="380" y1="15" x2="380" y2="285" stroke="#bbb" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="40" y="50" width="280" height="210" rx="6" fill="#f5f5f5" stroke="#333"/>
+  <text x="180" y="74" text-anchor="middle" font-weight="bold">scripts/up.sh</text>
+  <rect x="60" y="88" width="240" height="30" rx="4" fill="#fff" stroke="#666"/>
+  <text x="180" y="108" text-anchor="middle">project name: p-switch-&lt;branch&gt;</text>
+  <rect x="60" y="126" width="240" height="30" rx="4" fill="#fff" stroke="#666"/>
+  <text x="180" y="146" text-anchor="middle">owner check of the containers</text>
+  <rect x="60" y="164" width="240" height="30" rx="4" fill="#fff" stroke="#666"/>
+  <text x="180" y="184" text-anchor="middle">function compose</text>
+  <rect x="60" y="202" width="240" height="44" rx="4" fill="#fff" stroke="#666"/>
+  <text x="180" y="220" text-anchor="middle">passwords, build, start,</text>
+  <text x="180" y="237" text-anchor="middle">wait for /readyz</text>
+  <!-- after -->
+  <rect x="420" y="50" width="280" height="80" rx="6" fill="#f5f5f5" stroke="#333"/>
+  <text x="560" y="74" text-anchor="middle" font-weight="bold">scripts/up.sh</text>
+  <rect x="440" y="86" width="240" height="34" rx="4" fill="#fff" stroke="#666"/>
+  <text x="560" y="102" text-anchor="middle">passwords, build, start,</text>
+  <text x="560" y="116" text-anchor="middle">wait for /readyz</text>
+  <rect x="420" y="160" width="280" height="125" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="560" y="182" text-anchor="middle" font-weight="bold" fill="#c62828">scripts/lib/stack.sh (new)</text>
+  <rect x="440" y="192" width="240" height="26" rx="4" fill="#fff" stroke="#c62828"/>
+  <text x="560" y="210" text-anchor="middle">project name: p-switch-&lt;branch&gt;</text>
+  <rect x="440" y="222" width="240" height="26" rx="4" fill="#fff" stroke="#c62828"/>
+  <text x="560" y="240" text-anchor="middle">check_owner</text>
+  <rect x="440" y="252" width="240" height="26" rx="4" fill="#fff" stroke="#c62828"/>
+  <text x="560" y="270" text-anchor="middle">function compose</text>
+  <line x1="560" y1="130" x2="560" y2="157" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="570" y="148" fill="#c62828">reads with "."</text>
+</svg>
