@@ -33,7 +33,9 @@ func japanDay(t time.Time) time.Time {
 // midnight in UTC is its own day. It reads the newest holding record on or
 // before the day of each account and asset, the accounts that are not in use
 // included, and the price in yen on the day of each asset. The number of
-// queries is the same for any number of accounts and assets.
+// queries is the same for any number of accounts and assets. The queries do
+// not share one transaction, so a save between them can show in some reads
+// only. The next call reads the saved state.
 func (s *Service) On(ctx context.Context, on time.Time) (Valuation, error) {
 	day := japanDay(on)
 	holdings, err := s.holdings.HoldingsOn(ctx, day)

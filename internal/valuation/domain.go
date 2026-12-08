@@ -30,8 +30,10 @@ type Position struct {
 	// saved price and whether it is estimated. It is zero for a position
 	// without a price in yen.
 	Price price.YenPrice
-	// Value is Quantity times the price in yen, without rounding. It is zero
-	// for a position without a price in yen.
+	// Value is Quantity times the price in yen. The multiplication does not
+	// round. The price in yen of one unit follows the rules of
+	// price.Service.PricesInYen, which can round the division by the price
+	// unit size. It is zero for a position without a price in yen.
 	Value decimal.Decimal
 }
 
@@ -55,7 +57,7 @@ type Valuation struct {
 // that day and the prices in yen on that day by the id of the asset
 // definition. A quantity of 0 gives no position. An asset without a price in
 // yen is left out of the total. It multiplies and adds in decimal, without
-// rounding.
+// rounding. The prices in yen come as PricesInYen gives them.
 func valueOn(on time.Time, holdings []asset.DayHolding, prices map[int64]price.YenPrice) Valuation {
 	v := Valuation{On: on, Total: decimal.Zero, HasRecord: len(holdings) > 0}
 	for _, h := range holdings {
