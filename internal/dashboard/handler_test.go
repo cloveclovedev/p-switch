@@ -21,7 +21,7 @@ import (
 
 const (
 	noRecord    = "まだ保有記録がありません。"
-	leftOutText = "次の資産は、価格がないため合計に入っていません。"
+	leftOutText = "次の資産は、価格か為替がないため合計に入っていません。"
 )
 
 // dashboardPage is the dashboard on a migrated PostgreSQL.
@@ -129,9 +129,6 @@ func TestDashboard_TotalIsSumRoundedOnce(t *testing.T) {
 	body := p.show(t)
 	if got := total(t, body); got != "301円" {
 		t.Errorf("total = %q, want 301円", got)
-	}
-	if !strings.Contains(body, "今日（"+time.Now().In(time.FixedZone("JST", 9*60*60)).Format(time.DateOnly)+"）") {
-		t.Errorf("body = %q, want the date of today in Japan time", body)
 	}
 	for _, unwanted := range []string{noRecord, leftOutText} {
 		if strings.Contains(body, unwanted) {

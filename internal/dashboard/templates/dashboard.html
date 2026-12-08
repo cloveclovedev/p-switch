@@ -4,7 +4,7 @@
 <p id="total" class="my-2 text-3xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p>
 {{if not .HasRecord}}<p>まだ保有記録がありません。</p>
 {{end}}{{if .LeftOut}}<div id="left-out" class="my-4">
-<p>次の資産は、価格がないため合計に入っていません。</p>
+<p>次の資産は、価格か為替がないため合計に入っていません。</p>
 <ul class="my-2 list-disc pl-5">
 {{range .LeftOut}}<li class="wrap-anywhere">{{.AccountName}}: {{.AssetName}}（<code>{{.AssetCode}}</code>）</li>
 {{end}}</ul>
