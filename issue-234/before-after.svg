@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#333"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#d00"/></marker></defs>
+  <rect width="760" height="300" fill="#fff"/>
+  <text x="20" y="24" font-size="15" font-weight="bold">Before</text>
+  <text x="400" y="24" font-size="15" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="290" stroke="#bbb" stroke-dasharray="4"/>
+  <rect x="30" y="60" width="140" height="50" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="100" y="82" text-anchor="middle">PostgreSQL</text><text x="100" y="99" text-anchor="middle">(development, empty)</text>
+  <rect x="220" y="60" width="140" height="50" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="290" y="82" text-anchor="middle">Dashboard</text><text x="290" y="99" text-anchor="middle">shows nothing useful</text>
+  <line x1="220" y1="85" x2="172" y2="85" stroke="#333" marker-end="url(#a)"/>
+  <text x="30" y="150">Records are entered by hand.</text>
+  <rect x="400" y="50" width="160" height="50" rx="6" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="480" y="72" text-anchor="middle">scripts/sample/</text><text x="480" y="89" text-anchor="middle">sample.sql</text>
+  <rect x="600" y="50" width="140" height="50" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="670" y="72" text-anchor="middle">PostgreSQL</text><text x="670" y="89" text-anchor="middle">(development)</text>
+  <line x1="560" y1="75" x2="598" y2="75" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="580" y="125" text-anchor="middle" fill="#d00">one transaction, dates from today</text>
+  <rect x="400" y="170" width="160" height="60" rx="6" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="480" y="193" text-anchor="middle">sample_test.go</text><text x="480" y="210" text-anchor="middle">loads the file twice</text>
+  <rect x="600" y="170" width="140" height="60" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="670" y="193" text-anchor="middle">PostgreSQL</text><text x="670" y="210" text-anchor="middle">(Testcontainers)</text>
+  <line x1="480" y1="170" x2="480" y2="102" stroke="#333" marker-end="url(#a)"/>
+  <text x="488" y="145">reads</text>
+  <line x1="560" y1="200" x2="598" y2="200" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="400" y="265">Two days as today give the same rows,</text><text x="400" y="282">with the dates moved.</text>
+</svg>
