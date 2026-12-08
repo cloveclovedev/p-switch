@@ -85,10 +85,17 @@ func (s *Service) Today(ctx context.Context) (TodayValuation, error) {
 // holds every day from the oldest record to today in memory. It returns an
 // error for an unknown period, before any query.
 func (s *Service) Trend(ctx context.Context, period Period) ([]DayTotal, error) {
+	return s.TrendUntil(ctx, period, japantime.Today())
+}
+
+// TrendUntil returns the trend of the period that ends on the day of last in
+// Japan time, as Trend does for today. A time at midnight in UTC is its own
+// day, so the day of a valuation gives a trend that ends on that day.
+func (s *Service) TrendUntil(ctx context.Context, period Period, last time.Time) ([]DayTotal, error) {
 	if !period.valid() {
 		return nil, fmt.Errorf("valuation: unknown period %d", period)
 	}
-	today := japantime.Today()
+	today := japantime.Day(last)
 	oldest, ok, err := s.holdings.OldestHeldOn(ctx)
 	if err != nil {
 		return nil, err
