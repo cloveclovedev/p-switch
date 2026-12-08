@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="330" viewBox="0 0 640 330" font-family="sans-serif" font-size="13">
+  <rect width="640" height="330" fill="#ffffff"/>
+  <text x="160" y="24" text-anchor="middle" font-weight="bold" font-size="15">Before: dashboard GET /</text>
+  <text x="480" y="24" text-anchor="middle" font-weight="bold" font-size="15">After: dashboard GET /</text>
+  <line x1="320" y1="10" x2="320" y2="320" stroke="#999999" stroke-dasharray="4 4"/>
+  <g fill="#f4f4f4" stroke="#555555">
+    <rect x="40" y="44" width="240" height="44" rx="4"/>
+    <rect x="40" y="100" width="240" height="44" rx="4"/>
+    <rect x="40" y="156" width="240" height="44" rx="4"/>
+    <rect x="360" y="44" width="240" height="44" rx="4"/>
+    <rect x="360" y="100" width="240" height="44" rx="4"/>
+    <rect x="360" y="156" width="240" height="44" rx="4"/>
+  </g>
+  <rect x="360" y="212" width="240" height="96" rx="4" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+  <g text-anchor="middle">
+    <text x="160" y="64">Total of today</text>
+    <text x="160" y="80" font-size="11">changes from the day before, a month before</text>
+    <text x="160" y="127">Assets left out of the total</text>
+    <text x="160" y="176">Allocation: 3 tables</text>
+    <text x="160" y="192" font-size="11">by asset, by account, by asset kind</text>
+    <text x="480" y="64">Total of today</text>
+    <text x="480" y="80" font-size="11">changes from the day before, a month before</text>
+    <text x="480" y="127">Assets left out of the total</text>
+    <text x="480" y="176">Allocation: 3 tables</text>
+    <text x="480" y="192" font-size="11">by asset, by account, by asset kind</text>
+    <text x="480" y="232" font-weight="bold" fill="#c62828">Holdings table (new)</text>
+    <text x="480" y="250" font-size="11">one row for each account and asset</text>
+    <text x="480" y="265" font-size="11">quantity, price, value, two dates</text>
+    <text x="480" y="280" font-size="11">mark on an estimated price</text>
+    <text x="480" y="295" font-size="11">rows left out: no price, no value</text>
+  </g>
+</svg>
