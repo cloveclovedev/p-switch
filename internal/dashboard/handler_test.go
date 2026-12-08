@@ -157,19 +157,32 @@ func tableRows(t *testing.T, body, id string) [][]string {
 		t.Fatalf("body = %q, want the table %s", body, id)
 	}
 	table, _, _ := strings.Cut(rest, "</table>")
-	_, tbody, _ := strings.Cut(table, "<tbody>")
-	untag := strings.NewReplacer("<code>", "", "</code>", "")
+	_, tbody, _ := strings.Cut(table, "<tbody")
+	_, tbody, _ = strings.Cut(tbody, ">")
 	var rows [][]string
 	for _, tr := range strings.Split(tbody, "<tr")[1:] {
 		var cells []string
 		for _, td := range strings.Split(tr, "<td")[1:] {
 			_, cell, _ := strings.Cut(td, ">")
 			cell, _, _ = strings.Cut(cell, "</td>")
-			cells = append(cells, html.UnescapeString(untag.Replace(cell)))
+			cells = append(cells, html.UnescapeString(untag(cell)))
 		}
 		rows = append(rows, cells)
 	}
 	return rows
+}
+
+// untag returns s without its tags.
+func untag(s string) string {
+	var b strings.Builder
+	for {
+		text, rest, ok := strings.Cut(s, "<")
+		b.WriteString(text)
+		if !ok {
+			return b.String()
+		}
+		_, s, _ = strings.Cut(rest, ">")
+	}
 }
 
 // checkTable checks the rows of the table with the id in body.
@@ -285,7 +298,9 @@ func TestDashboard_OnlyAssetsLeftOutShowNoAllocation(t *testing.T) {
 	if !strings.Contains(body, leftOutText) {
 		t.Errorf("body = %q, want %q", body, leftOutText)
 	}
-	for _, unwanted := range []string{allocationText, "<table"} {
+	// Only the holdings table shows, with the asset that is not in the total.
+	checkTable(t, body, "holdings", [][]string{{"Example Bank", "Example Unpriced Fund（EXU）", "7", "", "", "2026-01-05", ""}})
+	for _, unwanted := range []string{allocationText, "allocation-"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("body = %q, want no %q", body, unwanted)
 		}
@@ -351,6 +366,56 @@ func TestDashboard_AllocationShareOfUnroundedValues(t *testing.T) {
 		{"Example Broker", "200円", "66.6%"},
 		{"Example Bank", "100円", "33.4%"},
 	})
+}
+
+func TestDashboard_HoldingsTable(t *testing.T) {
+	p := newDashboardPage(t)
+	bank := p.insertAccount(t, "Example Bank")
+	broker := p.insertAccount(t, "Example Broker")
+	fund := p.insertAsset(t, "Example Fund", "EXF")
+	unpriced := p.insertAsset(t, "Example Unpriced Fund", "EXU")
+	estimated := p.insertID(t, `INSERT INTO asset_definitions
+		(name, code, kind, price_method, estimate_base_id, estimate_coefficient, estimate_coefficient_changed_on, is_estimate)
+		VALUES ('Example Estimated Fund', 'EXE', 'mixed', 'estimate', $1, 1.5, '2026-01-01', true) RETURNING id`, fund)
+	cash := p.insertID(t, `INSERT INTO asset_definitions
+		(name, code, kind, price_method, price_currency, is_estimate)
+		VALUES ('Example Yen', 'JPY', 'cash', 'fixed', 'JPY', false) RETURNING id`)
+	p.insertHolding(t, bank, fund, "2026-01-04", "3")
+	p.insertHolding(t, bank, fund, "2026-01-07", "12.5")
+	p.insertHolding(t, bank, unpriced, "2026-01-05", "7")
+	p.insertHolding(t, bank, cash, "2026-01-05", "50000")
+	p.insertHolding(t, broker, fund, "2026-01-05", "0.00412345")
+	p.insertHolding(t, broker, estimated, "2026-01-06", "2")
+	p.insertPrice(t, fund, "2026-01-05", "1000")
+	p.insertPrice(t, fund, "2026-01-06", "1234.5")
+	p.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method,
+		estimate_base_id, estimate_coefficient, recorded_at)
+		VALUES ($1, '2026-01-06', 1851.7512345678, 'JPY', 'automatic', $2, 1.5, now())`, estimated, fund)
+
+	body := p.show(t)
+	// The fund in the bank: 12.5 × 1234.5 = 15431.25. The fund in the
+	// broker: 0.00412345 × 1234.5 = 5.0904990… The estimated fund:
+	// 2 × 1851.7512345678 = 3703.5024691356. The yen: 50000 × 1. The
+	// unpriced fund sits between the fund and the yen, in the order of the
+	// asset definition id.
+	checkTable(t, body, "holdings", [][]string{
+		{"Example Bank", "Example Fund（EXF）", "12.5", "1234.5", "15,431円", "2026-01-07", "2026-01-06"},
+		{"Example Bank", "Example Unpriced Fund（EXU）", "7", "", "", "2026-01-05", ""},
+		{"Example Bank", "Example Yen（JPY）", "50000", "1", "50,000円", "2026-01-05", ""},
+		{"Example Broker", "Example Fund（EXF）", "0.00412345", "1234.5", "5円", "2026-01-05", "2026-01-06"},
+		{"Example Broker", "Example Estimated Fund（EXE）", "2", "1851.7512345678 推定", "3,704円", "2026-01-06", "2026-01-06"},
+	})
+	_, table, _ := strings.Cut(body, ` id="holdings"`)
+	table, _, _ = strings.Cut(table, "</table>")
+	if got := strings.Count(table, "推定"); got != 1 {
+		t.Errorf("holdings = %q, want 推定 once", table)
+	}
+	if !strings.Contains(table, `<thead role="rowgroup" class="max-sm:sr-only">`) {
+		t.Errorf("holdings = %q, want the header hidden below sm", table)
+	}
+	if strings.Contains(body, "<script") {
+		t.Errorf("body = %q, want no script", body)
+	}
 }
 
 func TestDashboard_TodayInJapanTime(t *testing.T) {

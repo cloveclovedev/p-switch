@@ -26,6 +26,15 @@
 {{end}}</tbody>
 </table>
 {{end}}</section>
+{{end}}{{if .Holdings}}<section aria-labelledby="holdings-heading" class="my-4">
+<h2 id="holdings-heading">今日の保有資産</h2>
+<table id="holdings" role="table" class="my-2 w-full text-left max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">口座</th><th role="columnheader" class="py-2 pr-4">資産</th><th role="columnheader" class="py-2 pr-4 text-right">数量</th><th role="columnheader" class="py-2 pr-4 text-right">価格（円）</th><th role="columnheader" class="py-2 pr-4 text-right">評価額</th><th role="columnheader" class="py-2 pr-4">保有記録の日付</th><th role="columnheader" class="py-2">価格の日付</th></tr></thead>
+<tbody role="rowgroup" class="max-sm:block">
+{{range .Holdings}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{.AccountName}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{.AssetName}}（<code>{{.AssetCode}}</code>）</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:basis-full max-sm:p-0 max-sm:text-left">{{.Quantity}}</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:p-0 max-sm:text-left">{{.Price}}{{if .Estimated}} <span class="border px-1 text-sm whitespace-nowrap">推定</span>{{end}}</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:p-0 max-sm:text-left">{{.Value}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0">{{.HeldOn}}</td><td role="cell" class="py-2 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0">{{.PricedOn}}</td></tr>
+{{end}}</tbody>
+</table>
+</section>
 {{end}}{{end}}
 
 {{define "change"}}{{if .Available}}{{.Amount}}{{else}}出せません（その日以前の保有記録がありません）{{end}}{{end}}
