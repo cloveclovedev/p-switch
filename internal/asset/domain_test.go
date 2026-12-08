@@ -221,3 +221,70 @@ func TestHoldingsInput_Records(t *testing.T) {
 		t.Errorf("errors = %v, want errors of an unknown asset and a wrong shown quantity", errs)
 	}
 }
+
+func TestHoldingsByDay(t *testing.T) {
+	d := func(s string) time.Time {
+		on, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return on
+	}
+	record := func(account, asset int64, heldOn, quantity string) DayHolding {
+		return DayHolding{AccountID: account, AssetID: asset, HeldOn: d(heldOn), Quantity: decimal.RequireFromString(quantity)}
+	}
+	// The records of three account and asset runs, in the order of the store.
+	records := []DayHolding{
+		// A run with a record before from and records inside the period.
+		record(1, 1, "2020-01-01", "1"),
+		record(1, 1, "2020-01-03", "2"),
+		record(1, 1, "2020-01-05", "0"),
+		// A run that starts inside the period.
+		record(1, 2, "2020-01-04", "3"),
+		// A run of a second account with the same asset, on from.
+		record(2, 1, "2020-01-02", "4"),
+	}
+	// held is "account/asset=quantity@date" for each holding of a day.
+	held := func(holdings []DayHolding) string {
+		var parts []string
+		for _, h := range holdings {
+			parts = append(parts, strconv.FormatInt(h.AccountID, 10)+"/"+strconv.FormatInt(h.AssetID, 10)+
+				"="+h.Quantity.String()+"@"+h.HeldOn.Format(time.DateOnly))
+		}
+		return strings.Join(parts, " ")
+	}
+	for _, tc := range []struct {
+		name     string
+		from, to string
+		records  []DayHolding
+		want     []string
+	}{
+		{"every run", "2020-01-02", "2020-01-06", records, []string{
+			"1/1=1@2020-01-01 2/1=4@2020-01-02",
+			"1/1=2@2020-01-03 2/1=4@2020-01-02",
+			"1/1=2@2020-01-03 1/2=3@2020-01-04 2/1=4@2020-01-02",
+			"1/1=0@2020-01-05 1/2=3@2020-01-04 2/1=4@2020-01-02",
+			"1/1=0@2020-01-05 1/2=3@2020-01-04 2/1=4@2020-01-02",
+		}},
+		{"from equal to to", "2020-01-04", "2020-01-04", records, []string{
+			"1/1=2@2020-01-03 1/2=3@2020-01-04 2/1=4@2020-01-02",
+		}},
+		{"days before every record", "2019-12-30", "2019-12-31", records, []string{"", ""}},
+		{"from after to", "2020-01-05", "2020-01-04", records, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			days := holdingsByDay(d(tc.from), d(tc.to), tc.records)
+			if len(days) != len(tc.want) {
+				t.Fatalf("holdingsByDay gave %d days, want %d", len(days), len(tc.want))
+			}
+			for i, w := range tc.want {
+				if on := d(tc.from).AddDate(0, 0, i); !days[i].On.Equal(on) {
+					t.Errorf("day %d is %v, want %v", i, days[i].On, on)
+				}
+				if got := held(days[i].Holdings); got != w {
+					t.Errorf("holdings of %s = %q, want %q", days[i].On.Format(time.DateOnly), got, w)
+				}
+			}
+		})
+	}
+}

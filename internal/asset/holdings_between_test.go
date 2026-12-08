@@ -164,9 +164,12 @@ func TestHoldingsBetween_Days(t *testing.T) {
 		}
 	})
 	t.Run("from after to gives no day", func(t *testing.T) {
-		days, _ := holdingsBetween(t, s, tracer, parseDay(t, "2020-06-02"), parseDay(t, "2020-06-01"))
+		days, count := holdingsBetween(t, s, tracer, parseDay(t, "2020-06-02"), parseDay(t, "2020-06-01"))
 		if len(days) != 0 {
 			t.Errorf("HoldingsBetween(2020-06-02, 2020-06-01) = %+v, want no day", days)
+		}
+		if count != 0 {
+			t.Errorf("HoldingsBetween sent %d queries, want 0", count)
 		}
 	})
 	t.Run("one query for 2 days and for 400 days", func(t *testing.T) {

@@ -309,7 +309,8 @@ func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, e
 // day of from to the day of to in Japan time, with one query. The days take
 // from and to as HoldingsOn takes its time. The holdings of each day are the
 // list that HoldingsOn gives for that day. A from after to gives no day and
-// sends no query.
+// sends no query. The result holds every day of the period in memory, so the
+// caller bounds the length of the period.
 func (s *Service) HoldingsBetween(ctx context.Context, from, to time.Time) ([]HoldingsOnDay, error) {
 	first, last := japantime.Day(from), japantime.Day(to)
 	if first.After(last) {
