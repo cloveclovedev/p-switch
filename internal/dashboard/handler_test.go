@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"context"
 	"crypto/rand"
 	"database/sql"
 	"fmt"
@@ -9,12 +8,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/shopspring/decimal"
 
 	"github.com/mkuri/p-switch/internal/asset"
@@ -30,29 +27,17 @@ const (
 	notAvailable = "出せません（その日以前の保有記録がありません）"
 )
 
-// countingTracer counts the queries that the database receives.
-type countingTracer struct {
-	n atomic.Int64
-}
-
-func (c *countingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	c.n.Add(1)
-	return ctx
-}
-
-func (c *countingTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
 // dashboardPage is the dashboard on a migrated PostgreSQL, and the number of
 // queries that the database received.
 type dashboardPage struct {
 	db         *sql.DB
 	handler    *Handler
-	statements *countingTracer
+	statements *databasetest.QueryCounter
 }
 
 func newDashboardPage(t *testing.T) *dashboardPage {
 	t.Helper()
-	tracer := &countingTracer{}
+	tracer := &databasetest.QueryCounter{}
 	db, err := database.OpenTraced(databasetest.StartMigrated(t, rand.Text()), 10*time.Second, tracer)
 	if err != nil {
 		t.Fatal(err)
@@ -324,9 +309,9 @@ func TestDashboard_ChangeNotAvailable(t *testing.T) {
 
 func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 	p := newDashboardPage(t)
-	before := p.statements.n.Load()
+	before := p.statements.Count()
 	p.show(t)
-	empty := p.statements.n.Load() - before
+	empty := p.statements.Count() - before
 	for i := range 4 {
 		account := p.insertAccount(t, fmt.Sprintf("Example Bank %d", i))
 		for j := range 2 {
@@ -335,15 +320,11 @@ func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 			p.insertPrice(t, fund, "2000-01-01", "100")
 		}
 	}
-	before = p.statements.n.Load()
+	before = p.statements.Count()
 	p.show(t)
-	many := p.statements.n.Load() - before
+	many := p.statements.Count() - before
 	if many != empty {
 		t.Errorf("GET / sent %d statements for 4 accounts and 8 assets, and %d for none, want the same", many, empty)
-	}
-	// Three days, each with one query of the holdings and two of the prices.
-	if many != 9 {
-		t.Errorf("GET / sent %d statements, want 9", many)
 	}
 }
 

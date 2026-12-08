@@ -1,16 +1,12 @@
 package valuation
 
 import (
-	"context"
 	"crypto/rand"
 	"database/sql"
 	"fmt"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/mkuri/p-switch/internal/asset"
 	"github.com/mkuri/p-switch/internal/core/database"
@@ -18,29 +14,17 @@ import (
 	"github.com/mkuri/p-switch/internal/price"
 )
 
-// countingTracer counts the queries that the database receives.
-type countingTracer struct {
-	n atomic.Int64
-}
-
-func (c *countingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	c.n.Add(1)
-	return ctx
-}
-
-func (c *countingTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
 // valuationDB is a migrated database, and the number of queries that the
 // database received.
 type valuationDB struct {
 	db         *sql.DB
-	statements *countingTracer
+	statements *databasetest.QueryCounter
 }
 
 // newValuationDB starts a migrated database that counts its queries.
 func newValuationDB(t *testing.T) *valuationDB {
 	t.Helper()
-	tracer := &countingTracer{}
+	tracer := &databasetest.QueryCounter{}
 	db, err := database.OpenTraced(databasetest.StartMigrated(t, rand.Text()), 10*time.Second, tracer)
 	if err != nil {
 		t.Fatal(err)
@@ -124,12 +108,12 @@ func (v *valuationDB) on(t *testing.T, s string) (Valuation, int64) {
 func (v *valuationDB) onTime(t *testing.T, d time.Time) (Valuation, int64) {
 	t.Helper()
 	svc := NewService(asset.NewService(asset.NewStore(v.db)), price.NewService(price.NewStore(v.db)))
-	before := v.statements.n.Load()
+	before := v.statements.Count()
 	got, err := svc.On(t.Context(), d)
 	if err != nil {
 		t.Fatalf("On(%v) error = %v", d, err)
 	}
-	return got, v.statements.n.Load() - before
+	return got, v.statements.Count() - before
 }
 
 // checkTotal checks the total of the valuation of each date.
@@ -314,7 +298,7 @@ func TestToday_ChangesFromEarlierDays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// The clock of the bubble starts at 2000-01-01 00:00 UTC, which is
 		// 2000-01-01 09:00 in Japan time.
-		before := v.statements.n.Load()
+		before := v.statements.Count()
 		got, err := svc.Today(t.Context())
 		if err != nil {
 			t.Fatal(err)
@@ -336,7 +320,7 @@ func TestToday_ChangesFromEarlierDays(t *testing.T) {
 			}
 		}
 		// Three days of three queries each.
-		if n := v.statements.n.Load() - before; n != 9 {
+		if n := v.statements.Count() - before; n != 9 {
 			t.Errorf("Today sent %d statements, want 9", n)
 		}
 	})
