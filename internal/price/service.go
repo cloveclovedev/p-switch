@@ -121,7 +121,8 @@ func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenP
 // PricesInYen on that day. It returns no day when to is before from. It reads
 // the database with two queries, whatever the number of days and of assets:
 // the assets with the prices that the days need, and the rates that the days
-// need.
+// need. The result holds a map for every day of the period in memory, so the
+// caller bounds the length of the period.
 func (s *Service) PricesInYenBetween(ctx context.Context, from, to time.Time) ([]DayPrices, error) {
 	from, to = japantime.Day(from), japantime.Day(to)
 	if to.Before(from) {
