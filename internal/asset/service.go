@@ -323,6 +323,14 @@ func (s *Service) HoldingsBetween(ctx context.Context, from, to time.Time) ([]Ho
 	return holdingsByDay(first, last, records), nil
 }
 
+// OldestHeldOn returns the date of the oldest holding record of every
+// account and asset, at midnight in UTC, with one query. It includes the
+// quantities of 0 and the accounts that are not in use. It reports false when
+// no holding record exists.
+func (s *Service) OldestHeldOn(ctx context.Context) (time.Time, bool, error) {
+	return s.store.OldestHeldOn(ctx)
+}
+
 // SaveHoldings saves the holding records of manual entry of the account with
 // id that in describes, and returns their date. It saves the changed
 // quantities of the listed assets and the added asset in one transaction. A

@@ -2,6 +2,7 @@ package valuation
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/mkuri/p-switch/internal/asset"
@@ -68,4 +69,46 @@ func (s *Service) Today(ctx context.Context) (TodayValuation, error) {
 		FromMonthBefore: changeFrom(monthAgo, today),
 		Allocation:      allocate(today),
 	}, nil
+}
+
+// Trend returns the total of each day of the period that ends today in Japan
+// time, with its breakdown by asset kind, the oldest day first. Each day has
+// the valuation that On gives for that day. The period starts as firstDay
+// gives it, and never before the date of the oldest holding record. No
+// holding record gives no day. Every period has one entry for each day, with
+// no grouping by week or by month. It reads the database with four queries,
+// whatever the length of the period and the number of accounts and assets:
+// the oldest holding record, the holdings of the period, and the two queries
+// of the prices in yen of the period. The queries do not share one
+// transaction, as in On. It returns an error for an unknown period.
+func (s *Service) Trend(ctx context.Context, period Period) ([]DayTotal, error) {
+	today := japantime.Today()
+	oldest, ok, err := s.holdings.OldestHeldOn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	first, known := firstDay(period, today, oldest)
+	if !known {
+		return nil, fmt.Errorf("valuation: unknown period %d", period)
+	}
+	if !ok || first.After(today) {
+		return nil, nil
+	}
+	holdings, err := s.holdings.HoldingsBetween(ctx, first, today)
+	if err != nil {
+		return nil, err
+	}
+	prices, err := s.prices.PricesInYenBetween(ctx, first, today)
+	if err != nil {
+		return nil, err
+	}
+	if len(holdings) != len(prices) {
+		return nil, fmt.Errorf("valuation: %d days of holdings and %d days of prices from %s",
+			len(holdings), len(prices), first.Format(time.DateOnly))
+	}
+	days := make([]DayTotal, len(holdings))
+	for i, h := range holdings {
+		days[i] = dayTotal(valueOn(h.On, h.Holdings, prices[i].Prices))
+	}
+	return days, nil
 }

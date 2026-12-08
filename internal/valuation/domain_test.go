@@ -249,3 +249,72 @@ func TestAllocate_NoPosition(t *testing.T) {
 		t.Errorf("allocate without positions = %+v, want no item", a)
 	}
 }
+
+func TestFirstDay(t *testing.T) {
+	const old = "1990-01-01"
+	for _, tc := range []struct {
+		period              Period
+		today, oldest, want string
+	}{
+		// February 2026 has no 31st, so a month before is its last day.
+		{PeriodMonth, "2026-03-31", old, "2026-02-28"},
+		{PeriodMonth, "2026-01-15", old, "2025-12-15"},
+		// 2027 is not a leap year, so 02-29 gives 02-28.
+		{PeriodYear, "2028-02-29", old, "2027-02-28"},
+		{PeriodYear, "2026-03-31", old, "2025-03-31"},
+		{PeriodYear, "2026-01-01", old, "2025-01-01"},
+		{PeriodAll, "2026-03-31", old, old},
+		// No period starts before the oldest holding record.
+		{PeriodMonth, "2026-03-31", "2026-03-21", "2026-03-21"},
+		{PeriodYear, "2026-03-31", "2026-03-21", "2026-03-21"},
+		{PeriodAll, "2026-03-31", "2026-03-31", "2026-03-31"},
+	} {
+		today, err := time.Parse(time.DateOnly, tc.today)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldest, err := time.Parse(time.DateOnly, tc.oldest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := firstDay(tc.period, today, oldest)
+		if !ok || got.Format(time.DateOnly) != tc.want || got.Location() != time.UTC || got.Hour() != 0 {
+			t.Errorf("firstDay(%d, %s, %s) = %v, %v, want %s at midnight in UTC", tc.period, tc.today, tc.oldest, got, ok, tc.want)
+		}
+	}
+	if _, ok := firstDay(Period(99), testDay, testDay); ok {
+		t.Error("firstDay of an unknown period reports true, want false")
+	}
+}
+
+func TestDayTotal(t *testing.T) {
+	v := valueOn(testDay, []asset.DayHolding{
+		held(1, "Example Bank", 10, "Example Fund", asset.KindStock, "2.5"),
+		held(1, "Example Bank", 11, "Example Bond", asset.KindBond, "3"),
+		held(2, "Example Broker", 12, "Example Stock", asset.KindStock, "1"),
+		held(2, "Example Broker", 13, "Example Coin", asset.KindCrypto, "4"),
+	}, map[int64]price.YenPrice{10: yen("100.4"), 11: yen("50"), 12: yen("7.25")})
+	got := dayTotal(v)
+	// Stock: 2.5 × 100.4 + 1 × 7.25. Bond: 3 × 50. The coin has no price.
+	want := map[asset.Kind]string{asset.KindStock: "258.25", asset.KindBond: "150"}
+	if !got.On.Equal(testDay) || got.Total.String() != "408.25" {
+		t.Errorf("dayTotal = %s on %v, want 408.25 on %v", got.Total, got.On, testDay)
+	}
+	if len(got.ByKind) != len(asset.Kinds) {
+		t.Fatalf("ByKind = %+v, want one value for each of %v", got.ByKind, asset.Kinds)
+	}
+	sum := decimal.Zero
+	for i, kv := range got.ByKind {
+		w, ok := want[kv.Kind]
+		if !ok {
+			w = "0"
+		}
+		if kv.Kind != asset.Kinds[i] || kv.Value.String() != w {
+			t.Errorf("ByKind[%d] = %s %s, want %s %s", i, kv.Kind, kv.Value, asset.Kinds[i], w)
+		}
+		sum = sum.Add(kv.Value)
+	}
+	if !sum.Equal(got.Total) {
+		t.Errorf("sum of ByKind = %s, want the total %s", sum, got.Total)
+	}
+}
