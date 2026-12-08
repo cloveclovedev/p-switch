@@ -495,6 +495,40 @@ func (s *Store) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, err
 	return holdings, nil
 }
 
+// HoldingRecordsFor returns, with one query, the holding records that give
+// the quantity held of every account and asset on each day from from to to:
+// for each account and asset, the newest holding record on or before from,
+// and every holding record after from up to to. The order is the account id,
+// then the asset definition id, then the date of the holding record.
+func (s *Store) HoldingRecordsFor(ctx context.Context, from, to time.Time) ([]DayHolding, error) {
+	action := "list the holding records from " + from.Format(time.DateOnly) + " to " + to.Format(time.DateOnly)
+	rows, err := s.q.QueryContext(ctx, `SELECT a.id, a.name, d.id, d.name, d.code, d.kind, h.quantity, h.held_on
+		FROM ((`+heldOnDay+`)
+			UNION ALL
+			(SELECT account_id, asset_definition_id, held_on, quantity
+			FROM holding_records WHERE held_on > $1 AND held_on <= $2)) h
+		JOIN accounts a ON a.id = h.account_id
+		JOIN asset_definitions d ON d.id = h.asset_definition_id
+		ORDER BY a.id, d.id, h.held_on`, from.Format(time.DateOnly), to.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var records []DayHolding
+	for rows.Next() {
+		var h DayHolding
+		if err := rows.Scan(&h.AccountID, &h.AccountName, &h.AssetID, &h.AssetName, &h.AssetCode,
+			&h.Kind, &h.Quantity, &h.HeldOn); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		records = append(records, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return records, nil
+}
+
 // errNotManual means that the holding record of the account, the asset, and
 // the date has automatic retrieval or import, which manual entry keeps.
 var errNotManual = errors.New("asset: holding record not of manual entry")
