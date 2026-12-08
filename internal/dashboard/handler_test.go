@@ -44,7 +44,7 @@ type dashboardPage struct {
 
 // defaultDays are the days of the warnings that the settings give by
 // default.
-var defaultDays = Days{Automatic: 2, Manual: 35, Price: 7}
+var defaultDays = Days{Automatic: 2, Manual: 35, Price: 7, Coefficient: 365}
 
 func newDashboardPage(t *testing.T) *dashboardPage {
 	t.Helper()

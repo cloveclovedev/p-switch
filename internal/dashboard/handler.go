@@ -55,6 +55,16 @@ type oldPrice struct {
 	PricedOn string
 }
 
+// oldCoefficient is a warning on an estimated asset whose coefficient is old,
+// as the dashboard shows it.
+type oldCoefficient struct {
+	AssetName string
+	AssetCode string
+	// ChangedOn is the date of the last change of the coefficient, as
+	// YYYY-MM-DD.
+	ChangedOn string
+}
+
 // leftOut is one asset that is not in the total, as the dashboard shows it.
 type leftOut struct {
 	AccountName string
@@ -127,6 +137,9 @@ type dashboardData struct {
 	// OldPrices are the warnings on the assets whose newest saved price is
 	// old.
 	OldPrices []oldPrice
+	// OldCoefficients are the warnings on the estimated assets whose
+	// coefficient is old.
+	OldCoefficients []oldCoefficient
 	// On is the day of the valuation, as YYYY-MM-DD.
 	On string
 	// Total is the total of the valuation in yen, as the dashboard shows it.
@@ -163,7 +176,14 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
-	oldPrices, err := h.warnings.OldPrices(r.Context(), v.On, heldIn(v.Valuation))
+	held := heldIn(v.Valuation)
+	oldPrices, err := h.warnings.OldPrices(r.Context(), v.On, held)
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	oldCoefficients, err := h.warnings.OldCoefficients(r.Context(), v.On, held)
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -191,6 +211,9 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, o := range oldPrices {
 		data.OldPrices = append(data.OldPrices, oldPrice{AssetName: o.AssetName, AssetCode: o.AssetCode, PricedOn: o.PricedOn.Format(time.DateOnly)})
+	}
+	for _, o := range oldCoefficients {
+		data.OldCoefficients = append(data.OldCoefficients, oldCoefficient{AssetName: o.AssetName, AssetCode: o.AssetCode, ChangedOn: o.ChangedOn.Format(time.DateOnly)})
 	}
 	data.Holdings = holdingsOf(v.Valuation)
 	page.Render(w, h.dashboard, data)

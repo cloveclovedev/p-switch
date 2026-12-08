@@ -66,7 +66,7 @@ func TestOldPrices_DaysOfSettings(t *testing.T) {
 }
 
 func TestOldPrices_OtherDays(t *testing.T) {
-	p := newDashboardPageWith(t, Days{Automatic: 2, Manual: 35, Price: 2})
+	p := newDashboardPageWith(t, Days{Automatic: 2, Manual: 35, Price: 2, Coefficient: 365})
 	p.heldAsset(t, "Fund 2", "F2", 2)
 	p.heldAsset(t, "Fund 3", "F3", 3)
 	p.heldAsset(t, "Fund 7", "F7", 7)
@@ -164,9 +164,10 @@ func TestOldPrices_OneQueryForAnyNumber(t *testing.T) {
 		p.show(t)
 		return p.statements.Count() - before - valuation
 	}
-	// One statement reads the holding records, and one the prices.
-	if n := added(); n != 2 {
-		t.Errorf("the warnings added %d statements for no asset, want 2", n)
+	// One statement reads the holding records, one the prices, and one the
+	// coefficients.
+	if n := added(); n != 3 {
+		t.Errorf("the warnings added %d statements for no asset, want 3", n)
 	}
 	for i := range 4 {
 		p.heldAsset(t, fmt.Sprintf("Fund %d", i), fmt.Sprintf("F%d", i), 3650)
@@ -182,7 +183,7 @@ func TestOldPrices_OneQueryForAnyNumber(t *testing.T) {
 	if n != 4 {
 		t.Fatalf("warnings on the prices = %d, want 4", n)
 	}
-	if n := added(); n != 2 {
-		t.Errorf("the warnings added %d statements for 4 assets, want 2", n)
+	if n := added(); n != 3 {
+		t.Errorf("the warnings added %d statements for 4 assets, want 3", n)
 	}
 }

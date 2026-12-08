@@ -86,3 +86,7 @@ old_holding_record_days_manual = 35
 # it is the base asset of an estimated asset held today. An asset with the
 # price method fixed gets no warning. A missing key takes the default: 7.
 old_price_days = 7
+# The days after which the date of the last change of the coefficient of an
+# estimated asset is old. The dashboard then warns about the asset when an
+# account holds it today. A missing key takes the default: 365.
+old_coefficient_days = 365

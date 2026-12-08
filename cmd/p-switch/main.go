@@ -187,9 +187,10 @@ func webRoutes(db *sql.DB, settings config.Dashboard) *http.ServeMux {
 	prices := price.NewService(price.NewStore(db))
 	valuations := valuation.NewService(accounts, prices)
 	warnings := dashboard.NewService(accounts, prices, dashboard.Days{
-		Automatic: settings.OldHoldingRecordDaysAutomatic,
-		Manual:    settings.OldHoldingRecordDaysManual,
-		Price:     settings.OldPriceDays,
+		Automatic:   settings.OldHoldingRecordDaysAutomatic,
+		Manual:      settings.OldHoldingRecordDaysManual,
+		Price:       settings.OldPriceDays,
+		Coefficient: settings.OldCoefficientDays,
 	})
 	mux.HandleFunc("GET /{$}", dashboard.NewHandler(valuations, warnings).Show)
 	asset.NewHandler(db).Routes(mux)
