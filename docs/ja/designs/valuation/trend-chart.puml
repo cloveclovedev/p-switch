@@ -1,0 +1,32 @@
+@startuml trend-chart
+title How the trend chart of one month gets its data
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+database "PostgreSQL" as db
+
+package "internal/valuation" {
+  [Service.Trend(PeriodMonth)\n4 queries\ndecimal.Decimal, not rounded] as trend
+}
+
+package "internal/dashboard" {
+  [handler.go\ntrendRowsOf: one row for each\nday and asset kind,\nvalue = Round(0), once] as rows #FFE0E0
+  [dashboard.html\n<script type="application/json"\nid="trend-data">\n{date, kind, value: integer of yen}] as json #FFE0E0
+}
+
+package "internal/core/page/static (served from /static/)" {
+  [d3.min.js\nD3 7.9.2, unchanged] as d3
+  [plot.umd.min.js\nObservable Plot 0.6.19, unchanged] as plot
+  [trend-chart.js\nJSON.parse: integers below 2^53 stay exact\nPlot.areaY stacked by kind,\nwidth of the chart area] as chart #FFE0E0
+}
+
+node "Browser" as browser
+
+db --> trend : holdings and prices\nof the period
+trend --> rows : []DayTotal
+rows --> json : []trendRow
+json --> browser : GET /
+d3 --> browser : <script defer src>
+plot --> browser : <script defer src>
+chart --> browser : <script defer src>\nreplaces the text that\nthe chart needs JavaScript
+@enduml
