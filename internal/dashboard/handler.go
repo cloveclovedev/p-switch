@@ -154,8 +154,18 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 // the total and the positions left out of the total, in the order of the
 // account id and then the asset definition id.
 func holdingsOf(v valuation.Valuation) []holding {
-	positions := slices.Concat(v.Positions, v.LeftOut)
-	slices.SortFunc(positions, func(a, b valuation.Position) int {
+	type position struct {
+		valuation.Position
+		inTotal bool
+	}
+	var positions []position
+	for _, p := range v.Positions {
+		positions = append(positions, position{Position: p, inTotal: true})
+	}
+	for _, p := range v.LeftOut {
+		positions = append(positions, position{Position: p})
+	}
+	slices.SortFunc(positions, func(a, b position) int {
 		return cmp.Or(cmp.Compare(a.AccountID, b.AccountID), cmp.Compare(a.AssetID, b.AssetID))
 	})
 	var rows []holding
@@ -167,9 +177,7 @@ func holdingsOf(v valuation.Valuation) []holding {
 			Quantity:    p.Quantity.String(),
 			HeldOn:      p.HeldOn.Format(time.DateOnly),
 		}
-		// A position left out of the total has the price 0, and a price in
-		// yen is never 0.
-		if !p.Price.Value.IsZero() {
+		if p.inTotal {
 			row.Price = p.Price.Value.String()
 			row.Value = yen(p.Value)
 			row.Estimated = p.Price.Estimated
