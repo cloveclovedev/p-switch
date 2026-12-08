@@ -2,7 +2,7 @@
 
 Status: Draft
 
-保有記録と価格から、ある日の評価額を計算する規則と手順を決める。今は、ある日の口座と資産の組ごとの評価額と、評価額の合計と、合計に入らない資産を出す`internal/valuation`と、今日の評価額の合計と、前日と1か月前からの差と、合計に入らない資産と、今日の配分と、今日の保有資産の一覧をダッシュボードに出すことを書く。
+保有記録と価格から、ある日の評価額を計算する規則と手順を決める。今は、ある日の口座と資産の組ごとの評価額と、評価額の合計と、合計に入らない資産を出す`internal/valuation`と、今日の評価額の合計と、前日と1か月前からの差と、合計に入らない資産と、今日の配分と、今日の保有資産の一覧をダッシュボードに出すことを書く。推移の図に使うライブラリのファイルも書く。
 
 ## 要件
 
@@ -20,6 +20,8 @@ Status: Draft
   - `PSW-VISUALIZATION-010` スマートフォンでの表示（評価額の合計と配分と保有資産の一覧の部分）
 - [価格](../../requirements/price/index.md)
   - `PSW-PRICE-011` 推定の価格（保有資産の一覧で、推定した価格の行に印を付ける部分）
+- [セキュリティ](../../requirements/security/index.md)
+  - `PSW-SECURITY-009` ビルドに使うものを固定する（図のライブラリのファイルの部分）
 
 ## 全体像
 
@@ -175,6 +177,20 @@ Status: Draft
 - 見出しを隠す幅では、2つの日付の前に`保有記録の日付`と`価格の日付`を書く。価格の画面と違い日付が2つあり、見出しなしでは区別できないためである。この文字は`sm`以上の幅では隠し、スクリーンリーダーには読ませない（`aria-hidden`）。スクリーンリーダーは隠した見出しを読む。
 - 組が1つもないときは、表を出さない。
 - 古い保有記録、古い価格、古い係数の警告（`PSW-VISUALIZATION-006`、`007`、`011`）と、外貨の価格に使った為替の日付は、まだ出さない。
+
+### 図のライブラリ
+
+推移の図はObservable Plotで描く（[技術選定](../../requirements/technology.md)の図の行）。Observable PlotのUMDのファイルはD3を前提にするので、D3のファイルも置く。どちらも公式のファイルを1バイトも変えずに`internal/core/page/static/`に置き、`/static/`で返す。CDNから読まず、ビルドもしない。いまはどの画面もこの2つを読まない。
+
+| ファイル | ライブラリ | バージョン | 公式のファイルのURL | SHA-256 | ライセンス |
+|---|---|---|---|---|---|
+| `d3.min.js` | D3 | 7.9.2 | `https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js` | `912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1` | ISC |
+| `plot.umd.min.js` | Observable Plot | 0.6.19 | `https://cdn.jsdelivr.net/npm/@observablehq/plot@0.6.19/dist/plot.umd.min.js` | `0c1f1a0f0ea13cc8fc143bf014dd14ca90abb92d06f9e22a28bb76e42000d131` | ISC |
+
+- ビルドなしの画面が読むファイルは、Observable Plotの[Getting started](https://observablehq.com/plot/getting-started)の「Plot in vanilla HTML」で確かめた。UMDの例は`d3@7`と`@observablehq/plot@0.6`の2つを`<script>`で読む。jsDelivrがこの2つで返すのは、npmのパッケージの`jsdelivr`の欄が指す`dist/d3.min.js`と`dist/plot.umd.min.js`である。
+- URLはnpmに公開されたパッケージのファイルを返す。npmのパッケージ（`d3-7.9.2.tgz`、`plot-0.6.19.tgz`）の中のファイルも、同じSHA-256である。
+- ライセンスの表示は、各ファイルの1行目の著作権の行にある。ファイル名もnpmのパッケージのままにする。
+- テストは、各ファイル全体のSHA-256を定数と比べる。ファイルを変えるとテストが失敗するので、変更は見える変更になる（`PSW-SECURITY-009`）。バージョンを上げるときは、ファイルと、テストの定数と、この表を同じ変更で変える。
 
 ### テスト
 
