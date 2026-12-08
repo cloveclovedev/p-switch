@@ -201,3 +201,38 @@ func TestHoldingsBetween_Days(t *testing.T) {
 		}
 	})
 }
+
+func TestOldestHeldOn(t *testing.T) {
+	p, tracer := newTracedAccountPages(t)
+	s := NewService(NewStore(p.db))
+	oldest := func() (time.Time, bool) {
+		t.Helper()
+		before := tracer.Count()
+		on, ok, err := s.OldestHeldOn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := tracer.Count() - before; n != 1 {
+			t.Errorf("OldestHeldOn sent %d queries, want 1", n)
+		}
+		return on, ok
+	}
+	if _, ok := oldest(); ok {
+		t.Error("OldestHeldOn on no holding record reports true, want false")
+	}
+
+	bank := p.register(t, "Example Bank", UpdateManual)
+	old := p.register(t, "Old Bank", UpdateManual)
+	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
+	p.insertHolding(t, bank, fund, "2020-01-10", "1.5")
+	p.insertHolding(t, bank, fund, "2020-01-05", "2")
+	if on, ok := oldest(); !ok || !on.Equal(parseDay(t, "2020-01-05")) {
+		t.Errorf("OldestHeldOn = %v, %v, want 2020-01-05", on, ok)
+	}
+	// A quantity of 0 in an account that is not in use counts too.
+	p.insertHolding(t, old, fund, "2019-12-31", "0")
+	checkSaved(t, p.act(t, editPath(old)+"/not-in-use"))
+	if on, ok := oldest(); !ok || !on.Equal(parseDay(t, "2019-12-31")) {
+		t.Errorf("OldestHeldOn = %v, %v, want 2019-12-31", on, ok)
+	}
+}

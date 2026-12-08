@@ -556,6 +556,16 @@ func (s *Store) NewestRecords(ctx context.Context) ([]NewestRecord, error) {
 	return records, nil
 }
 
+// OldestHeldOn returns the date of the oldest holding record, with one
+// query. It reports false when no holding record exists.
+func (s *Store) OldestHeldOn(ctx context.Context) (time.Time, bool, error) {
+	var oldest sql.NullTime
+	if err := s.q.QueryRowContext(ctx, `SELECT min(held_on) FROM holding_records`).Scan(&oldest); err != nil {
+		return time.Time{}, false, fmt.Errorf("find the oldest holding record: %w", err)
+	}
+	return oldest.Time, oldest.Valid, nil
+}
+
 // errNotManual means that the holding record of the account, the asset, and
 // the date has automatic retrieval or import, which manual entry keeps.
 var errNotManual = errors.New("asset: holding record not of manual entry")
