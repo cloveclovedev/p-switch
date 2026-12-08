@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,9 +33,6 @@ import (
 // FROM line of Dockerfile.migrate names the same image with the same digest,
 // and a test checks it.
 const atlasImage = "arigaio/atlas:1.4.2-community@sha256:37e1d408c3e0606102bfb41cf5421b3c8d6a99a935100e879c6011dc67278723"
-
-// pinned is the form of an image with a tag and a digest.
-var pinned = regexp.MustCompile(`^[^@\s]+:[^@/:\s]+@sha256:[0-9a-f]{64}$`)
 
 // timeout only bounds a test that would otherwise hang.
 const timeout = 2 * time.Minute
@@ -66,7 +62,7 @@ func TestDockerfileMigrate_UsesAtlasImage(t *testing.T) {
 	if len(images) == 0 || images[len(images)-1] != atlasImage {
 		t.Errorf("FROM of Dockerfile.migrate = %q, want %q last", images, atlasImage)
 	}
-	if !pinned.MatchString(atlasImage) {
+	if !databasetest.Pinned(atlasImage) {
 		t.Errorf("atlasImage = %q, want a tag and a digest", atlasImage)
 	}
 }
