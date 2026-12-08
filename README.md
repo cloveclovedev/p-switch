@@ -128,6 +128,13 @@ The script builds both images and runs the file with made-up secrets, a
 temporary backup inbox, and a UID and GID that no image knows. It checks
 `/readyz` on `p-switch-web:8080`, the first run of `dump-database`, and `export`.
 
+## Restore a dump
+
+[docs/ja/operations/restore.md](docs/ja/operations/restore.md) restores a dump
+`p-switch.dump` into an empty PostgreSQL: on the home server, on a developer
+machine, and for a rollback to the previous version. The test of
+`internal/backup` runs the same commands.
+
 ## Documents
 
 The documents are in Japanese. Start at [docs/ja/requirements/index.md](docs/ja/requirements/index.md).

@@ -32,3 +32,7 @@
 - [workerの共通の動作](designs/worker/index.md)
 - [価格](designs/price/index.md)
 - [デプロイ](designs/deploy/index.md)
+
+## 運用
+
+- [復元の手順](operations/restore.md)
