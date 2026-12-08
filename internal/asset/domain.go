@@ -464,6 +464,23 @@ type Holding struct {
 	Quantity decimal.Decimal
 }
 
+// DayHolding is the quantity held of one asset in one account on a day, with
+// the date of the holding record that gives it.
+type DayHolding struct {
+	AccountID   int64
+	AccountName string
+	// AssetID, AssetName, AssetCode, and Kind are those of the asset
+	// definition.
+	AssetID   int64
+	AssetName string
+	AssetCode string
+	Kind      Kind
+	Quantity  decimal.Decimal
+	// HeldOn is the date of the holding record, the day in Japan time, at
+	// midnight in UTC.
+	HeldOn time.Time
+}
+
 // AccountHoldings is the quantity held of each asset of one account on one
 // day.
 type AccountHoldings struct {

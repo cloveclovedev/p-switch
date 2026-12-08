@@ -428,17 +428,25 @@ func (s *Store) ListManual(ctx context.Context) ([]Account, error) {
 	return accounts, nil
 }
 
+// heldOnDay selects the holding record that gives the quantity held of each
+// account and asset definition on the day $1: the newest holding record on
+// or before that day. Its columns are account_id, asset_definition_id,
+// held_on, and quantity.
+const heldOnDay = `SELECT DISTINCT ON (account_id, asset_definition_id)
+	account_id, asset_definition_id, held_on, quantity
+	FROM holding_records WHERE held_on <= $1
+	ORDER BY account_id, asset_definition_id, held_on DESC`
+
 // Holdings returns the quantity held of each asset of the account with id on
 // the day on, in the order of registration of the asset definitions. An asset
 // without a holding record on or before that day is not in the list.
 func (s *Store) Holdings(ctx context.Context, id int64, on time.Time) ([]Holding, error) {
 	action := fmt.Sprintf("list the holdings of the account %d", id)
 	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.name, d.code, h.quantity
-		FROM (SELECT DISTINCT ON (asset_definition_id) asset_definition_id, quantity
-			FROM holding_records WHERE account_id = $1 AND held_on <= $2
-			ORDER BY asset_definition_id, held_on DESC) h
+		FROM (`+heldOnDay+`) h
 		JOIN asset_definitions d ON d.id = h.asset_definition_id
-		ORDER BY d.id`, id, on.Format(time.DateOnly))
+		WHERE h.account_id = $2
+		ORDER BY d.id`, on.Format(time.DateOnly), id)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
@@ -447,6 +455,36 @@ func (s *Store) Holdings(ctx context.Context, id int64, on time.Time) ([]Holding
 	for rows.Next() {
 		var h Holding
 		if err := rows.Scan(&h.AssetID, &h.Name, &h.Code, &h.Quantity); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		holdings = append(holdings, h)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return holdings, nil
+}
+
+// HoldingsOn returns the quantity held of each asset of every account on the
+// day on, with one query, in the order of the account id and then the asset
+// definition id. An account and an asset without a holding record on or
+// before that day are not in the list.
+func (s *Store) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, error) {
+	action := "list the holdings of " + on.Format(time.DateOnly)
+	rows, err := s.q.QueryContext(ctx, `SELECT a.id, a.name, d.id, d.name, d.code, d.kind, h.quantity, h.held_on
+		FROM (`+heldOnDay+`) h
+		JOIN accounts a ON a.id = h.account_id
+		JOIN asset_definitions d ON d.id = h.asset_definition_id
+		ORDER BY a.id, d.id`, on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var holdings []DayHolding
+	for rows.Next() {
+		var h DayHolding
+		if err := rows.Scan(&h.AccountID, &h.AccountName, &h.AssetID, &h.AssetName, &h.AssetCode,
+			&h.Kind, &h.Quantity, &h.HeldOn); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		holdings = append(holdings, h)

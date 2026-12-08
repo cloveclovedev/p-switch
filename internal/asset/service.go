@@ -84,7 +84,13 @@ var japan = time.FixedZone("JST", 9*60*60)
 
 // today returns the day in Japan time, at midnight in UTC.
 func today() time.Time {
-	y, m, d := time.Now().In(japan).Date()
+	return japanDay(time.Now())
+}
+
+// japanDay returns the day of t in Japan time, at midnight in UTC. It keeps a
+// time at midnight in UTC on its day.
+func japanDay(t time.Time) time.Time {
+	y, m, d := t.In(japan).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
@@ -302,6 +308,14 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 		return AccountHoldings{}, nil, err
 	}
 	return AccountHoldings{Account: a, On: on, Today: now, Holdings: holdings}, nil, nil
+}
+
+// HoldingsOn returns the quantity held of each asset of every account on the
+// day of on in Japan time, with one query. A time at midnight in UTC is its
+// own day. It includes the quantities of 0 and the accounts that are not in
+// use. The order is the account id, then the asset definition id.
+func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, error) {
+	return s.store.HoldingsOn(ctx, japanDay(on))
 }
 
 // SaveHoldings saves the holding records of manual entry of the account with
