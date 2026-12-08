@@ -43,7 +43,7 @@ func (s *Service) OldHoldingRecords(ctx context.Context, today time.Time) ([]Old
 // asset with the price method fixed, and an asset without a saved price, get
 // no warning. It sends one query for any number of assets.
 func (s *Service) OldPrices(ctx context.Context, today time.Time, held func(id int64) bool) ([]OldPrice, error) {
-	prices, err := s.prices.NewestPrices(ctx)
+	prices, err := s.prices.NewestPrices(ctx, today)
 	if err != nil {
 		return nil, err
 	}
