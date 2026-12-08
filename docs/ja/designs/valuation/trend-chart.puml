@@ -6,7 +6,7 @@ skinparam componentStyle rectangle
 database "PostgreSQL" as db
 
 package "internal/valuation" {
-  [Service.Trend(PeriodMonth)\n4 queries\ndecimal.Decimal, not rounded] as trend
+  [Service.TrendUntil(PeriodMonth,\nthe day of the total)\n4 queries\ndecimal.Decimal, not rounded] as trend #FFE0E0
 }
 
 package "internal/dashboard" {
@@ -17,7 +17,7 @@ package "internal/dashboard" {
 package "internal/core/page/static (served from /static/)" {
   [d3.min.js\nD3 7.9.2, unchanged] as d3
   [plot.umd.min.js\nObservable Plot 0.6.19, unchanged] as plot
-  [trend-chart.js\nJSON.parse: integers below 2^53 stay exact\nPlot.areaY stacked by kind,\nwidth of the chart area] as chart #FFE0E0
+  [trend-chart.js\nJSON.parse: integers below 2^53 stay exact\nPlot.areaY stacked by kind,\nwidth of the chart area,\na text for one day or no value] as chart #FFE0E0
 }
 
 node "Browser" as browser
