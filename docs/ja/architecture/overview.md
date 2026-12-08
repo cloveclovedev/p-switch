@@ -116,6 +116,10 @@ gitに入れていないファイルがイメージに入らないように、`.
 | `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る。すべての画面に効く日本語の文章の基本のルールを`@layer base`に持つ |
 | `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
 | `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
+| `internal/core/page/static/d3.min.js` | D3の公式のファイル。Observable Plotが使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
+| `internal/core/page/static/plot.umd.min.js` | Observable PlotのUMDの公式のファイル。推移の図に使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
+| `internal/core/page/static/LICENSE-d3` | D3のライセンスの全文。npmのパッケージの`LICENSE`のまま |
+| `internal/core/page/static/LICENSE-plot` | Observable Plotのライセンスの全文。npmのパッケージの`LICENSE`のまま |
 
 ## イメージ
 
