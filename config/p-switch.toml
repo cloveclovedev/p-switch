@@ -81,3 +81,8 @@ app_password_file = "/run/secrets/postgres_app_password"
 # entry.
 old_holding_record_days_automatic = 2
 old_holding_record_days_manual = 35
+# The days after which the newest saved price of an asset is old. The
+# dashboard then warns about the asset when an account holds it today, or when
+# it is the base asset of an estimated asset held today. An asset with the
+# price method fixed gets no warning. A missing key takes the default: 7.
+old_price_days = 7

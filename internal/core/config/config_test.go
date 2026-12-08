@@ -60,7 +60,7 @@ func wantConfig() Config {
 			SSLMode: "verify-full", PasswordFile: "/test/password",
 		},
 		Worker:    Worker{TimeZone: "America/New_York"},
-		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35},
+		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35, OldPriceDays: 7},
 	}
 }
 
@@ -127,7 +127,7 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 			User: "p_switch", PasswordFile: "/run/secrets/postgres_password",
 			AppUser: "p_switch_app", AppPasswordFile: "/run/secrets/postgres_app_password",
 		},
-		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35},
+		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35, OldPriceDays: 7},
 	}
 	checkConfig(t, got, want)
 	if err := got.Migrate.Validate(); err != nil {
@@ -439,14 +439,14 @@ func TestLoad_ReadsDashboard(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := wantConfig()
-			want.Dashboard = Dashboard{OldHoldingRecordDaysAutomatic: tc.automatic, OldHoldingRecordDaysManual: tc.manual}
+			want.Dashboard = Dashboard{OldHoldingRecordDaysAutomatic: tc.automatic, OldHoldingRecordDaysManual: tc.manual, OldPriceDays: 7}
 			checkConfig(t, got, want)
 		})
 	}
 }
 
 func TestLoad_RejectsDashboardDaysOutOfRange(t *testing.T) {
-	for _, key := range []string{"old_holding_record_days_automatic", "old_holding_record_days_manual"} {
+	for _, key := range []string{"old_holding_record_days_automatic", "old_holding_record_days_manual", "old_price_days"} {
 		for _, value := range []string{"-1", "36501", "9223372036854775807"} {
 			t.Run(key+"="+value, func(t *testing.T) {
 				path := writeFile(t, validTables+"[dashboard]\n"+key+" = "+value+"\n")
@@ -460,11 +460,33 @@ func TestLoad_RejectsDashboardDaysOutOfRange(t *testing.T) {
 }
 
 func TestLoad_AcceptsLargestDashboardDays(t *testing.T) {
-	got, err := Load(writeFile(t, validTables+"[dashboard]\nold_holding_record_days_automatic = 36500\nold_holding_record_days_manual = 36500\n"))
+	got, err := Load(writeFile(t, validTables+"[dashboard]\nold_holding_record_days_automatic = 36500\nold_holding_record_days_manual = 36500\nold_price_days = 36500\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Dashboard{OldHoldingRecordDaysAutomatic: 36500, OldHoldingRecordDaysManual: 36500}); got.Dashboard != want {
+	if want := (Dashboard{OldHoldingRecordDaysAutomatic: 36500, OldHoldingRecordDaysManual: 36500, OldPriceDays: 36500}); got.Dashboard != want {
 		t.Errorf("Dashboard = %+v, want %+v", got.Dashboard, want)
+	}
+}
+
+func TestLoad_ReadsOldPriceDays(t *testing.T) {
+	for _, tc := range []struct {
+		name, table string
+		want        int
+	}{
+		{"no table", "", 7},
+		{"missing key", "[dashboard]\nold_holding_record_days_manual = 10\n", 7},
+		{"zero", "[dashboard]\nold_price_days = 0\n", 0},
+		{"other value", "[dashboard]\nold_price_days = 30\n", 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Load(writeFile(t, validTables+tc.table))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Dashboard.OldPriceDays != tc.want {
+				t.Errorf("OldPriceDays = %d, want %d", got.Dashboard.OldPriceDays, tc.want)
+			}
+		})
 	}
 }
