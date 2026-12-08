@@ -253,11 +253,15 @@ func (s *Store) Prices(ctx context.Context, id int64) ([]Price, error) {
 	return prices, nil
 }
 
+// assetOnColumns are the columns of an asset definition d and of its price
+// p that scanAssetOn reads. assetsOnSQL and AssetsBetween select them.
+const assetOnColumns = `d.id, d.price_method, coalesce(d.price_currency, ''), d.price_unit_size,
+	p.value, p.currency, p.priced_on, p.estimate_base_id IS NOT NULL`
+
 // assetsOnSQL reads each asset definition with its price of the newest date
 // on or before the day $1. AssetOn and AssetsOn add the rest of the
 // statement, and scanAssetOn reads a row.
-const assetsOnSQL = `SELECT d.id, d.price_method, coalesce(d.price_currency, ''), d.price_unit_size,
-	p.value, p.currency, p.priced_on, p.estimate_base_id IS NOT NULL
+const assetsOnSQL = `SELECT ` + assetOnColumns + `
 	FROM asset_definitions d
 	LEFT JOIN LATERAL (SELECT value, currency, priced_on, estimate_base_id FROM prices
 		WHERE asset_definition_id = d.id AND priced_on <= $1
@@ -324,8 +328,7 @@ func (s *Store) AssetsOn(ctx context.Context, on time.Time) ([]assetOn, error) {
 func (s *Store) AssetsBetween(ctx context.Context, from, to time.Time) ([]assetPeriod, error) {
 	action := fmt.Sprintf("list the prices of the asset definitions from %s to %s",
 		from.Format(time.DateOnly), to.Format(time.DateOnly))
-	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.price_method, coalesce(d.price_currency, ''),
-		d.price_unit_size, p.value, p.currency, p.priced_on, p.estimate_base_id IS NOT NULL
+	rows, err := s.q.QueryContext(ctx, `SELECT `+assetOnColumns+`
 		FROM asset_definitions d
 		LEFT JOIN LATERAL (
 			(SELECT value, currency, priced_on, estimate_base_id FROM prices
