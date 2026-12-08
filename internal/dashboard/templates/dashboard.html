@@ -1,2 +1,12 @@
 {{define "content"}}<h1>ダッシュボード</h1>
-<p>まだデータがありません。</p>{{end}}
+<section aria-labelledby="total-heading" class="my-4">
+<h2 id="total-heading">今日（{{.On}}）の評価額の合計</h2>
+<p id="total" class="my-2 text-3xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p>
+{{if not .HasRecord}}<p>まだ保有記録がありません。</p>
+{{end}}{{if .LeftOut}}<div id="left-out" class="my-4">
+<p>次の資産は、価格か為替がないため合計に入っていません。</p>
+<ul class="my-2 list-disc pl-5">
+{{range .LeftOut}}<li class="wrap-anywhere">{{.AccountName}}: {{.AssetName}}（<code>{{.AssetCode}}</code>）</li>
+{{end}}</ul>
+</div>
+{{end}}</section>{{end}}

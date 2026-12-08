@@ -31,6 +31,7 @@ import (
 	"github.com/mkuri/p-switch/internal/platform/mufgfund"
 	"github.com/mkuri/p-switch/internal/platform/yahoofinance"
 	"github.com/mkuri/p-switch/internal/price"
+	"github.com/mkuri/p-switch/internal/valuation"
 )
 
 const usage = `Usage: p-switch <subcommand> [flags]
@@ -182,7 +183,8 @@ func refuseFraming(next http.Handler) http.Handler {
 // pings it.
 func webRoutes(db *sql.DB) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", dashboard.NewHandler().Show)
+	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
+	mux.HandleFunc("GET /{$}", dashboard.NewHandler(valuations).Show)
 	asset.NewHandler(db).Routes(mux)
 	monitor.NewHandler(db).Routes(mux)
 	price.NewHandler(db).Routes(mux)

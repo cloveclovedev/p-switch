@@ -48,3 +48,8 @@ func (s *Service) On(ctx context.Context, on time.Time) (Valuation, error) {
 	}
 	return valueOn(day, holdings, prices), nil
 }
+
+// Today returns the valuation of today in Japan time, as On does.
+func (s *Service) Today(ctx context.Context) (Valuation, error) {
+	return s.On(ctx, time.Now())
+}

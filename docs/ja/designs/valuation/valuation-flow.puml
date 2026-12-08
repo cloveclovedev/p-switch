@@ -13,13 +13,20 @@ package "internal/price" {
   [Service.PricesInYen\n2 queries] as pricesInYen
 }
 
-package "internal/valuation" #FFE0E0 {
+package "internal/dashboard" #FFE0E0 {
+  [handler.go\nGET /: format the total in yen,\nlist the assets left out] as dashboard
+}
+
+package "internal/valuation" {
+  [service.go\nService.Today:\nOn(now)] as today #FFE0E0
   [service.go\nService.On(day):\nday in Japan time] as on
   [domain.go\nvalueOn:\nquantity 0: no position\nno price in yen: left out\nvalue = quantity x price in yen\ntotal = sum of the values,\nno rounding] as valueOn
 }
 
 [Valuation\nOn, Positions, Total,\nLeftOut, HasRecord] as result
 
+dashboard --> today : the valuation\nof today
+today --> on
 on --> holdingsOn : the day
 on --> pricesInYen : the day
 holdingsOn --> db : holding_records,\naccounts, asset_definitions
@@ -28,4 +35,5 @@ holdingsOn ..> on : quantity held of every\naccount and asset,\nzeros and accoun
 pricesInYen ..> on : price in yen of\nevery asset with a price
 on --> valueOn
 valueOn --> result
+result ..> dashboard : Total, LeftOut,\nHasRecord
 @enduml

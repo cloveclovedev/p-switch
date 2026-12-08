@@ -17,7 +17,7 @@ package "internal/<feature>/" {
 }
 
 package "internal/dashboard/" {
-  [handler.go\nGET /] as dashboard
+  [handler.go\nGET /: today's total in yen,\nthe assets left out of the total] as dashboard
   [templates/dashboard.html] as dashboardTemplate
 }
 
@@ -46,7 +46,7 @@ package "internal/price/" {
 }
 
 package "internal/valuation/" {
-  [service.go\nOn: the valuation of a day] as valuationService
+  [service.go\nOn: the valuation of a day,\nToday: the valuation of today] as valuationService
   [domain.go\nposition, valuation,\nvalue = quantity x price in yen,\ntotal without rounding,\nassets left out without a price] as valuationDomain
 }
 
@@ -77,7 +77,7 @@ database "PostgreSQL" as db
 cloud "External services" as ext
 
 web --> handler : wires
-web --> dashboard : wires
+web --> dashboard : wires with the database
 web --> assetHandler : wires with the database
 web --> monitorHandler : wires with the database
 web --> priceHandler : wires with the database
@@ -121,6 +121,7 @@ database --> password : reads
 database --> db : connects
 dashboard --> dashboardTemplate : embeds
 dashboard --> page : renders with
+dashboard --> valuationService : reads the valuation\nof today
 assetHandler --> assetService
 assetHandler --> assetTemplates : embeds
 assetHandler --> page : renders with
