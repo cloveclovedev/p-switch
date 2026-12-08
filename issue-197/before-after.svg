@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="400" viewBox="0 0 860 400" font-family="sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#C62828"/></marker></defs>
+<rect width="860" height="400" fill="#fff"/>
+<text x="200" y="28" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+<text x="640" y="28" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+<line x1="420" y1="15" x2="420" y2="390" stroke="#bbb" stroke-dasharray="4 4"/>
+<!-- before -->
+<rect x="110" y="50" width="180" height="40" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="200" y="75" text-anchor="middle">GET / (dashboard)</text>
+<rect x="110" y="130" width="180" height="40" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="200" y="155" text-anchor="middle">Service.Today</text>
+<rect x="110" y="210" width="180" height="40" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="200" y="235" text-anchor="middle">On(today): 3 queries</text>
+<rect x="90" y="290" width="220" height="50" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="200" y="312" text-anchor="middle">Page: total of today,</text>
+<text x="200" y="330" text-anchor="middle">assets left out</text>
+<line x1="200" y1="90" x2="200" y2="128" stroke="#333" marker-end="url(#a)"/>
+<line x1="200" y1="170" x2="200" y2="208" stroke="#333" marker-end="url(#a)"/>
+<line x1="200" y1="250" x2="200" y2="288" stroke="#333" marker-end="url(#a)"/>
+<!-- after -->
+<rect x="550" y="50" width="180" height="40" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="640" y="75" text-anchor="middle">GET / (dashboard)</text>
+<rect x="540" y="125" width="200" height="50" rx="4" fill="#FFE0E0" stroke="#C62828"/>
+<text x="640" y="146" text-anchor="middle">Service.Today</text>
+<text x="640" y="164" text-anchor="middle">earlierDays, changeFrom</text>
+<rect x="440" y="210" width="125" height="40" rx="4" fill="#f2f2f2" stroke="#333"/>
+<text x="502" y="235" text-anchor="middle">On(today)</text>
+<rect x="578" y="210" width="125" height="40" rx="4" fill="#FFE0E0" stroke="#C62828"/>
+<text x="640" y="235" text-anchor="middle">On(day before)</text>
+<rect x="716" y="210" width="135" height="40" rx="4" fill="#FFE0E0" stroke="#C62828"/>
+<text x="783" y="235" text-anchor="middle">On(month before)</text>
+<text x="640" y="268" text-anchor="middle" fill="#555">9 queries for any number of assets</text>
+<rect x="500" y="290" width="280" height="66" rx="4" fill="#FFE0E0" stroke="#C62828"/>
+<text x="640" y="311" text-anchor="middle">Page: total of today,</text>
+<text x="640" y="329" text-anchor="middle">+/- change from each earlier day,</text>
+<text x="640" y="347" text-anchor="middle">or "not available"; assets left out</text>
+<line x1="640" y1="90" x2="640" y2="123" stroke="#333" marker-end="url(#a)"/>
+<line x1="600" y1="175" x2="510" y2="208" stroke="#333" marker-end="url(#a)"/>
+<line x1="640" y1="175" x2="640" y2="208" stroke="#C62828" marker-end="url(#r)"/>
+<line x1="680" y1="175" x2="775" y2="208" stroke="#C62828" marker-end="url(#r)"/>
+<line x1="640" y1="275" x2="640" y2="288" stroke="#C62828" marker-end="url(#r)"/>
+</svg>
