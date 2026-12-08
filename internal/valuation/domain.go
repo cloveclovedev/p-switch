@@ -3,6 +3,7 @@
 package valuation
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -203,4 +204,91 @@ func group[K comparable](v Valuation, key func(Position) K, item func(Position) 
 	}
 	slices.SortStableFunc(items, func(a, b Item) int { return b.Value.Cmp(a.Value) })
 	return items
+}
+
+// Period is the length of a trend that ends today.
+type Period int
+
+const (
+	// PeriodMonth starts a month before today, as earlierDays gives it.
+	PeriodMonth Period = iota
+	// PeriodYear starts on the same month and day of the year before today.
+	PeriodYear
+	// PeriodAll starts on the date of the oldest holding record.
+	PeriodAll
+)
+
+// DayTotal is the total of one day of a trend, with its breakdown by asset
+// kind.
+type DayTotal struct {
+	// On is the day in Japan time, at midnight in UTC.
+	On time.Time
+	// Total is the total of the valuation of the day, as Service.On gives
+	// it.
+	Total decimal.Decimal
+	// ByKind holds one value for each asset kind, in the order of
+	// asset.Kinds. A kind without a position on the day has the value 0. The
+	// positions left out of the total are in no kind, so the values add up
+	// to Total.
+	ByKind []KindValue
+}
+
+// KindValue is the sum of the values of the positions of one asset kind on a
+// day, without rounding.
+type KindValue struct {
+	Kind  asset.Kind
+	Value decimal.Decimal
+}
+
+// valid reports whether p is one of the periods PeriodMonth, PeriodYear, and
+// PeriodAll.
+func (p Period) valid() bool {
+	return p == PeriodMonth || p == PeriodYear || p == PeriodAll
+}
+
+// dayTotal returns the total of the valuation v, with the value of each asset
+// kind of asset.Kinds. It returns an error for a position of a kind that is
+// not in asset.Kinds.
+func dayTotal(v Valuation) (DayTotal, error) {
+	byKind := make([]KindValue, len(asset.Kinds))
+	index := make(map[asset.Kind]int, len(asset.Kinds))
+	for i, k := range asset.Kinds {
+		byKind[i] = KindValue{Kind: k, Value: decimal.Zero}
+		index[k] = i
+	}
+	for _, p := range v.Positions {
+		i, ok := index[p.Kind]
+		if !ok {
+			return DayTotal{}, fmt.Errorf("valuation: asset kind %q of the asset %d is not in asset.Kinds", p.Kind, p.AssetID)
+		}
+		byKind[i].Value = byKind[i].Value.Add(p.Value)
+	}
+	return DayTotal{On: v.On, Total: v.Total, ByKind: byKind}, nil
+}
+
+// firstDay returns the first day of the period that ends on today. A month
+// starts on the day a month before today of earlierDays. A year starts on
+// the same month and day of the year before, or on 02-28 for 02-29. No
+// period starts before oldest, the date of the oldest holding record, so the
+// whole period starts on oldest. today and oldest are at midnight in UTC, and
+// so is the result. It reports false for an unknown period.
+func firstDay(period Period, today, oldest time.Time) (time.Time, bool) {
+	var first time.Time
+	switch period {
+	case PeriodMonth:
+		_, first = earlierDays(today)
+	case PeriodYear:
+		y, m, d := today.Date()
+		// The day 0 of the next month is the last day of the month.
+		last := time.Date(y-1, m+1, 0, 0, 0, 0, 0, time.UTC)
+		first = time.Date(y-1, m, min(d, last.Day()), 0, 0, 0, 0, time.UTC)
+	case PeriodAll:
+		first = oldest
+	default:
+		return time.Time{}, false
+	}
+	if first.Before(oldest) {
+		first = oldest
+	}
+	return first, true
 }
