@@ -18,6 +18,8 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+  # Temporary, to test this workflow in its pull request. Removed before ready.
+  pull_request:
 
 permissions:
   contents: read
@@ -75,7 +77,10 @@ jobs:
           sudo chmod 0440 "$secrets"/*
           # As home-infra's inbox: owned by the app's UID, 0700.
           sudo install -d -o "$id" -g "$id" -m 0700 "$inbox"
-          docker network create edge
+          # No route out of the runner: worker must not reach Healthchecks.io
+          # or a price source with made-up secrets.
+          docker network create --internal edge
+          printf 'networks:\n  default:\n    internal: true\n' >"$RUNNER_TEMP/ci.yaml"
           {
             echo "P_SWITCH_IMAGE=$APP"
             echo "P_SWITCH_MIGRATE_IMAGE=$MIGRATE"
@@ -85,7 +90,7 @@ jobs:
             echo "BACKUP_INBOX_DIR=$inbox"
             echo "WEB_CGROUP_PARENT="
           } >"$RUNNER_TEMP/release.env"
-          echo "COMPOSE=docker compose -p smoke -f deploy/compose.yaml --env-file $RUNNER_TEMP/release.env" >>"$GITHUB_ENV"
+          echo "COMPOSE=docker compose -p smoke -f deploy/compose.yaml -f $RUNNER_TEMP/ci.yaml --env-file $RUNNER_TEMP/release.env" >>"$GITHUB_ENV"
           echo "INBOX=$inbox" >>"$GITHUB_ENV"
 
       - name: Run migrate, start the stack, and wait for /readyz
