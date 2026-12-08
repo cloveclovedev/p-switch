@@ -2,6 +2,8 @@
 # each file that is committed there. A test checks the exceptions.
 internal/core/page/static/*
 !internal/core/page/static/.gitkeep
+!internal/core/page/static/d3.min.js
+!internal/core/page/static/plot.umd.min.js
 
 .git
 **/.env*

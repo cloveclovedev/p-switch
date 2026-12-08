@@ -1,6 +1,9 @@
 package page
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +29,35 @@ func TestStatic_ListsNoDirectoryAndHidesGitkeep(t *testing.T) {
 		if rec := get(Static(), target); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s: status = %d, want %d", target, rec.Code, http.StatusNotFound)
 		}
+	}
+}
+
+// The chart libraries are the official files, unchanged. A new version changes
+// a hash here and in the design document of the valuation.
+var chartLibraries = []struct{ name, sha256 string }{
+	{"d3.min.js", "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1"},
+	{"plot.umd.min.js", "0c1f1a0f0ea13cc8fc143bf014dd14ca90abb92d06f9e22a28bb76e42000d131"},
+}
+
+func TestStatic_ServesChartLibrariesUnchanged(t *testing.T) {
+	for _, lib := range chartLibraries {
+		t.Run(lib.name, func(t *testing.T) {
+			data, err := fs.ReadFile(static, "static/"+lib.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum := sha256.Sum256(data)
+			if got := hex.EncodeToString(sum[:]); got != lib.sha256 {
+				t.Errorf("SHA-256 = %s, want %s", got, lib.sha256)
+			}
+			rec := get(Static(), "/static/"+lib.name)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+			}
+			if !bytes.Equal(rec.Body.Bytes(), data) {
+				t.Errorf("body has %d bytes, want the %d bytes of the file", rec.Body.Len(), len(data))
+			}
+		})
 	}
 }
 

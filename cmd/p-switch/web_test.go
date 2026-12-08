@@ -140,6 +140,23 @@ func TestWebRoutes_StaticFiles(t *testing.T) {
 	}
 }
 
+func TestWebRoutes_ChartLibraries(t *testing.T) {
+	mux := webRoutes(nil)
+	for _, name := range []string{"d3.min.js", "plot.umd.min.js"} {
+		want, err := os.ReadFile(filepath.Join("..", "..", "internal", "core", "page", "static", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/"+name, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET /static/%s: status = %d, want %d", name, rec.Code, http.StatusOK)
+		} else if rec.Body.String() != string(want) {
+			t.Errorf("GET /static/%s: body has %d bytes, want the %d bytes of the file", name, rec.Body.Len(), len(want))
+		}
+	}
+}
+
 func TestWebRoutes_AccountPages(t *testing.T) {
 	mux := webRoutes(nil)
 	for _, route := range []struct{ method, path, want string }{
