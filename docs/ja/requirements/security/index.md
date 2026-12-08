@@ -86,9 +86,9 @@ p-switchが作るイメージのコンテナは、ルートのファイルシス
 
 ### `PSW-SECURITY-009` ビルドに使うものを固定する
 
-イメージのビルドとCIが使う外部のイメージとGitHub Actionsは、ダイジェストかコミットのSHAで指す。
+イメージのビルドとCIが使う外部のイメージとGitHub Actionsは、ダイジェストかコミットのSHAで指す。GitHub Actionsは変更できないリリース（immutable release）のタグで指してもよい。そのタグは別のコミットに付け替えられないからである。
 
-- 検証: `inspection` Dockerfileの`FROM`とCIの`uses`が、ダイジェストかコミットのSHAで指されている
+- 検証: `inspection` Dockerfileの`FROM`とCIの`uses`が、ダイジェストかコミットのSHAで指されているか、`uses`が変更できないリリースのタグで指されている
 
 ---
 
