@@ -166,6 +166,13 @@ func Exec(t *testing.T, db config.Database, sql string) {
 	}
 }
 
+// ExecError is Exec, but returns the error of sql, for a test that expects
+// sql to fail.
+func ExecError(t *testing.T, db config.Database, sql string) error {
+	t.Helper()
+	return exec(t, db, sql)
+}
+
 func exec(t *testing.T, db config.Database, sql string) error {
 	t.Helper()
 	password, err := os.ReadFile(db.PasswordFile)
