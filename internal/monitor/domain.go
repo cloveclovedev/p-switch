@@ -40,10 +40,10 @@ type Run struct {
 
 // StartedAtJapan is the start time of r in Japan time, to the second.
 func (r Run) StartedAtJapan() string {
-	return r.StartedAt.In(japantime.Zone).Format("2006-01-02 15:04:05")
+	return r.StartedAt.In(japantime.Zone()).Format("2006-01-02 15:04:05")
 }
 
 // EndedAtJapan is the end time of r in Japan time, to the second.
 func (r Run) EndedAtJapan() string {
-	return r.EndedAt.In(japantime.Zone).Format("2006-01-02 15:04:05")
+	return r.EndedAt.In(japantime.Zone()).Format("2006-01-02 15:04:05")
 }

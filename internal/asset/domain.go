@@ -698,7 +698,7 @@ func (r StoredRecord) Editable() bool {
 
 // RecordedAtJapan is the time of saving of r in Japan time, to the minute.
 func (r StoredRecord) RecordedAtJapan() string {
-	return r.RecordedAt.In(japantime.Zone).Format("2006-01-02 15:04")
+	return r.RecordedAt.In(japantime.Zone()).Format("2006-01-02 15:04")
 }
 
 // AccountRecords is every holding record of one account.

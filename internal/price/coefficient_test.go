@@ -262,9 +262,9 @@ func TestCoefficient_ApplyChangesOnlyDefinition(t *testing.T) {
 		VALUES ($1, '2026-01-08', '1200', 'JPY', 'automatic', $2, '0.5', now())`, fund, base)
 	id := p.insertMethodPrice(t, fund, "2026-01-09", "1000", "manual")
 
-	before := time.Now().In(japantime.Zone)
+	before := time.Now().In(japantime.Zone())
 	res := p.postCoefficient(id, "0.4")
-	after := time.Now().In(japantime.Zone)
+	after := time.Now().In(japantime.Zone())
 	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != pricesPath(fund) {
 		t.Fatalf("status = %d, Location = %q, want %d to %s", res.StatusCode, res.Header.Get("Location"), http.StatusSeeOther, pricesPath(fund))
 	}

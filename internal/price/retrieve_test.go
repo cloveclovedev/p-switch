@@ -57,7 +57,7 @@ func (f *fakeSource) Latest(ctx context.Context, code, currency string) (decimal
 		panic(err)
 	}
 	// A source gives the date in its own time zone.
-	return decimal.RequireFromString(q.Value), time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, japantime.Zone), nil
+	return decimal.RequireFromString(q.Value), time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, japantime.Zone()), nil
 }
 
 // RateInYen gives the made-up rate of currency as the quote of the code

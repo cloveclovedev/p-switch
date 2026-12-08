@@ -130,7 +130,7 @@ func (p Price) Editable() bool {
 
 // RecordedAtJapan is the time of saving of p in Japan time, to the minute.
 func (p Price) RecordedAtJapan() string {
-	return p.RecordedAt.In(japantime.Zone).Format("2006-01-02 15:04")
+	return p.RecordedAt.In(japantime.Zone()).Format("2006-01-02 15:04")
 }
 
 // AssetPrices is every price of one asset.
