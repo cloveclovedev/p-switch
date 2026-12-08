@@ -25,6 +25,7 @@ type Config struct {
 	Healthchecks Healthchecks `toml:"healthchecks"`
 	Migrate      Migrate      `toml:"migrate"`
 	Backup       Backup       `toml:"backup"`
+	Dashboard    Dashboard    `toml:"dashboard"`
 }
 
 // HTTP holds the settings of the HTTP server.
@@ -104,6 +105,38 @@ type Backup struct {
 	InboxDir string `toml:"inbox_dir"`
 }
 
+// Dashboard holds the settings of the warnings of the dashboard. A missing key
+// takes its default.
+type Dashboard struct {
+	// OldHoldingRecordDaysAutomatic and OldHoldingRecordDaysManual are the
+	// days after which the newest holding record of an account of automatic
+	// retrieval or of manual entry is old.
+	OldHoldingRecordDaysAutomatic int `toml:"old_holding_record_days_automatic"`
+	OldHoldingRecordDaysManual    int `toml:"old_holding_record_days_manual"`
+}
+
+// The defaults of the settings of the dashboard.
+const (
+	defaultOldHoldingRecordDaysAutomatic = 2
+	defaultOldHoldingRecordDaysManual    = 35
+)
+
+// validate reports the first negative number of days of d.
+func (d Dashboard) validate() error {
+	for _, s := range []struct {
+		key   string
+		value int
+	}{
+		{"old_holding_record_days_automatic", d.OldHoldingRecordDaysAutomatic},
+		{"old_holding_record_days_manual", d.OldHoldingRecordDaysManual},
+	} {
+		if s.value < 0 {
+			return fmt.Errorf("dashboard.%s is %d, want 0 or more", s.key, s.value)
+		}
+	}
+	return nil
+}
+
 // Validate reports the first empty setting of m, and an app_user that is the
 // same as user.
 func (m Migrate) Validate() error {
@@ -145,6 +178,8 @@ var knownKeys = []string{
 	"migrate", "migrate.user", "migrate.password_file",
 	"migrate.app_user", "migrate.app_password_file",
 	"backup", "backup.inbox_dir",
+	"dashboard", "dashboard.old_holding_record_days_automatic",
+	"dashboard.old_holding_record_days_manual",
 }
 
 // isJobKey reports whether key is the table of a job or its times. The name of
@@ -203,7 +238,11 @@ func (c *Config) override() error {
 }
 
 func parse(data string) (Config, error) {
-	var cfg Config
+	// Decode keeps the value of a key that data does not hold.
+	cfg := Config{Dashboard: Dashboard{
+		OldHoldingRecordDaysAutomatic: defaultOldHoldingRecordDaysAutomatic,
+		OldHoldingRecordDaysManual:    defaultOldHoldingRecordDaysManual,
+	}}
 	meta, err := toml.Decode(data, &cfg)
 	if err != nil {
 		return Config{}, err
@@ -246,7 +285,10 @@ func (c *Config) validate() error {
 	if err := c.Worker.validate(); err != nil {
 		return err
 	}
-	return c.Healthchecks.validate()
+	if err := c.Healthchecks.validate(); err != nil {
+		return err
+	}
+	return c.Dashboard.validate()
 }
 
 func (d Database) validate() error {

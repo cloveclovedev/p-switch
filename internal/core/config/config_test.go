@@ -59,7 +59,8 @@ func wantConfig() Config {
 			Host: "db.example", Port: 5433, Name: "test_name", User: "test_user",
 			SSLMode: "verify-full", PasswordFile: "/test/password",
 		},
-		Worker: Worker{TimeZone: "America/New_York"},
+		Worker:    Worker{TimeZone: "America/New_York"},
+		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35},
 	}
 }
 
@@ -126,6 +127,7 @@ func TestLoad_AcceptsCommittedFile(t *testing.T) {
 			User: "p_switch", PasswordFile: "/run/secrets/postgres_password",
 			AppUser: "p_switch_app", AppPasswordFile: "/run/secrets/postgres_app_password",
 		},
+		Dashboard: Dashboard{OldHoldingRecordDaysAutomatic: 2, OldHoldingRecordDaysManual: 35},
 	}
 	checkConfig(t, got, want)
 	if err := got.Migrate.Validate(); err != nil {
@@ -417,5 +419,40 @@ func TestMigrateValidate_RejectsAppUserSameAsUser(t *testing.T) {
 	err := m.Validate()
 	if err == nil || !strings.Contains(err.Error(), "the same as migrate.user") {
 		t.Errorf("Validate = %v, want an error on the same user", err)
+	}
+}
+
+func TestLoad_ReadsDashboard(t *testing.T) {
+	for _, tc := range []struct {
+		name, table       string
+		automatic, manual int
+	}{
+		{"no table", "", 2, 35},
+		{"empty table", "[dashboard]\n", 2, 35},
+		{"automatic only", "[dashboard]\nold_holding_record_days_automatic = 5\n", 5, 35},
+		{"manual only", "[dashboard]\nold_holding_record_days_manual = 10\n", 2, 10},
+		{"both", "[dashboard]\nold_holding_record_days_automatic = 0\nold_holding_record_days_manual = 400\n", 0, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Load(writeFile(t, validTables+tc.table))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := wantConfig()
+			want.Dashboard = Dashboard{OldHoldingRecordDaysAutomatic: tc.automatic, OldHoldingRecordDaysManual: tc.manual}
+			checkConfig(t, got, want)
+		})
+	}
+}
+
+func TestLoad_RejectsNegativeDashboardDays(t *testing.T) {
+	for _, key := range []string{"old_holding_record_days_automatic", "old_holding_record_days_manual"} {
+		t.Run(key, func(t *testing.T) {
+			path := writeFile(t, validTables+"[dashboard]\n"+key+" = -1\n")
+			_, err := Load(path)
+			if err == nil || !strings.Contains(err.Error(), "dashboard."+key) || !strings.Contains(err.Error(), path) {
+				t.Errorf("Load = %v, want an error that names dashboard.%s and %s", err, key, path)
+			}
+		})
 	}
 }
