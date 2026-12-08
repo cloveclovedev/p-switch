@@ -232,6 +232,16 @@ Status: Draft
 - 戻り値は期間のすべての日の価格をメモリに持つので、期間の長さは呼ぶ側が限る。
 - 2つのSQLは、`PricesInYen`と同じく、1つのトランザクションに入れない。
 
+### 資産ごとの最も新しい価格の日付は、1つのSQLで読む
+
+`internal/price`の`Service.NewestPrices`が、価格を保存した資産の定義ごとに、id、表示用の名前、コード、最も新しい価格の日付を、登録した順に返す。ダッシュボードの古い価格の警告（`PSW-VISUALIZATION-007`）が呼ぶ（[評価額の設計](../valuation/index.md)）。
+
+- `store.go`の`NewestPrices`は、価格の取得方法が固定でない資産の定義を、価格と左外部結合し、資産ごとに`max(priced_on)`を1つの問い合わせで読む。資産の数によらない。
+- 価格の取得方法が固定の資産は読まない。為替（`target_currency`の行）は資産の定義に結合しないので入らない。
+- 推定した価格も保存した価格として数える。
+- 各資産は、その資産を基の資産とする推定の資産のidを、登録した順に持つ。`domain.go`の`newestPrices`が、同じ問い合わせの`estimate_base_id`から作る。推定の資産に保存した価格がなくても、基の資産はその推定の資産のidを持つ。
+- 価格を保存していない資産は、`newestPrices`が結果から除く。
+
 ### 推定した価格は、ジョブ`estimate-prices`が1日1回保存する
 
 `cmd/p-switch`の`worker`のジョブ`estimate-prices`が、`internal/price`の`Service.SaveEstimates`を呼ぶ（`PSW-PRICE-011`）。時刻は設定の`[worker.jobs.estimate-prices]`の`times`で、今は`06:30`（日本時間）である。`daily-healthcheck`（`07:00`）より前なので、その日のpingが実行の結果を含む。
