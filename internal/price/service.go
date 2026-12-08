@@ -31,6 +31,19 @@ func (s *Service) Assets(ctx context.Context) ([]Asset, error) {
 	return s.store.Assets(ctx)
 }
 
+// NewestPrices returns, with one query, each asset definition that has a
+// saved price, except the price method fixed, with the date of its newest
+// saved price, in the order of registration. An estimated price is a saved
+// price. Each asset also names the assets with the price method estimate
+// whose base asset it is.
+func (s *Service) NewestPrices(ctx context.Context) ([]NewestPrice, error) {
+	assets, err := s.store.NewestPrices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return newestPrices(assets), nil
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Service) Asset(ctx context.Context, id int64) (Asset, error) {

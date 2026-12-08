@@ -741,3 +741,52 @@ func parseCoefficient(s string) (decimal.Decimal, string) {
 	}
 	return c, ""
 }
+
+// NewestPrice is an asset definition that has a saved price, with the date of
+// its newest saved price.
+type NewestPrice struct {
+	AssetID int64
+	Name    string
+	Code    string
+	// PricedOn is the date of the newest saved price, at midnight in UTC.
+	PricedOn time.Time
+	// EstimatedBy are the ids of the asset definitions with the price method
+	// estimate whose base asset is this asset, in the order of registration.
+	EstimatedBy []int64
+}
+
+// assetNewest is an asset definition except the price method fixed, with the
+// date of its newest saved price. Store.NewestPrices reads it.
+type assetNewest struct {
+	ID   int64
+	Name string
+	Code string
+	// BaseID is the id of the base asset of an asset with the price method
+	// estimate, and 0 for the other price methods.
+	BaseID int64
+	// PricedOn is the date of the newest saved price, and zero when the
+	// asset has no saved price.
+	PricedOn time.Time
+}
+
+// newestPrices returns each asset of assets that has a saved price, in the
+// same order, with the ids of the assets of assets that estimate their price
+// from it. assets are in the order of registration.
+func newestPrices(assets []assetNewest) []NewestPrice {
+	estimatedBy := map[int64][]int64{}
+	for _, a := range assets {
+		if a.BaseID != 0 {
+			estimatedBy[a.BaseID] = append(estimatedBy[a.BaseID], a.ID)
+		}
+	}
+	var prices []NewestPrice
+	for _, a := range assets {
+		if a.PricedOn.IsZero() {
+			continue
+		}
+		prices = append(prices, NewestPrice{
+			AssetID: a.ID, Name: a.Name, Code: a.Code, PricedOn: a.PricedOn, EstimatedBy: estimatedBy[a.ID],
+		})
+	}
+	return prices
+}

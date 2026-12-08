@@ -91,6 +91,37 @@ func (s *Store) Assets(ctx context.Context) ([]Asset, error) {
 	return assets, nil
 }
 
+// NewestPrices returns every asset definition except the price method fixed,
+// in the order of registration, with the base asset of an asset with the
+// price method estimate, and the date of its newest saved price. It reads
+// them with one query, whatever the number of assets.
+func (s *Store) NewestPrices(ctx context.Context) ([]assetNewest, error) {
+	const action = "list the date of the newest price of each asset definition"
+	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.name, d.code, coalesce(d.estimate_base_id, 0), max(p.priced_on)
+		FROM asset_definitions d LEFT JOIN prices p ON p.asset_definition_id = d.id
+		WHERE d.price_method <> 'fixed'
+		GROUP BY d.id
+		ORDER BY d.id`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var assets []assetNewest
+	for rows.Next() {
+		var a assetNewest
+		var pricedOn sql.Null[time.Time]
+		if err := rows.Scan(&a.ID, &a.Name, &a.Code, &a.BaseID, &pricedOn); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		a.PricedOn = pricedOn.V
+		assets = append(assets, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return assets, nil
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Store) Asset(ctx context.Context, id int64) (Asset, error) {
