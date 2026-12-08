@@ -1,11 +1,15 @@
 {{define "content"}}<h1>ダッシュボード</h1>
-{{if .OldHoldingRecords}}<section id="warnings" aria-labelledby="warnings-heading" class="my-4 border-2 p-3">
+{{if or .OldHoldingRecords .OldPrices}}<section id="warnings" aria-labelledby="warnings-heading" class="my-4 border-2 p-3">
 <h2 id="warnings-heading">警告</h2>
-<p>次の口座は、最も新しい保有記録が古くなっています。</p>
+{{if .OldHoldingRecords}}<p>次の口座は、最も新しい保有記録が古くなっています。</p>
 <ul class="my-2 list-disc pl-5">
 {{range .OldHoldingRecords}}<li class="wrap-anywhere">{{.AccountName}}（最も新しい保有記録 <span class="tabular-nums">{{.HeldOn}}</span>）</li>
 {{end}}</ul>
-</section>
+{{end}}{{if .OldPrices}}<p>次の資産は、最も新しい価格が古くなっています。</p>
+<ul class="my-2 list-disc pl-5">
+{{range .OldPrices}}<li class="wrap-anywhere">{{.AssetName}}（<code>{{.AssetCode}}</code>、最も新しい価格 <span class="tabular-nums">{{.PricedOn}}</span>）</li>
+{{end}}</ul>
+{{end}}</section>
 {{end}}<section aria-labelledby="total-heading" class="my-4">
 <h2 id="total-heading">今日（{{.On}}）の評価額の合計</h2>
 <p id="total" class="my-2 text-3xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p>

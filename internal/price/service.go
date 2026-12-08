@@ -31,6 +31,21 @@ func (s *Service) Assets(ctx context.Context) ([]Asset, error) {
 	return s.store.Assets(ctx)
 }
 
+// NewestPrices returns, with one query, each asset definition that has a
+// saved price on or before the day of on in Japan time, except the price
+// method fixed, with the date of its newest such price, in the order of
+// registration. A time at midnight in UTC is its own day. The date is the
+// date of the price that PricesInYen uses on that day. An estimated price is
+// a saved price. Each asset also names the assets with the price method
+// estimate whose base asset it is.
+func (s *Service) NewestPrices(ctx context.Context, on time.Time) ([]NewestPrice, error) {
+	assets, err := s.store.NewestPrices(ctx, japantime.Day(on))
+	if err != nil {
+		return nil, err
+	}
+	return newestPrices(assets), nil
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Service) Asset(ctx context.Context, id int64) (Asset, error) {

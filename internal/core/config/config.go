@@ -113,12 +113,16 @@ type Dashboard struct {
 	// retrieval or of manual entry is old.
 	OldHoldingRecordDaysAutomatic int `toml:"old_holding_record_days_automatic"`
 	OldHoldingRecordDaysManual    int `toml:"old_holding_record_days_manual"`
+	// OldPriceDays is the days after which the newest saved price of an
+	// asset is old.
+	OldPriceDays int `toml:"old_price_days"`
 }
 
 // The defaults of the settings of the dashboard.
 const (
 	defaultOldHoldingRecordDaysAutomatic = 2
 	defaultOldHoldingRecordDaysManual    = 35
+	defaultOldPriceDays                  = 7
 )
 
 // maxDashboardDays is the largest number of days of the settings of the
@@ -135,6 +139,7 @@ func (d Dashboard) validate() error {
 	}{
 		{"old_holding_record_days_automatic", d.OldHoldingRecordDaysAutomatic},
 		{"old_holding_record_days_manual", d.OldHoldingRecordDaysManual},
+		{"old_price_days", d.OldPriceDays},
 	} {
 		if s.value < 0 || s.value > maxDashboardDays {
 			return fmt.Errorf("dashboard.%s is %d, want 0 to %d", s.key, s.value, maxDashboardDays)
@@ -185,7 +190,7 @@ var knownKeys = []string{
 	"migrate.app_user", "migrate.app_password_file",
 	"backup", "backup.inbox_dir",
 	"dashboard", "dashboard.old_holding_record_days_automatic",
-	"dashboard.old_holding_record_days_manual",
+	"dashboard.old_holding_record_days_manual", "dashboard.old_price_days",
 }
 
 // isJobKey reports whether key is the table of a job or its times. The name of
@@ -248,6 +253,7 @@ func parse(data string) (Config, error) {
 	cfg := Config{Dashboard: Dashboard{
 		OldHoldingRecordDaysAutomatic: defaultOldHoldingRecordDaysAutomatic,
 		OldHoldingRecordDaysManual:    defaultOldHoldingRecordDaysManual,
+		OldPriceDays:                  defaultOldPriceDays,
 	}}
 	meta, err := toml.Decode(data, &cfg)
 	if err != nil {

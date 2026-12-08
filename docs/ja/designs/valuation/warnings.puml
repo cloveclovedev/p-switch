@@ -1,23 +1,32 @@
 @startuml warnings
-title How the dashboard warns about old holding records
+title How the dashboard warns about old holding records and old prices
 skinparam shadowing false
 skinparam componentStyle rectangle
 
 database "PostgreSQL" as db
-file "config/p-switch.toml\n[dashboard]\nold_holding_record_days_automatic = 2\nold_holding_record_days_manual = 35" as toml
+file "config/p-switch.toml\n[dashboard]\nold_holding_record_days_automatic = 2\nold_holding_record_days_manual = 35\nold_price_days = 7" as toml #FFE0E0
 
 package "internal/core/config" {
   [config.Load\nmissing key: default\nnegative: error with the key] as load
 }
 
 package "internal/asset" {
-  [Service.NewestRecords\n1 query:\nmax(held_on) of each account\nthat has a holding record] as newest #FFE0E0
+  [Service.NewestRecords\n1 query:\nmax(held_on) of each account\nthat has a holding record] as newest
+}
+
+package "internal/price" {
+  [Service.NewestPrices\n1 query, 1 row per asset:\nnewest priced_on on or before today\nof each asset except fixed,\nand the estimated assets of each base] as prices #FFE0E0
+}
+
+package "internal/valuation" {
+  [Service.Today\npositions of today:\nassets held today] as today
 }
 
 package "internal/dashboard" {
-  [service.go\nService.OldHoldingRecords:\ntoday = japantime.Today()] as service #FFE0E0
-  [domain.go\noldHoldingRecords:\nnot in use: no warning\nold: today - date > days\nof the update method] as rule #FFE0E0
-  [handler.go\nGET /: warnings section\nbefore the total,\nonly with a warning] as handler #FFE0E0
+  [service.go\nService.OldHoldingRecords\nService.OldPrices] as service #FFE0E0
+  [domain.go\noldHoldingRecords:\nnot in use: no warning\nold: today - date > days\nof the update method] as rule
+  [domain.go\noldPrices:\nnot held today: no warning,\nunless the base of an estimated\nasset held today\nold: today - date > days] as pricerule #FFE0E0
+  [handler.go\nGET /: warnings section\nbefore the total: accounts,\nthen assets] as handler #FFE0E0
 }
 
 package "cmd/p-switch" {
@@ -27,10 +36,16 @@ package "cmd/p-switch" {
 toml --> load
 load --> routes : Config.Dashboard
 routes --> service : Days
+handler --> today : today, held assets
 handler --> service
 service --> newest
 newest --> db : accounts,\nholding_records
 newest ..> service : name, update method,\nin use, newest date
+service --> prices
+prices --> db : asset_definitions,\nprices
+prices ..> service : name, code, newest date,\nestimated assets
 service --> rule
+service --> pricerule
 rule ..> handler : account name,\ndate as YYYY-MM-DD
+pricerule ..> handler : asset name and code,\ndate as YYYY-MM-DD
 @enduml

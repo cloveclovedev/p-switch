@@ -46,6 +46,15 @@ type oldHoldingRecord struct {
 	HeldOn string
 }
 
+// oldPrice is a warning on an asset whose newest saved price is old, as the
+// dashboard shows it.
+type oldPrice struct {
+	AssetName string
+	AssetCode string
+	// PricedOn is the date of the newest saved price, as YYYY-MM-DD.
+	PricedOn string
+}
+
 // leftOut is one asset that is not in the total, as the dashboard shows it.
 type leftOut struct {
 	AccountName string
@@ -115,6 +124,9 @@ type dashboardData struct {
 	// OldHoldingRecords are the warnings on the accounts whose newest holding
 	// record is old.
 	OldHoldingRecords []oldHoldingRecord
+	// OldPrices are the warnings on the assets whose newest saved price is
+	// old.
+	OldPrices []oldPrice
 	// On is the day of the valuation, as YYYY-MM-DD.
 	On string
 	// Total is the total of the valuation in yen, as the dashboard shows it.
@@ -136,7 +148,8 @@ type dashboardData struct {
 // a month before, the assets that are not in the total, the allocation of
 // today by asset, by account, and by asset kind, and the holdings table of
 // today. The warnings use the day of the valuation as today, so that the page
-// shows one day. It reads only the saved data.
+// shows one day, and take the assets held today from the valuation. It reads
+// only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -145,6 +158,12 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old, err := h.warnings.OldHoldingRecords(r.Context(), v.On)
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	oldPrices, err := h.warnings.OldPrices(r.Context(), v.On, heldIn(v.Valuation))
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -170,8 +189,25 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	for _, o := range old {
 		data.OldHoldingRecords = append(data.OldHoldingRecords, oldHoldingRecord{AccountName: o.AccountName, HeldOn: o.HeldOn.Format(time.DateOnly)})
 	}
+	for _, o := range oldPrices {
+		data.OldPrices = append(data.OldPrices, oldPrice{AssetName: o.AssetName, AssetCode: o.AssetCode, PricedOn: o.PricedOn.Format(time.DateOnly)})
+	}
 	data.Holdings = holdingsOf(v.Valuation)
 	page.Render(w, h.dashboard, data)
+}
+
+// heldIn returns a function that reports whether an account holds the asset
+// with the id in v: whether v has a position of the asset, in the total or
+// left out of the total. A quantity of 0 gives no position.
+func heldIn(v valuation.Valuation) func(id int64) bool {
+	held := map[int64]bool{}
+	for _, p := range v.Positions {
+		held[p.AssetID] = true
+	}
+	for _, p := range v.LeftOut {
+		held[p.AssetID] = true
+	}
+	return func(id int64) bool { return held[id] }
 }
 
 // holdingsOf returns the rows of the holdings table of v: the positions in

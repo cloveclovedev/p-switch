@@ -91,6 +91,41 @@ func (s *Store) Assets(ctx context.Context) ([]Asset, error) {
 	return assets, nil
 }
 
+// NewestPrices returns every asset definition except the price method fixed,
+// in the order of registration, with the base asset of an asset with the
+// price method estimate, and the date of its saved price of the newest date
+// on or before on. It reads them with one query, whatever the number of
+// assets, and reads one price row for each asset through the index of the
+// asset and the date.
+func (s *Store) NewestPrices(ctx context.Context, on time.Time) ([]assetNewest, error) {
+	action := fmt.Sprintf("list the date of the newest price of each asset definition on %s", on.Format(time.DateOnly))
+	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.name, d.code, coalesce(d.estimate_base_id, 0), p.priced_on
+		FROM asset_definitions d
+		LEFT JOIN LATERAL (SELECT priced_on FROM prices
+			WHERE asset_definition_id = d.id AND priced_on <= $1
+			ORDER BY priced_on DESC LIMIT 1) p ON true
+		WHERE d.price_method <> 'fixed'
+		ORDER BY d.id`, on.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var assets []assetNewest
+	for rows.Next() {
+		var a assetNewest
+		var pricedOn sql.Null[time.Time]
+		if err := rows.Scan(&a.ID, &a.Name, &a.Code, &a.BaseID, &pricedOn); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		a.PricedOn = pricedOn.V
+		assets = append(assets, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return assets, nil
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Store) Asset(ctx context.Context, id int64) (Asset, error) {

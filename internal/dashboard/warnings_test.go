@@ -110,7 +110,7 @@ func TestWarnings_TodayInJapanTime(t *testing.T) {
 }
 
 func TestWarnings_DaysOfSettings(t *testing.T) {
-	p := newDashboardPageWith(t, Days{Automatic: 0, Manual: 10})
+	p := newDashboardPageWith(t, Days{Automatic: 0, Manual: 10, Price: 7})
 	fund := p.insertAsset(t, "Example Fund", "EXF")
 	for _, a := range []struct {
 		name   string
@@ -182,8 +182,9 @@ func TestWarnings_OneQueryForAnyNumber(t *testing.T) {
 		p.show(t)
 		return p.statements.Count() - before - valuation
 	}
-	if n := added(); n != 1 {
-		t.Errorf("the warnings added %d statements for no account, want 1", n)
+	// One statement reads the holding records, and one the prices.
+	if n := added(); n != 2 {
+		t.Errorf("the warnings added %d statements for no account, want 2", n)
 	}
 	fund := p.insertAsset(t, "Example Fund", "EXF")
 	for i := range 4 {
@@ -194,7 +195,7 @@ func TestWarnings_OneQueryForAnyNumber(t *testing.T) {
 	if n := len(warnings(t, body)); n != 4 {
 		t.Fatalf("warnings = %d, want 4", n)
 	}
-	if n := added(); n != 1 {
-		t.Errorf("the warnings added %d statements for 4 accounts, want 1", n)
+	if n := added(); n != 2 {
+		t.Errorf("the warnings added %d statements for 4 accounts, want 2", n)
 	}
 }
