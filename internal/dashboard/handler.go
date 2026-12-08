@@ -4,6 +4,7 @@ package dashboard
 import (
 	"cmp"
 	"embed"
+	"encoding/json"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -129,6 +130,18 @@ type holding struct {
 	PricedOn string
 }
 
+// trendRow is the value of one asset kind on one day of the trend, as the
+// chart reads it from the JSON in the page.
+type trendRow struct {
+	// Date is the day, as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Kind is the word of the glossary for the asset kind.
+	Kind string `json:"kind"`
+	// Value is the value in yen, rounded once to the yen, as a JSON
+	// integer.
+	Value json.Number `json:"value"`
+}
+
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
 	// OldHoldingRecords are the warnings on the accounts whose newest holding
@@ -154,14 +167,18 @@ type dashboardData struct {
 	// Holdings are the rows of the holdings table, the assets that are not
 	// in the total included.
 	Holdings []holding
+	// Trend holds the rows of the chart of the trend of one month, one for
+	// each day and asset kind. It is empty when the month has no day.
+	Trend []trendRow
 }
 
 // Show answers GET / with the dashboard: the warnings first, when there is
 // one, then the total of today, and the changes from the day before and from
-// a month before, the assets that are not in the total, the allocation of
-// today by asset, by account, and by asset kind, and the holdings table of
-// today. The warnings use the day of the valuation as today, so that the page
-// shows one day, and take the assets held today from the valuation. It reads
+// a month before, the assets that are not in the total, the data of the chart
+// of the trend of one month, the allocation of today by asset, by account,
+// and by asset kind, and the holdings table of today. The warnings and the
+// trend use the day of the valuation as today, so that the page shows one
+// day. The warnings take the assets held today from the valuation. It reads
 // only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
@@ -184,6 +201,12 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	oldCoefficients, err := h.warnings.OldCoefficients(r.Context(), v.On, held)
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	trend, err := h.valuations.TrendUntil(r.Context(), valuation.PeriodMonth, v.On)
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -216,6 +239,7 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		data.OldCoefficients = append(data.OldCoefficients, oldCoefficient{AssetName: o.AssetName, AssetCode: o.AssetCode, ChangedOn: o.ChangedOn.Format(time.DateOnly)})
 	}
 	data.Holdings = holdingsOf(v.Valuation)
+	data.Trend = trendRowsOf(trend)
 	page.Render(w, h.dashboard, data)
 }
 
@@ -269,6 +293,21 @@ func holdingsOf(v valuation.Valuation) []holding {
 			}
 		}
 		rows = append(rows, row)
+	}
+	return rows
+}
+
+// trendRowsOf returns the rows of the chart of the trend days: for each day,
+// the oldest first, one row for each asset kind in the order of asset.Kinds.
+// Each value is rounded once to the yen, so the rows of a day can add up to a
+// sum that differs from the rounded total by a few yen.
+func trendRowsOf(days []valuation.DayTotal) []trendRow {
+	var rows []trendRow
+	for _, d := range days {
+		on := d.On.Format(time.DateOnly)
+		for _, k := range d.ByKind {
+			rows = append(rows, trendRow{Date: on, Kind: k.Kind.Label(), Value: json.Number(k.Value.Round(0).String())})
+		}
 	}
 	return rows
 }

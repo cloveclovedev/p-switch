@@ -31,7 +31,15 @@
 {{end}}</ul>
 </div>
 {{end}}</section>
-{{if .Allocation}}<section aria-labelledby="allocation-heading" class="my-4">
+{{if .Trend}}<section aria-labelledby="trend-heading" class="my-4">
+<h2 id="trend-heading">1か月の推移</h2>
+<div id="trend-chart" class="my-2 w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div>
+<script type="application/json" id="trend-data">{{.Trend}}</script>
+<script defer src="/static/d3.min.js"></script>
+<script defer src="/static/plot.umd.min.js"></script>
+<script defer src="/static/trend-chart.js"></script>
+</section>
+{{end}}{{if .Allocation}}<section aria-labelledby="allocation-heading" class="my-4">
 <h2 id="allocation-heading">今日の配分</h2>
 {{range .Allocation}}<h3 class="mt-4 font-bold">{{.Heading}}</h3>
 <table id="{{.ID}}" class="my-2 w-full text-left">

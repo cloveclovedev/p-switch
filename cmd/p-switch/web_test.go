@@ -157,6 +157,17 @@ func TestWebRoutes_ServesCommittedStaticFile(t *testing.T) {
 	}
 }
 
+func TestWebRoutes_ServesTrendChart(t *testing.T) {
+	rec := httptest.NewRecorder()
+	webRoutes(nil, config.Dashboard{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/trend-chart.js", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if !strings.Contains(rec.Body.String(), "Plot.areaY") {
+		t.Errorf("body = %q, want the script of the chart", rec.Body)
+	}
+}
+
 func TestWebRoutes_AccountPages(t *testing.T) {
 	mux := webRoutes(nil, config.Dashboard{})
 	for _, route := range []struct{ method, path, want string }{
@@ -263,6 +274,10 @@ func TestWebRoutes_DashboardReadsOnlySavedData(t *testing.T) {
 	// 2 × 1000.25 + 3 × 10 × 150.1 = 6503.5
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ">6,504円<") {
 		t.Errorf("GET / = %d, %q, want %d and the total 6,504円", rec.Code, rec.Body, http.StatusOK)
+	}
+	// The trend of the month reads the same saved data.
+	if !strings.Contains(rec.Body.String(), `id="trend-data"`) {
+		t.Errorf("GET / = %q, want the data of the trend", rec.Body)
 	}
 	if n := transport.n.Load(); n != 0 {
 		t.Errorf("GET / sent %d HTTP requests, want 0", n)

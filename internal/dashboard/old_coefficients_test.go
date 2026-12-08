@@ -161,15 +161,11 @@ func TestOldCoefficients_AfterPrices(t *testing.T) {
 func TestOldCoefficients_OneQueryForAnyNumber(t *testing.T) {
 	p := newDashboardPage(t)
 	// added returns the statements of a page view minus those of the
-	// valuation of today alone.
+	// valuation of today and the trend alone.
 	added := func() int64 {
 		t.Helper()
+		valuation := p.valuationStatements(t)
 		before := p.statements.Count()
-		if _, err := p.valuations.Today(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		valuation := p.statements.Count() - before
-		before = p.statements.Count()
 		p.show(t)
 		return p.statements.Count() - before - valuation
 	}
