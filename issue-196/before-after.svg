@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c62828"/></marker></defs>
+<rect width="900" height="400" fill="#fff"/>
+<text x="150" y="28" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+<text x="560" y="28" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+<line x1="320" y1="15" x2="320" y2="385" stroke="#bbb" stroke-dasharray="4 4"/>
+<g stroke="#333" fill="#f2f2f2">
+<rect x="70" y="50" width="160" height="40" rx="4"/>
+<rect x="70" y="130" width="160" height="50" rx="4"/>
+<rect x="70" y="220" width="160" height="50" rx="4"/>
+<rect x="480" y="50" width="160" height="40" rx="4"/>
+<rect x="400" y="300" width="150" height="45" rx="4"/>
+<rect x="570" y="300" width="150" height="45" rx="4"/>
+</g>
+<text x="150" y="75" text-anchor="middle">GET /</text>
+<text x="150" y="152" text-anchor="middle">internal/dashboard</text><text x="150" y="170" text-anchor="middle">handler.go</text>
+<text x="150" y="242" text-anchor="middle">fixed text:</text><text x="150" y="260" text-anchor="middle">"no data yet"</text>
+<line x1="150" y1="90" x2="150" y2="128" stroke="#333" marker-end="url(#a)"/>
+<line x1="150" y1="180" x2="150" y2="218" stroke="#333" marker-end="url(#a)"/>
+<text x="560" y="75" text-anchor="middle">GET /</text>
+<rect x="480" y="120" width="160" height="50" rx="4" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+<text x="560" y="142" text-anchor="middle">internal/dashboard</text><text x="560" y="160" text-anchor="middle">format the total in yen</text>
+<rect x="480" y="205" width="160" height="60" rx="4" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+<text x="560" y="227" text-anchor="middle">internal/valuation</text><text x="560" y="245" text-anchor="middle">Service.Today:</text><text x="560" y="260" text-anchor="middle">On(today in Japan)</text>
+<rect x="660" y="115" width="210" height="80" rx="4" fill="#ffe0e0" stroke="#c62828" stroke-width="2"/>
+<text x="765" y="137" text-anchor="middle">page: total 1,234,568円</text><text x="765" y="155" text-anchor="middle">assets left out</text><text x="765" y="173" text-anchor="middle">or "no holding records"</text>
+<text x="475" y="327" text-anchor="middle">asset: HoldingsOn</text>
+<text x="645" y="327" text-anchor="middle">price: PricesInYen</text>
+<line x1="560" y1="90" x2="560" y2="118" stroke="#333" marker-end="url(#a)"/>
+<line x1="560" y1="170" x2="560" y2="203" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<line x1="640" y1="150" x2="658" y2="150" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+<line x1="530" y1="265" x2="485" y2="298" stroke="#333" marker-end="url(#a)"/>
+<line x1="590" y1="265" x2="635" y2="298" stroke="#333" marker-end="url(#a)"/>
+<text x="560" y="375" text-anchor="middle" fill="#555">saved records only; no price source is called</text>
+</svg>
