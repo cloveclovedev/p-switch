@@ -10,10 +10,12 @@ It replaces the stopped Python project `mkuri/finance`. `web` shows the
 dashboard: today's total, its change from the day before and from a month
 before, the allocation, and the holdings. `web` also has the pages of accounts,
 asset definitions, holding records, prices, and job runs, and answers its
-health checks. `worker` runs its jobs each day: it dumps the database,
-retrieves and estimates the prices, and reports the results of the jobs to
-Healthchecks.io. The [overview of the code](docs/ja/architecture/overview.md)
-(in Japanese) has the details.
+health checks. `worker` runs its jobs each day: it retrieves and estimates the
+prices. With `backup.inbox_dir`, it also dumps the database into that
+directory. With `healthchecks.ping_key_file`, it also reports the results of
+the jobs to Healthchecks.io. The production stack sets both; the local stack sets
+neither. The [overview of the code](docs/ja/architecture/overview.md) (in
+Japanese) has the details.
 
 ## Run the local stack
 
