@@ -46,6 +46,13 @@ func (s *Service) NewestPrices(ctx context.Context, on time.Time) ([]NewestPrice
 	return newestPrices(assets), nil
 }
 
+// Coefficients returns, with one query, each asset definition with the price
+// method estimate, with the date of the last change of its coefficient, in
+// the order of registration.
+func (s *Service) Coefficients(ctx context.Context) ([]Coefficient, error) {
+	return s.store.Coefficients(ctx)
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Service) Asset(ctx context.Context, id int64) (Asset, error) {
