@@ -23,11 +23,18 @@ import (
 // also connects without the context of a caller, and a server that stays
 // silent would keep that place of the pool.
 func Open(cfg config.Database, connectLimit time.Duration) (*sql.DB, error) {
+	return OpenTraced(cfg, connectLimit, nil)
+}
+
+// OpenTraced is Open, and also gives every query of the database to tracer.
+// A nil tracer traces nothing.
+func OpenTraced(cfg config.Database, connectLimit time.Duration, tracer pgx.QueryTracer) (*sql.DB, error) {
 	conn, err := connConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	conn.ConnectTimeout = connectLimit
+	conn.Tracer = tracer
 	// shopspring/decimal reads and writes NUMERIC without floating point.
 	return stdlib.OpenDB(*conn, stdlib.OptionAfterConnect(func(_ context.Context, c *pgx.Conn) error {
 		pgxdecimal.Register(c.TypeMap())

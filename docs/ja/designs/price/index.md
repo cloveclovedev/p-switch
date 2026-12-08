@@ -195,7 +195,7 @@ Status: Draft
 
 ### ある日のすべての資産の円での価格は、2つのSQLで読む
 
-`internal/price`の`Service.PricesInYen`が、日付から、その日のすべての資産の定義の1単位の円での価格を、資産の定義の`id`ごとに返す（`PSW-PRICE-006`）。あとで評価額が、資産ごとに`PriceInYen`を呼ぶ代わりに呼ぶ。今はどの画面も呼ばない。
+`internal/price`の`Service.PricesInYen`が、日付から、その日のすべての資産の定義の1単位の円での価格を、資産の定義の`id`ごとに返す（`PSW-PRICE-006`）。評価額の`internal/valuation`が、資産ごとに`PriceInYen`を呼ぶ代わりに呼ぶ（[評価額の設計](../valuation/index.md)）。今はどの画面も呼ばない。
 
 | 項目 | 内容 |
 |---|---|

@@ -31,6 +31,7 @@
 - [口座と資産の定義](designs/asset/index.md)
 - [workerの共通の動作](designs/worker/index.md)
 - [価格](designs/price/index.md)
+- [評価額](designs/valuation/index.md)
 - [デプロイ](designs/deploy/index.md)
 
 ## 運用
