@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,6 +57,12 @@ func TestStatic_ServesChartLibrariesUnchanged(t *testing.T) {
 			}
 			if !bytes.Equal(rec.Body.Bytes(), data) {
 				t.Errorf("body has %d bytes, want the %d bytes of the file", rec.Body.Len(), len(data))
+			}
+			// The type comes from the extension. A mime.types file of the
+			// system can name either type, and browsers run both.
+			contentType := rec.Header().Get("Content-Type")
+			if mediaType, _, _ := mime.ParseMediaType(contentType); mediaType != "text/javascript" && mediaType != "application/javascript" {
+				t.Errorf("Content-Type = %q, want a JavaScript type", contentType)
 			}
 		})
 	}
