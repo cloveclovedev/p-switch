@@ -13,21 +13,24 @@ package "internal/price" {
   [Service.PricesInYen\n2 queries] as pricesInYen
 }
 
-package "internal/dashboard" #FFE0E0 {
+package "internal/dashboard" {
   [handler.go\nGET /: format the total in yen,\nthe two changes with their sign,\nlist the assets left out] as dashboard
+  [handler.go\nthree tables of the allocation:\nvalue in yen, share as 12.3%,\nno table without an item] as tables #FFE0E0
 }
 
 package "internal/valuation" {
-  [service.go\nService.Today:\nOn(today), On(day before),\nOn(a month before)] as today #FFE0E0
-  [domain.go\nearlierDays:\nday before = day - 1 day\na month before = same day number,\nor the last day of the earlier month\nchangeFrom:\ntotal - earlier total,\nnone without a holding record] as earlier #FFE0E0
+  [service.go\nService.Today:\nOn(today), On(day before),\nOn(a month before),\nallocate(today)] as today
+  [domain.go\nearlierDays:\nday before = day - 1 day\na month before = same day number,\nor the last day of the earlier month\nchangeFrom:\ntotal - earlier total,\nnone without a holding record] as earlier
+  [domain.go\nallocate:\nby asset, by account, by asset kind\nvalue = sum of the values\nshare = value / total x 100\nlargest value first] as allocate #FFE0E0
   [service.go\nService.On(day):\nday in Japan time] as on
   [domain.go\nvalueOn:\nquantity 0: no position\nno price in yen: left out\nvalue = quantity x price in yen\ntotal = sum of the values,\nno rounding] as valueOn
 }
 
-[TodayValuation\nValuation of today,\nFromDayBefore, FromMonthBefore] as result
+[TodayValuation\nValuation of today,\nFromDayBefore, FromMonthBefore,\nAllocation] as result
 
 dashboard --> today : the valuation\nof today
 today --> earlier
+today --> allocate
 today --> on : 3 days
 on --> holdingsOn : the day
 on --> pricesInYen : the day
@@ -38,4 +41,5 @@ pricesInYen ..> on : price in yen of\nevery asset with a price
 on --> valueOn
 today --> result
 result ..> dashboard : Total, changes,\nLeftOut, HasRecord
+result ..> tables : Allocation
 @enduml
