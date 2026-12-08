@@ -102,3 +102,54 @@ func TestValueOn_NoHolding(t *testing.T) {
 		t.Errorf("On = %v, want %v", v.On, testDay)
 	}
 }
+
+func TestEarlierDays(t *testing.T) {
+	for _, tc := range []struct{ day, dayBefore, monthBefore string }{
+		// February 2026 has no 31st, so a month before is its last day.
+		{"2026-03-31", "2026-03-30", "2026-02-28"},
+		// 2028 is a leap year, so February has a 29th.
+		{"2028-03-30", "2028-03-29", "2028-02-29"},
+		{"2026-01-15", "2026-01-14", "2025-12-15"},
+		{"2026-03-01", "2026-02-28", "2026-02-01"},
+		{"2026-01-01", "2025-12-31", "2025-12-01"},
+		{"2026-05-31", "2026-05-30", "2026-04-30"},
+		{"2026-12-31", "2026-12-30", "2026-11-30"},
+	} {
+		day, err := time.Parse(time.DateOnly, tc.day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dayBefore, monthBefore := earlierDays(day)
+		if got := dayBefore.Format(time.DateOnly); got != tc.dayBefore {
+			t.Errorf("day before %s = %s, want %s", tc.day, got, tc.dayBefore)
+		}
+		if got := monthBefore.Format(time.DateOnly); got != tc.monthBefore {
+			t.Errorf("month before %s = %s, want %s", tc.day, got, tc.monthBefore)
+		}
+		if dayBefore.Location() != time.UTC || monthBefore.Location() != time.UTC ||
+			dayBefore.Hour() != 0 || monthBefore.Hour() != 0 {
+			t.Errorf("earlierDays(%s) = %v, %v, want midnight in UTC", tc.day, dayBefore, monthBefore)
+		}
+	}
+}
+
+func TestChangeFrom(t *testing.T) {
+	earlier := testDay.AddDate(0, 0, -1)
+	later := Valuation{On: testDay, Total: decimal.RequireFromString("1000.25"), HasRecord: true}
+	for _, tc := range []struct {
+		name      string
+		earlier   Valuation
+		amount    string
+		available bool
+	}{
+		{"up", Valuation{On: earlier, Total: decimal.RequireFromString("900.5"), HasRecord: true}, "99.75", true},
+		{"down", Valuation{On: earlier, Total: decimal.RequireFromString("1200"), HasRecord: true}, "-199.75", true},
+		{"from zero quantities", Valuation{On: earlier, Total: decimal.Zero, HasRecord: true}, "1000.25", true},
+		{"no holding record", Valuation{On: earlier, Total: decimal.Zero}, "0", false},
+	} {
+		got := changeFrom(tc.earlier, later)
+		if got.Amount.String() != tc.amount || got.Available != tc.available || !got.From.Equal(earlier) {
+			t.Errorf("%s: changeFrom = %+v, want %s, available %v, from %v", tc.name, got, tc.amount, tc.available, earlier)
+		}
+	}
+}

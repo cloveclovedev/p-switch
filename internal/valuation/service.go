@@ -49,7 +49,29 @@ func (s *Service) On(ctx context.Context, on time.Time) (Valuation, error) {
 	return valueOn(day, holdings, prices), nil
 }
 
-// Today returns the valuation of today in Japan time, as On does.
-func (s *Service) Today(ctx context.Context) (Valuation, error) {
-	return s.On(ctx, time.Now())
+// Today returns the valuation of today in Japan time, as On does, with the
+// changes of its total from the day before and from a month before. It
+// computes each earlier day as On does, so it sends three times the queries
+// of On, for any number of accounts and assets. The three days do not share
+// one transaction, so a save between them can show in some days only, and a
+// change can compare two saved states. The next call reads the saved state.
+func (s *Service) Today(ctx context.Context) (TodayValuation, error) {
+	today, err := s.On(ctx, time.Now())
+	if err != nil {
+		return TodayValuation{}, err
+	}
+	dayBefore, monthBefore := earlierDays(today.On)
+	before, err := s.On(ctx, dayBefore)
+	if err != nil {
+		return TodayValuation{}, err
+	}
+	monthAgo, err := s.On(ctx, monthBefore)
+	if err != nil {
+		return TodayValuation{}, err
+	}
+	return TodayValuation{
+		Valuation:       today,
+		FromDayBefore:   changeFrom(before, today),
+		FromMonthBefore: changeFrom(monthAgo, today),
+	}, nil
 }

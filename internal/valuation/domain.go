@@ -53,6 +53,14 @@ type Valuation struct {
 	HasRecord bool
 }
 
+// TodayValuation is the valuation of today, with the changes of its total
+// from the day before and from a month before.
+type TodayValuation struct {
+	Valuation
+	FromDayBefore   Change
+	FromMonthBefore Change
+}
+
 // valueOn returns the valuation of the day on from the quantities held on
 // that day and the prices in yen on that day by the id of the asset
 // definition. A quantity of 0 gives no position. An asset without a price in
@@ -86,4 +94,38 @@ func valueOn(on time.Time, holdings []asset.DayHolding, prices map[int64]price.Y
 		v.Positions = append(v.Positions, p)
 	}
 	return v
+}
+
+// Change is the change of the total from an earlier day.
+type Change struct {
+	// From is the earlier day, at midnight in UTC.
+	From time.Time
+	// Amount is the total of the later day minus the total of From, without
+	// rounding. It is zero when Available is false.
+	Amount decimal.Decimal
+	// Available reports whether a holding record exists on or before From.
+	Available bool
+}
+
+// changeFrom returns the change of the total from earlier to later. The
+// change is not available when earlier has no holding record. It is the
+// plain difference of the totals, so an asset that is left out of only one
+// of the two days counts in the change at its full value.
+func changeFrom(earlier, later Valuation) Change {
+	if !earlier.HasRecord {
+		return Change{From: earlier.On, Amount: decimal.Zero}
+	}
+	return Change{From: earlier.On, Amount: later.Total.Sub(earlier.Total), Available: true}
+}
+
+// earlierDays returns the day before day and the day a month before day. The
+// day before is day minus one day. A month before is the same day number in
+// the earlier month, or the last day of the earlier month when that month
+// has no such day. day is at midnight in UTC, and so are the results.
+func earlierDays(day time.Time) (dayBefore, monthBefore time.Time) {
+	y, m, d := day.Date()
+	// The day 0 of a month is the last day of the month before it.
+	last := time.Date(y, m, 0, 0, 0, 0, 0, time.UTC)
+	monthBefore = time.Date(last.Year(), last.Month(), min(d, last.Day()), 0, 0, 0, 0, time.UTC)
+	return day.AddDate(0, 0, -1), monthBefore
 }
