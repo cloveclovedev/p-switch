@@ -3,6 +3,7 @@
 package valuation
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -239,9 +240,16 @@ type KindValue struct {
 	Value decimal.Decimal
 }
 
+// valid reports whether p is one of the periods PeriodMonth, PeriodYear, and
+// PeriodAll.
+func (p Period) valid() bool {
+	return p == PeriodMonth || p == PeriodYear || p == PeriodAll
+}
+
 // dayTotal returns the total of the valuation v, with the value of each asset
-// kind of asset.Kinds.
-func dayTotal(v Valuation) DayTotal {
+// kind of asset.Kinds. It returns an error for a position of a kind that is
+// not in asset.Kinds.
+func dayTotal(v Valuation) (DayTotal, error) {
 	byKind := make([]KindValue, len(asset.Kinds))
 	index := make(map[asset.Kind]int, len(asset.Kinds))
 	for i, k := range asset.Kinds {
@@ -249,10 +257,13 @@ func dayTotal(v Valuation) DayTotal {
 		index[k] = i
 	}
 	for _, p := range v.Positions {
-		i := index[p.Kind]
+		i, ok := index[p.Kind]
+		if !ok {
+			return DayTotal{}, fmt.Errorf("valuation: asset kind %q of the asset %d is not in asset.Kinds", p.Kind, p.AssetID)
+		}
 		byKind[i].Value = byKind[i].Value.Add(p.Value)
 	}
-	return DayTotal{On: v.On, Total: v.Total, ByKind: byKind}
+	return DayTotal{On: v.On, Total: v.Total, ByKind: byKind}, nil
 }
 
 // firstDay returns the first day of the period that ends on today. A month

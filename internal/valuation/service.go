@@ -80,17 +80,20 @@ func (s *Service) Today(ctx context.Context) (TodayValuation, error) {
 // whatever the length of the period and the number of accounts and assets:
 // the oldest holding record, the holdings of the period, and the two queries
 // of the prices in yen of the period. The queries do not share one
-// transaction, as in On. It returns an error for an unknown period.
+// transaction, as in On. The oldest holding record bounds the length of the
+// whole period: the dates of the holding records are trusted, so the result
+// holds every day from the oldest record to today in memory. It returns an
+// error for an unknown period, before any query.
 func (s *Service) Trend(ctx context.Context, period Period) ([]DayTotal, error) {
+	if !period.valid() {
+		return nil, fmt.Errorf("valuation: unknown period %d", period)
+	}
 	today := japantime.Today()
 	oldest, ok, err := s.holdings.OldestHeldOn(ctx)
 	if err != nil {
 		return nil, err
 	}
-	first, known := firstDay(period, today, oldest)
-	if !known {
-		return nil, fmt.Errorf("valuation: unknown period %d", period)
-	}
+	first, _ := firstDay(period, today, oldest)
 	if !ok || first.After(today) {
 		return nil, nil
 	}
@@ -108,7 +111,10 @@ func (s *Service) Trend(ctx context.Context, period Period) ([]DayTotal, error) 
 	}
 	days := make([]DayTotal, len(holdings))
 	for i, h := range holdings {
-		days[i] = dayTotal(valueOn(h.On, h.Holdings, prices[i].Prices))
+		days[i], err = dayTotal(valueOn(h.On, h.Holdings, prices[i].Prices))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return days, nil
 }

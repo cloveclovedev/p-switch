@@ -294,7 +294,10 @@ func TestDayTotal(t *testing.T) {
 		held(2, "Example Broker", 12, "Example Stock", asset.KindStock, "1"),
 		held(2, "Example Broker", 13, "Example Coin", asset.KindCrypto, "4"),
 	}, map[int64]price.YenPrice{10: yen("100.4"), 11: yen("50"), 12: yen("7.25")})
-	got := dayTotal(v)
+	got, err := dayTotal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Stock: 2.5 × 100.4 + 1 × 7.25. Bond: 3 × 50. The coin has no price.
 	want := map[asset.Kind]string{asset.KindStock: "258.25", asset.KindBond: "150"}
 	if !got.On.Equal(testDay) || got.Total.String() != "408.25" {
@@ -316,5 +319,14 @@ func TestDayTotal(t *testing.T) {
 	}
 	if !sum.Equal(got.Total) {
 		t.Errorf("sum of ByKind = %s, want the total %s", sum, got.Total)
+	}
+}
+
+func TestDayTotal_KindNotInKinds(t *testing.T) {
+	v := valueOn(testDay, []asset.DayHolding{
+		held(1, "Example Bank", 10, "Example Fund", asset.Kind("unknown"), "1"),
+	}, map[int64]price.YenPrice{10: yen("100")})
+	if got, err := dayTotal(v); err == nil {
+		t.Errorf("dayTotal of a kind not in asset.Kinds = %+v, want an error", got)
 	}
 }

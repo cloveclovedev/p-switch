@@ -234,7 +234,11 @@ func TestTrend_NoHoldingRecord(t *testing.T) {
 			t.Errorf("Trend(%d) on an empty database sent %d statements, want 1", period, n)
 		}
 	}
+	before := v.statements.Count()
 	if _, err := v.service().Trend(t.Context(), Period(99)); err == nil {
 		t.Error("Trend of an unknown period gave no error")
+	}
+	if n := v.statements.Count() - before; n != 0 {
+		t.Errorf("Trend of an unknown period sent %d statements, want 0", n)
 	}
 }
