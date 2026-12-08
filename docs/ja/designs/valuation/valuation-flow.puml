@@ -1,5 +1,5 @@
 @startuml valuation-flow
-title How the valuation of a day is computed
+title How the valuation of a day and of a period is computed
 skinparam shadowing false
 skinparam componentStyle rectangle
 
@@ -7,16 +7,19 @@ database "PostgreSQL" as db
 
 package "internal/asset" {
   [Service.HoldingsOn\n1 query] as holdingsOn
+  [Service.HoldingsBetween\n1 query] as holdingsBetween
+  [Service.OldestHeldOn\n1 query: min(held_on)] as oldest #FFE0E0
 }
 
 package "internal/price" {
   [Service.PricesInYen\n2 queries] as pricesInYen
+  [Service.PricesInYenBetween\n2 queries] as pricesBetween
 }
 
 package "internal/dashboard" {
   [handler.go\nGET /: format the total in yen,\nthe two changes with their sign,\nlist the assets left out] as dashboard
   [handler.go\nthree tables of the allocation:\nvalue in yen, share as 12.3%,\nno table without an item] as tables
-  [handler.go\nholdings table: one row\nfor each account and asset,\nmark on an estimated price,\nno multiplication] as holdings #FFE0E0
+  [handler.go\nholdings table: one row\nfor each account and asset,\nmark on an estimated price,\nno multiplication] as holdings
 }
 
 package "internal/valuation" {
@@ -24,8 +27,12 @@ package "internal/valuation" {
   [domain.go\nearlierDays:\nday before = day - 1 day\na month before = same day number,\nor the last day of the earlier month\nchangeFrom:\ntotal - earlier total,\nnone without a holding record] as earlier
   [domain.go\nallocate:\nby asset, by account, by asset kind\nvalue = sum of the values\nshare = value / total x 100\nlargest value first] as allocate
   [service.go\nService.On(day):\nday in Japan time] as on
+  [service.go\nService.Trend(period):\none entry for each day\nup to today in Japan time,\nno grouping, 4 queries] as trend #FFE0E0
+  [domain.go\nfirstDay: month = a month before,\nyear = same day of the year before\n(02-29 gives 02-28),\nall = oldest record,\nnever before the oldest record\ndayTotal: value of each asset kind,\n0 without a position] as period #FFE0E0
   [domain.go\nvalueOn:\nquantity 0: no position\nno price in yen: left out\nvalue = quantity x price in yen\ntotal = sum of the values,\nno rounding] as valueOn
 }
+
+[DayTotal for each day\nOn, Total,\nByKind in the order of asset.Kinds] as days #FFE0E0
 
 [TodayValuation\nValuation of today,\nFromDayBefore, FromMonthBefore,\nAllocation] as result
 
@@ -40,6 +47,15 @@ pricesInYen --> db : prices,\nasset_definitions
 holdingsOn ..> on : quantity held of every\naccount and asset,\nzeros and accounts\nnot in use included
 pricesInYen ..> on : price in yen of\nevery asset with a price
 on --> valueOn
+trend --> oldest : start of\nthe whole period
+trend --> period
+trend --> holdingsBetween : first day\nto today
+trend --> pricesBetween : first day\nto today
+trend --> valueOn : each day
+trend --> days
+oldest --> db
+holdingsBetween --> db
+pricesBetween --> db
 today --> result
 result ..> dashboard : Total, changes,\nLeftOut, HasRecord
 result ..> tables : Allocation
