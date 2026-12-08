@@ -64,11 +64,9 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `P_SWITCH_DATABASE_HOST` | `[database]`の`host` |
 | `P_SWITCH_DATABASE_PASSWORD_FILE` | `[database]`の`password_file` |
 | `P_SWITCH_HEALTHCHECKS_PING_KEY_FILE` | `[healthchecks]`の`ping_key_file` |
-| `P_SWITCH_BACKUP_INBOX_DIR` | `[dashboard]`の`old_holding_record_days_automatic` | 自動取得の口座の最も新しい保有記録を古いとする日数。既定の値は2 | 省略できる。負の数はキーの名前を書いたエラー |
-| `[dashboard]`の`old_holding_record_days_manual` | 手動入力の口座の最も新しい保有記録を古いとする日数。既定の値は35 | 省略できる。負の数はキーの名前を書いたエラー |
-| `[backup]`の`inbox_dir` |
+| `P_SWITCH_BACKUP_INBOX_DIR` | `[backup]`の`inbox_dir` |
 
-`worker`のスケジュールとHealthchecks.ioへの通知の設定は次の表のとおりである。`worker`はスケジュールの設定を使う。通知の設定は、今はどのコードも使わない。`worker`は、設定のジョブの名前が自分の知っているジョブの一覧にあるかを、起動するときに確かめる。
+`worker`のスケジュール、Healthchecks.ioへの通知、ダンプ、ダッシュボードの警告の設定は次の表のとおりである。`worker`はスケジュールの設定を使う。通知の設定は、今はどのコードも使わない。`worker`は、設定のジョブの名前が自分の知っているジョブの一覧にあるかを、起動するときに確かめる。
 
 | 設定 | 値 | 確かめること |
 |---|---|---|
@@ -77,6 +75,8 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `[healthchecks]`の`ping_url` | 通知の送り先の基のアドレス | 省略できる。ホスト名を持つ`http`か`https`のアドレス。ユーザー情報、クエリ、フラグメントはエラー。`ping_key_file`があれば必須 |
 | `[healthchecks]`の`ping_key_file` | pingキーを持つファイルのパス。pingキーそのものは設定に持たない | 省略できる。ないとき、`worker`は通知を送らない |
 | `[backup]`の`inbox_dir` | ダンプを置く受け渡し場所のディレクトリ。既定の値はない | `export`とジョブ`dump-database`が使う。`config.Load`は省略を認め、ないとき`export`はエラーにし、`dump-database`は何も書かずに成功する |
+| `[dashboard]`の`old_holding_record_days_automatic` | 自動取得の口座の最も新しい保有記録を古いとする日数。既定の値は2 | `web`のダッシュボードが使う。省略できる。0から36500まで。範囲の外はキーの名前を書いたエラー |
+| `[dashboard]`の`old_holding_record_days_manual` | 手動入力の口座の最も新しい保有記録を古いとする日数。既定の値は35 | `web`のダッシュボードが使う。省略できる。0から36500まで。範囲の外はキーの名前を書いたエラー |
 
 `[worker.jobs]`の下には、ジョブの表と、その`times`だけを置ける。ほかのキーは、知らないキーとしてエラーにする。`config.Load`は、確かめたタイムゾーンを`*time.Location`で、各時刻を時と分で返す。
 
