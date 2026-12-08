@@ -15,7 +15,7 @@ package "internal/asset" {
 }
 
 package "internal/price" {
-  [Service.NewestPrices\n1 query:\nmax(priced_on) of each asset\nexcept fixed, with a saved price,\nand the estimated assets of each base] as prices #FFE0E0
+  [Service.NewestPrices\n1 query, 1 row per asset:\nnewest priced_on on or before today\nof each asset except fixed,\nand the estimated assets of each base] as prices #FFE0E0
 }
 
 package "internal/valuation" {
