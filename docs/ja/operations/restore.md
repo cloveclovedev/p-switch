@@ -14,7 +14,7 @@
 
 1. 空の`postgres`を起動する。
 2. ロール`p_switch_app`をパスワードなしで作る。
-3. 表を持つ`p_switch`として、`pg_restore --no-owner`で戻す。
+3. 表を持つ`p_switch`として、`pg_restore --no-owner --exit-on-error --single-transaction`で戻す。
 4. `migrate`を動かす。新しく当てるマイグレーションはなく、`p_switch_app`のパスワードを設定する。
 5. `web`と`worker`を起動する。
 
@@ -25,16 +25,22 @@
 
 ## 注意
 
-- 1は今のデータベースのボリュームを消す。データベースがまだ読めるなら、先に`export`でダンプを取り、別の場所に写しておく。
+- `worker`の毎日のジョブと`export`は、受け渡し場所の`p-switch.dump`を置き換える。そのため、ホームサーバでは最初に`worker`を止め、戻すダンプを受け渡し場所の外に写す。手順は、その写しを戻す。
+- 1は今のデータベースのボリュームを消す。今のデータベースのダンプも残したいときは、戻すダンプを写したあとで`export`を動かし、そのダンプも受け渡し場所の外に写す。
 - 受け渡し場所のダンプはモード0600である。読めるユーザーで読む。
 - ダンプにはp-switchのデータがすべて入る。写したダンプは、使い終えたら消す。
 
 ## 場合1: ホームサーバで、受け渡し場所かスナップショットから戻す
 
-home-infraのデプロイの手順と同じ変数とディレクトリで、`deploy/compose.yaml`を動かす。下の`compose`は、そのときの`docker compose`のコマンドである。`dump`は戻すダンプのパスで、例は作り物である。
+home-infraのデプロイの手順と同じ変数とディレクトリで、`deploy/compose.yaml`を動かす。下の`compose`は、そのときの`docker compose`のコマンドである。`source`は戻すダンプのパス、`dump`は受け渡し場所の外の写しのパスで、例は作り物である。
 
 ```sh
-dump=/srv/example/backup-inbox/p-switch.dump
+source=/srv/example/backup-inbox/p-switch.dump
+dump=/srv/example/restore/p-switch.dump
+
+# 0. workerを止め、戻すダンプを受け渡し場所の外に写す
+compose stop worker
+cp "$source" "$dump"
 
 # 1. 空のpostgresを起動する
 compose down --volumes
@@ -53,7 +59,7 @@ compose --profile ops run --rm migrate
 compose up --detach --wait
 ```
 
-スナップショットから戻すときは、home-infraの手順でスナップショットの中の`p-switch.dump`を取り出し、そのパスを`dump`にする。
+スナップショットから戻すときは、home-infraの手順でスナップショットの中の`p-switch.dump`を取り出し、そのパスを`source`にする。
 
 ## 場合2: 開発の機械で、ローカルの構成に戻す
 
@@ -85,7 +91,7 @@ scripts/up.sh
 新しいバージョンのマイグレーションが、前のバージョンの`web`と`worker`と両立しないときに使う。両立するなら、データベースはそのままで、前のバージョンのイメージに戻すだけでよい（`PSW-DEPLOY-005`）。
 
 1. home-infraのデプロイの手順で、`P_SWITCH_IMAGE`と`P_SWITCH_MIGRATE_IMAGE`を前のバージョンのイメージにする。
-2. `dump`を、新しいバージョンのデプロイの直前に取った`releases/<version>/pre-deploy/p-switch.dump`にする。`<version>`は新しいバージョンである。
-3. 場合1の1から5を、前のバージョンのイメージで行う。4の`migrate`は前のバージョンのもので、ダンプと同じマイグレーションまでを持つ。
+2. `source`を、新しいバージョンのデプロイの直前に取った`releases/<version>/pre-deploy/p-switch.dump`にする。`<version>`は新しいバージョンである。
+3. 場合1の0から5を、前のバージョンのイメージで行う。4の`migrate`は前のバージョンのもので、ダンプと同じマイグレーションまでを持つ。
 
-- デプロイのあとに入れたデータは戻らない。必要なら、戻す前に新しいバージョンの`export`でダンプを取っておく。
+- デプロイのあとに入れたデータは戻らない。必要なら、0のあとで新しいバージョンの`export`でダンプを取り、受け渡し場所の外に写しておく。

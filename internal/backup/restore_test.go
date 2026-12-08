@@ -63,8 +63,27 @@ INSERT INTO job_runs (job_name, started_at, ended_at, result, failure_reason, fa
 		'made-up reason', 'made-up external reason');
 `
 
+// addRevisions creates the table in which Atlas records the applied
+// migrations, with one made-up row, and gives the database user of web and
+// worker the right to read it, as migrate does.
+func addRevisions(t *testing.T, owner config.Database) {
+	t.Helper()
+	databasetest.Exec(t, owner, "CREATE SCHEMA "+database.RevisionsSchema+";\n"+
+		"CREATE TABLE "+database.RevisionsSchema+".atlas_schema_revisions (version text PRIMARY KEY);\n"+
+		"INSERT INTO "+database.RevisionsSchema+".atlas_schema_revisions VALUES ('20260101000000')")
+	conn, err := database.Open(owner, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := database.GrantRead(t.Context(), conn, database.RevisionsSchema, "p_switch_app"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // contents returns the rows of every table and the value of every sequence of
-// the schema public of db, as text, by the name of the table or sequence.
+// every schema of db other than the system schemas, as text, by the
+// qualified name of the table or sequence.
 func contents(t *testing.T, db config.Database) map[string]string {
 	t.Helper()
 	conn, err := database.Open(db, 10*time.Second)
@@ -74,16 +93,18 @@ func contents(t *testing.T, db config.Database) map[string]string {
 	defer conn.Close()
 	ctx := t.Context()
 	got := map[string]string{}
-	rows, err := conn.QueryContext(ctx, `SELECT tablename, 'table' FROM pg_tables WHERE schemaname = 'public'
-		UNION ALL SELECT sequencename, 'sequence' FROM pg_sequences WHERE schemaname = 'public'`)
+	rows, err := conn.QueryContext(ctx, `SELECT schemaname, tablename, 'table' FROM pg_tables
+		WHERE schemaname <> 'information_schema' AND schemaname NOT LIKE 'pg\_%'
+		UNION ALL SELECT schemaname, sequencename, 'sequence' FROM pg_sequences
+		WHERE schemaname <> 'information_schema' AND schemaname NOT LIKE 'pg\_%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	type relation struct{ name, kind string }
+	type relation struct{ schema, name, kind string }
 	var relations []relation
 	for rows.Next() {
 		var r relation
-		if err := rows.Scan(&r.name, &r.kind); err != nil {
+		if err := rows.Scan(&r.schema, &r.name, &r.kind); err != nil {
 			t.Fatal(err)
 		}
 		relations = append(relations, r)
@@ -92,7 +113,7 @@ func contents(t *testing.T, db config.Database) map[string]string {
 		t.Fatal(err)
 	}
 	for _, r := range relations {
-		ident := pgx.Identifier{"public", r.name}.Sanitize()
+		ident := pgx.Identifier{r.schema, r.name}.Sanitize()
 		query := `SELECT coalesce(string_agg(r::text, E'\n' ORDER BY r::text), '') FROM ` + ident + ` AS r`
 		if r.kind == "sequence" {
 			query = `SELECT last_value::text || ' ' || is_called::text FROM ` + ident
@@ -101,7 +122,7 @@ func contents(t *testing.T, db config.Database) map[string]string {
 		if err := conn.QueryRowContext(ctx, query).Scan(&text); err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
-		got[r.kind+" "+r.name] = text
+		got[r.kind+" "+r.schema+"."+r.name] = text
 	}
 	return got
 }
@@ -128,7 +149,11 @@ func TestRestore_GivesTheSameRowsAndTheRights(t *testing.T) {
 	// The database of the dump, with made-up rows in every table.
 	owner := databasetest.StartMigratedOwner(t, rand.Text())
 	databasetest.Exec(t, owner, fillEveryTable)
+	addRevisions(t, owner)
 	want := contents(t, owner)
+	if _, ok := want["table "+database.RevisionsSchema+".atlas_schema_revisions"]; !ok {
+		t.Fatal("no table of the revisions of Atlas before the dump")
+	}
 	for name, text := range want {
 		if strings.HasPrefix(name, "table ") && text == "" {
 			t.Errorf("%s has no row before the dump, want made-up rows", name)
@@ -174,6 +199,12 @@ func TestRestore_GivesTheSameRowsAndTheRights(t *testing.T) {
 		UPDATE example_later SET name = 'example 2';
 		SELECT count(*) FROM example_later;
 		DELETE FROM example_later;`)
+	// The next daily dump reads every table and sequence as the database
+	// user of web and worker, the later table and the revisions included.
+	restoredApp.Host = backuptest.DockerHost
+	if err := Dump(t.Context(), backuptest.PGDump(t, tmp, t.TempDir()), restoredApp, t.TempDir()); err != nil {
+		t.Errorf("dump as p_switch_app after the restore = %v, want nil", err)
+	}
 }
 
 func TestRestoreProcedure_UsesTheCommandsOfTheTest(t *testing.T) {
@@ -181,12 +212,22 @@ func TestRestoreProcedure_UsesTheCommandsOfTheTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc := string(data)
+	lines := strings.Split(string(data), "\n")
 	// The shell of the procedure needs quotes around the statement.
 	role := strings.Replace(strings.Join(createAppRole, " "), "--command=", "--command='", 1) + "'"
-	for _, command := range []string{role, strings.Join(restoreDump, " ")} {
-		if !strings.Contains(doc, "postgres "+command) {
-			t.Errorf("%s does not run %q in the container postgres", restoreProcedure, command)
+	// Cases 1 and 2 hold the commands; case 3 refers to case 1.
+	for _, want := range []string{
+		"compose exec -T postgres " + role,
+		"compose exec -T postgres " + strings.Join(restoreDump, " ") + ` < "$dump"`,
+	} {
+		count := 0
+		for _, line := range lines {
+			if line == want {
+				count++
+			}
+		}
+		if count != 2 {
+			t.Errorf("%s holds this line %d times, want 2 (cases 1 and 2):\n%s", restoreProcedure, count, want)
 		}
 	}
 }
