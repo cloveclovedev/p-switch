@@ -38,10 +38,22 @@ const (
 type dashboardPage struct {
 	db         *sql.DB
 	handler    *Handler
+	valuations *valuation.Service
 	statements *databasetest.QueryCounter
 }
 
+// defaultDays are the days of the warnings that the settings give by
+// default.
+var defaultDays = Days{Automatic: 2, Manual: 35}
+
 func newDashboardPage(t *testing.T) *dashboardPage {
+	t.Helper()
+	return newDashboardPageWith(t, defaultDays)
+}
+
+// newDashboardPageWith returns the dashboard that warns about the holding
+// records older than days.
+func newDashboardPageWith(t *testing.T, days Days) *dashboardPage {
 	t.Helper()
 	tracer := &databasetest.QueryCounter{}
 	db, err := database.OpenTraced(databasetest.StartMigrated(t, rand.Text()), 10*time.Second, tracer)
@@ -49,8 +61,10 @@ func newDashboardPage(t *testing.T) *dashboardPage {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
-	return &dashboardPage{db: db, handler: NewHandler(valuations), statements: tracer}
+	accounts := asset.NewService(asset.NewStore(db))
+	valuations := valuation.NewService(accounts, price.NewService(price.NewStore(db)))
+	handler := NewHandler(valuations, NewService(accounts, days))
+	return &dashboardPage{db: db, handler: handler, valuations: valuations, statements: tracer}
 }
 
 // insertID runs a statement that saves test data and returns the id.

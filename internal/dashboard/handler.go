@@ -23,17 +23,27 @@ var templates embed.FS
 // Handler answers the requests for the dashboard.
 type Handler struct {
 	valuations *valuation.Service
+	warnings   *Service
 	dashboard  *template.Template
 }
 
 // NewHandler parses the templates of the dashboard, which reads the valuation
-// of today from valuations. It panics when a template is wrong, so only the
-// process that serves the dashboard calls it.
-func NewHandler(valuations *valuation.Service) *Handler {
+// of today from valuations and the warnings from warnings. It panics when a
+// template is wrong, so only the process that serves the dashboard calls it.
+func NewHandler(valuations *valuation.Service, warnings *Service) *Handler {
 	return &Handler{
 		valuations: valuations,
+		warnings:   warnings,
 		dashboard:  page.MustParse(templates, "templates/dashboard.html"),
 	}
+}
+
+// oldHoldingRecord is a warning on an account whose newest holding record is
+// old, as the dashboard shows it.
+type oldHoldingRecord struct {
+	AccountName string
+	// HeldOn is the date of the newest holding record, as YYYY-MM-DD.
+	HeldOn string
 }
 
 // leftOut is one asset that is not in the total, as the dashboard shows it.
@@ -102,6 +112,9 @@ type holding struct {
 
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
+	// OldHoldingRecords are the warnings on the accounts whose newest holding
+	// record is old.
+	OldHoldingRecords []oldHoldingRecord
 	// On is the day of the valuation, as YYYY-MM-DD.
 	On string
 	// Total is the total of the valuation in yen, as the dashboard shows it.
@@ -118,12 +131,18 @@ type dashboardData struct {
 	Holdings []holding
 }
 
-// Show answers GET / with the dashboard: the total of today first, and the
-// changes from the day before and from a month before, the assets that are
+// Show answers GET / with the dashboard: the warnings first, when there is
+// one, then the total of today, and the changes from the day before and from a month before, the assets that are
 // not in the total, the allocation of today by asset, by account, and by
 // asset kind, and the holdings table of today. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	old, err := h.warnings.OldHoldingRecords(r.Context())
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -145,6 +164,9 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, p := range v.LeftOut {
 		data.LeftOut = append(data.LeftOut, leftOut{AccountName: p.AccountName, AssetName: p.AssetName, AssetCode: p.AssetCode})
+	}
+	for _, o := range old {
+		data.OldHoldingRecords = append(data.OldHoldingRecords, oldHoldingRecord{AccountName: o.AccountName, HeldOn: o.HeldOn.Format(time.DateOnly)})
 	}
 	data.Holdings = holdingsOf(v.Valuation)
 	page.Render(w, h.dashboard, data)

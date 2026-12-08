@@ -132,7 +132,7 @@ func TestWeb_StartsWithoutPostgreSQL(t *testing.T) {
 }
 
 func TestWebRoutes_StaticFiles(t *testing.T) {
-	mux := webRoutes(nil)
+	mux := webRoutes(nil, config.Dashboard{})
 	// The pattern does not depend on app.css, which a fresh clone lacks.
 	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/static/app.css", nil))
 	if want := "GET /static/"; pattern != want {
@@ -141,7 +141,7 @@ func TestWebRoutes_StaticFiles(t *testing.T) {
 }
 
 func TestWebRoutes_AccountPages(t *testing.T) {
-	mux := webRoutes(nil)
+	mux := webRoutes(nil, config.Dashboard{})
 	for _, route := range []struct{ method, path, want string }{
 		{http.MethodGet, "/accounts", "GET /accounts"},
 		{http.MethodGet, "/accounts/new", "GET /accounts/new"},
@@ -160,7 +160,7 @@ func TestWebRoutes_AccountPages(t *testing.T) {
 }
 
 func TestWebRoutes_JobRunsPage(t *testing.T) {
-	mux := webRoutes(nil)
+	mux := webRoutes(nil, config.Dashboard{})
 	_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, "/job-runs", nil))
 	if want := "GET /job-runs"; pattern != want {
 		t.Errorf("pattern = %q, want %q", pattern, want)
@@ -168,7 +168,7 @@ func TestWebRoutes_JobRunsPage(t *testing.T) {
 }
 
 func TestWebRoutes_PricePages(t *testing.T) {
-	mux := webRoutes(nil)
+	mux := webRoutes(nil, config.Dashboard{})
 	for _, route := range []struct{ path, want string }{
 		{"/prices", "GET /prices"},
 		{"/assets/1/prices", "GET /assets/{id}/prices"},
@@ -242,7 +242,7 @@ func TestWebRoutes_DashboardReadsOnlySavedData(t *testing.T) {
 	transport.n.Store(0)
 
 	rec := httptest.NewRecorder()
-	webRoutes(db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	webRoutes(db, config.Dashboard{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	// 2 × 1000.25 + 3 × 10 × 150.1 = 6503.5
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ">6,504円<") {
 		t.Errorf("GET / = %d, %q, want %d and the total 6,504円", rec.Code, rec.Body, http.StatusOK)
@@ -258,7 +258,7 @@ func TestWebHandler_RefusesWritesFromAnotherSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	handler := webHandler(db)
+	handler := webHandler(db, config.Dashboard{})
 
 	serve := func(t *testing.T, method string, header map[string]string, name string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -340,7 +340,7 @@ func TestWebHandler_RefusesFraming(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	handler := webHandler(db)
+	handler := webHandler(db, config.Dashboard{})
 
 	for _, tt := range []struct {
 		name       string
