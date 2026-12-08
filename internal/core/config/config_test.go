@@ -445,14 +445,26 @@ func TestLoad_ReadsDashboard(t *testing.T) {
 	}
 }
 
-func TestLoad_RejectsNegativeDashboardDays(t *testing.T) {
+func TestLoad_RejectsDashboardDaysOutOfRange(t *testing.T) {
 	for _, key := range []string{"old_holding_record_days_automatic", "old_holding_record_days_manual"} {
-		t.Run(key, func(t *testing.T) {
-			path := writeFile(t, validTables+"[dashboard]\n"+key+" = -1\n")
-			_, err := Load(path)
-			if err == nil || !strings.Contains(err.Error(), "dashboard."+key) || !strings.Contains(err.Error(), path) {
-				t.Errorf("Load = %v, want an error that names dashboard.%s and %s", err, key, path)
-			}
-		})
+		for _, value := range []string{"-1", "36501", "9223372036854775807"} {
+			t.Run(key+"="+value, func(t *testing.T) {
+				path := writeFile(t, validTables+"[dashboard]\n"+key+" = "+value+"\n")
+				_, err := Load(path)
+				if err == nil || !strings.Contains(err.Error(), "dashboard."+key) || !strings.Contains(err.Error(), path) {
+					t.Errorf("Load = %v, want an error that names dashboard.%s and %s", err, key, path)
+				}
+			})
+		}
+	}
+}
+
+func TestLoad_AcceptsLargestDashboardDays(t *testing.T) {
+	got, err := Load(writeFile(t, validTables+"[dashboard]\nold_holding_record_days_automatic = 36500\nold_holding_record_days_manual = 36500\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Dashboard{OldHoldingRecordDaysAutomatic: 36500, OldHoldingRecordDaysManual: 36500}); got.Dashboard != want {
+		t.Errorf("Dashboard = %+v, want %+v", got.Dashboard, want)
 	}
 }

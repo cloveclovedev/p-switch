@@ -121,7 +121,13 @@ const (
 	defaultOldHoldingRecordDaysManual    = 35
 )
 
-// validate reports the first negative number of days of d.
+// maxDashboardDays is the largest number of days of the settings of the
+// dashboard, about 100 years. A larger number would overflow the date that
+// adds the days.
+const maxDashboardDays = 36500
+
+// validate reports the first number of days of d that is negative or larger
+// than maxDashboardDays.
 func (d Dashboard) validate() error {
 	for _, s := range []struct {
 		key   string
@@ -130,8 +136,8 @@ func (d Dashboard) validate() error {
 		{"old_holding_record_days_automatic", d.OldHoldingRecordDaysAutomatic},
 		{"old_holding_record_days_manual", d.OldHoldingRecordDaysManual},
 	} {
-		if s.value < 0 {
-			return fmt.Errorf("dashboard.%s is %d, want 0 or more", s.key, s.value)
+		if s.value < 0 || s.value > maxDashboardDays {
+			return fmt.Errorf("dashboard.%s is %d, want 0 to %d", s.key, s.value, maxDashboardDays)
 		}
 	}
 	return nil
