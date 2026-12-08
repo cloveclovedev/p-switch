@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" font-family="sans-serif" font-size="13">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="190" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+<text x="570" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+<line x1="380" y1="10" x2="380" y2="410" stroke="#999999" stroke-dasharray="4,4"/>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333333"/></marker>
+<marker id="r" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#c00000"/></marker></defs>
+<!-- before -->
+<rect x="30" y="50" width="150" height="40" rx="4" fill="#f1f1f1" stroke="#333333"/><text x="105" y="75" text-anchor="middle">NewestRecords</text>
+<rect x="200" y="50" width="150" height="40" rx="4" fill="#f1f1f1" stroke="#333333"/><text x="275" y="75" text-anchor="middle">NewestPrices</text>
+<rect x="90" y="140" width="200" height="40" rx="4" fill="#f1f1f1" stroke="#333333"/><text x="190" y="165" text-anchor="middle">dashboard Service (2 queries)</text>
+<line x1="105" y1="90" x2="160" y2="138" stroke="#333333" marker-end="url(#a)"/>
+<line x1="275" y1="90" x2="220" y2="138" stroke="#333333" marker-end="url(#a)"/>
+<rect x="40" y="220" width="300" height="130" rx="4" fill="#ffffff" stroke="#333333"/>
+<text x="190" y="242" text-anchor="middle" font-weight="bold">Warnings section</text>
+<rect x="60" y="255" width="260" height="30" fill="#f1f1f1" stroke="#333333"/><text x="190" y="275" text-anchor="middle">1. old holding records (accounts)</text>
+<rect x="60" y="295" width="260" height="30" fill="#f1f1f1" stroke="#333333"/><text x="190" y="315" text-anchor="middle">2. old prices (assets)</text>
+<line x1="190" y1="180" x2="190" y2="218" stroke="#333333" marker-end="url(#a)"/>
+<!-- after -->
+<rect x="395" y="50" width="110" height="40" rx="4" fill="#f1f1f1" stroke="#333333"/><text x="450" y="75" text-anchor="middle">NewestRecords</text>
+<rect x="515" y="50" width="110" height="40" rx="4" fill="#f1f1f1" stroke="#333333"/><text x="570" y="75" text-anchor="middle">NewestPrices</text>
+<rect x="635" y="50" width="115" height="40" rx="4" fill="#ffe0e0" stroke="#c00000" stroke-width="2"/><text x="692" y="75" text-anchor="middle" fill="#c00000">Coefficients</text>
+<rect x="450" y="140" width="240" height="40" rx="4" fill="#ffe0e0" stroke="#c00000" stroke-width="2"/><text x="570" y="165" text-anchor="middle" fill="#c00000">dashboard Service (3 queries)</text>
+<line x1="450" y1="90" x2="510" y2="138" stroke="#333333" marker-end="url(#a)"/>
+<line x1="570" y1="90" x2="570" y2="138" stroke="#333333" marker-end="url(#a)"/>
+<line x1="692" y1="90" x2="630" y2="138" stroke="#c00000" stroke-width="2" marker-end="url(#r)"/>
+<rect x="420" y="220" width="300" height="170" rx="4" fill="#ffffff" stroke="#333333"/>
+<text x="570" y="242" text-anchor="middle" font-weight="bold">Warnings section</text>
+<rect x="440" y="255" width="260" height="30" fill="#f1f1f1" stroke="#333333"/><text x="570" y="275" text-anchor="middle">1. old holding records (accounts)</text>
+<rect x="440" y="295" width="260" height="30" fill="#f1f1f1" stroke="#333333"/><text x="570" y="315" text-anchor="middle">2. old prices (assets)</text>
+<rect x="440" y="335" width="260" height="40" fill="#ffe0e0" stroke="#c00000" stroke-width="2"/><text x="570" y="352" text-anchor="middle" fill="#c00000">3. old coefficients (held estimated</text><text x="570" y="368" text-anchor="middle" fill="#c00000">assets, today - date &gt; 365 days)</text>
+<line x1="570" y1="180" x2="570" y2="218" stroke="#333333" marker-end="url(#a)"/>
+</svg>
