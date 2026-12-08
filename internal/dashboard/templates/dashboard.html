@@ -1,5 +1,5 @@
 {{define "content"}}<h1>ダッシュボード</h1>
-{{if or .OldHoldingRecords .OldPrices}}<section id="warnings" aria-labelledby="warnings-heading" class="my-4 border-2 p-3">
+{{if or .OldHoldingRecords .OldPrices .OldCoefficients}}<section id="warnings" aria-labelledby="warnings-heading" class="my-4 border-2 p-3">
 <h2 id="warnings-heading">警告</h2>
 {{if .OldHoldingRecords}}<p>次の口座は、最も新しい保有記録が古くなっています。</p>
 <ul class="my-2 list-disc pl-5">
@@ -8,6 +8,10 @@
 {{end}}{{if .OldPrices}}<p>次の資産は、最も新しい価格が古くなっています。</p>
 <ul class="my-2 list-disc pl-5">
 {{range .OldPrices}}<li class="wrap-anywhere">{{.AssetName}}（<code>{{.AssetCode}}</code>、最も新しい価格 <span class="tabular-nums">{{.PricedOn}}</span>）</li>
+{{end}}</ul>
+{{end}}{{if .OldCoefficients}}<p>次の推定の資産は、係数が長く更新されていません。</p>
+<ul class="my-2 list-disc pl-5">
+{{range .OldCoefficients}}<li class="wrap-anywhere">{{.AssetName}}（<code>{{.AssetCode}}</code>、係数を最後に更新した日 <span class="tabular-nums">{{.ChangedOn}}</span>）</li>
 {{end}}</ul>
 {{end}}</section>
 {{end}}<section aria-labelledby="total-heading" class="my-4">

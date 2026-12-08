@@ -9,12 +9,14 @@ import (
 )
 
 // Days holds the days after which a date of the warnings is old: the days of
-// the newest holding record of an account for each update method, and the
-// days of the newest saved price of an asset.
+// the newest holding record of an account for each update method, the days of
+// the newest saved price of an asset, and the days of the last change of the
+// coefficient of an estimated asset.
 type Days struct {
-	Automatic int
-	Manual    int
-	Price     int
+	Automatic   int
+	Manual      int
+	Price       int
+	Coefficient int
 }
 
 // of returns the days of the update method m. An unknown update method has
@@ -83,6 +85,31 @@ func oldPrices(today time.Time, days int, prices []price.NewestPrice, held func(
 			continue
 		}
 		warnings = append(warnings, OldPrice{AssetName: p.Name, AssetCode: p.Code, PricedOn: p.PricedOn})
+	}
+	return warnings
+}
+
+// OldCoefficient is a warning on an estimated asset whose coefficient is old.
+type OldCoefficient struct {
+	AssetName string
+	AssetCode string
+	// ChangedOn is the date of the last change of the coefficient, at
+	// midnight in UTC.
+	ChangedOn time.Time
+}
+
+// oldCoefficients returns a warning for each asset of coefficients whose date
+// of the last change of the coefficient is old on today, in the same order.
+// today and the dates are days in Japan time, at midnight in UTC. A date is
+// old when today minus the date is more than days. Only an asset that held
+// reports as held today gets a warning.
+func oldCoefficients(today time.Time, days int, coefficients []price.Coefficient, held func(id int64) bool) []OldCoefficient {
+	var warnings []OldCoefficient
+	for _, c := range coefficients {
+		if !c.ChangedOn.AddDate(0, 0, days).Before(today) || !held(c.AssetID) {
+			continue
+		}
+		warnings = append(warnings, OldCoefficient{AssetName: c.Name, AssetCode: c.Code, ChangedOn: c.ChangedOn})
 	}
 	return warnings
 }

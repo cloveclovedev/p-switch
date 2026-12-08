@@ -16,8 +16,8 @@ type Service struct {
 }
 
 // NewService returns a service that reads the newest holding record of each
-// account from accounts and the newest saved price of each asset from prices,
-// and finds the old ones with days.
+// account from accounts, and the newest saved price of each asset and the
+// date of each coefficient from prices, and finds the old ones with days.
 func NewService(accounts *asset.Service, prices *price.Service, days Days) *Service {
 	return &Service{accounts: accounts, prices: prices, days: days}
 }
@@ -48,4 +48,18 @@ func (s *Service) OldPrices(ctx context.Context, today time.Time, held func(id i
 		return nil, err
 	}
 	return oldPrices(today, s.days.Price, prices, held), nil
+}
+
+// OldCoefficients returns a warning for each asset with the price method
+// estimate whose coefficient was last changed too long before today, in the
+// order of registration. today is a day as OldHoldingRecords takes it. held
+// reports whether an account holds the asset with the id on today. An asset
+// that no account holds gets no warning. It sends one query for any number of
+// assets.
+func (s *Service) OldCoefficients(ctx context.Context, today time.Time, held func(id int64) bool) ([]OldCoefficient, error) {
+	coefficients, err := s.prices.Coefficients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return oldCoefficients(today, s.days.Coefficient, coefficients, held), nil
 }
