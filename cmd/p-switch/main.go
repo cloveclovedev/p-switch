@@ -184,10 +184,12 @@ func refuseFraming(next http.Handler) http.Handler {
 func webRoutes(db *sql.DB, settings config.Dashboard) *http.ServeMux {
 	mux := http.NewServeMux()
 	accounts := asset.NewService(asset.NewStore(db))
-	valuations := valuation.NewService(accounts, price.NewService(price.NewStore(db)))
-	warnings := dashboard.NewService(accounts, dashboard.Days{
+	prices := price.NewService(price.NewStore(db))
+	valuations := valuation.NewService(accounts, prices)
+	warnings := dashboard.NewService(accounts, prices, dashboard.Days{
 		Automatic: settings.OldHoldingRecordDaysAutomatic,
 		Manual:    settings.OldHoldingRecordDaysManual,
+		Price:     settings.OldPriceDays,
 	})
 	mux.HandleFunc("GET /{$}", dashboard.NewHandler(valuations, warnings).Show)
 	asset.NewHandler(db).Routes(mux)

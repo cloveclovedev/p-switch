@@ -44,7 +44,7 @@ type dashboardPage struct {
 
 // defaultDays are the days of the warnings that the settings give by
 // default.
-var defaultDays = Days{Automatic: 2, Manual: 35}
+var defaultDays = Days{Automatic: 2, Manual: 35, Price: 7}
 
 func newDashboardPage(t *testing.T) *dashboardPage {
 	t.Helper()
@@ -62,8 +62,9 @@ func newDashboardPageWith(t *testing.T, days Days) *dashboardPage {
 	}
 	t.Cleanup(func() { db.Close() })
 	accounts := asset.NewService(asset.NewStore(db))
-	valuations := valuation.NewService(accounts, price.NewService(price.NewStore(db)))
-	handler := NewHandler(valuations, NewService(accounts, days))
+	prices := price.NewService(price.NewStore(db))
+	valuations := valuation.NewService(accounts, prices)
+	handler := NewHandler(valuations, NewService(accounts, prices, days))
 	return &dashboardPage{db: db, handler: handler, valuations: valuations, statements: tracer}
 }
 
