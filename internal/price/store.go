@@ -278,9 +278,10 @@ func scanAssetOn(scan func(dest ...any) error) (assetOn, error) {
 	return a, nil
 }
 
-// AssetOn returns the price method, the price currency, and the price unit
-// size of the asset definition with id, with its price of the newest date on or before on. It
-// returns ErrNotFound when no asset definition has the id.
+// AssetOn returns the id, the price method, the price currency, and the
+// price unit size of the asset definition with id, with its price of the
+// newest date on or before on, the date of that price, and whether that price
+// is estimated. It returns ErrNotFound when no asset definition has the id.
 func (s *Store) AssetOn(ctx context.Context, id int64, on time.Time) (assetOn, error) {
 	a, err := scanAssetOn(s.q.QueryRowContext(ctx, assetsOnSQL+` WHERE d.id = $2`, on.Format(time.DateOnly), id).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -327,7 +328,8 @@ func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (deci
 
 // RatesOn returns the price in yen of one unit of each currency with a
 // rate, as RateOn returns it, by the currency, with one query. A currency
-// without a rate on or before on has no entry.
+// without a rate on or before on has no entry. The query reads every rate on
+// or before on to keep the newest of each currency.
 func (s *Store) RatesOn(ctx context.Context, on time.Time) (map[string]decimal.Decimal, error) {
 	action := fmt.Sprintf("list the rates on %s", on.Format(time.DateOnly))
 	rows, err := s.q.QueryContext(ctx, newestRates(""), on.Format(time.DateOnly))
@@ -574,7 +576,7 @@ func (s *Store) NewestPrice(ctx context.Context, id int64, on time.Time) (*Dated
 func (s *Store) NewestRate(ctx context.Context, currency string, on time.Time) (*Dated, error) {
 	var d Dated
 	var c string
-	err := s.q.QueryRowContext(ctx, newestRates(` AND target_currency = $2`), on.Format(time.DateOnly), currency).
+	err := s.q.QueryRowContext(ctx, newestRates(` AND target_currency = $2`)+` LIMIT 1`, on.Format(time.DateOnly), currency).
 		Scan(&c, &d.Value, &d.Currency, &d.On)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
