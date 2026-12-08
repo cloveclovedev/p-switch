@@ -30,6 +30,21 @@
     return kinds.indexOf(row.kind) !== -1;
   });
 
+  // An area needs two days, and a legend needs a kind with a value. Without
+  // them, a short text replaces the text that the chart needs JavaScript.
+  var days = {};
+  rows.forEach(function (row) {
+    days[row.date.getTime()] = true;
+  });
+  if (kinds.length === 0) {
+    area.textContent = "1か月の間、評価額が0円より大きい日がありません。";
+    return;
+  }
+  if (Object.keys(days).length < 2) {
+    area.textContent = "推移の図は、2日以上の記録があると出ます。";
+    return;
+  }
+
   var drawnWidth = 0;
 
   function draw() {
