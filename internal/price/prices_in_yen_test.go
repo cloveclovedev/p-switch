@@ -219,3 +219,43 @@ func TestPricesInYen_AtMostTwoQueries(t *testing.T) {
 	}
 	check()
 }
+
+func TestPricesInYen_DayInJapanTime(t *testing.T) {
+	p := newPricePages(t)
+	fund := p.insertAsset(t, "Example Fund", "EXF", PriceManual, 0)
+	p.insertPrice(t, fund, "2026-01-09", "10100", "JPY")
+	p.insertPrice(t, fund, "2026-01-10", "10200", "JPY")
+	stock := p.insertAsset(t, "Example US Stock", "EXUS", PriceExchange, 0)
+	p.insertPrice(t, stock, "2026-01-05", "100", "USD")
+	p.insertRate(t, "USD", "2026-01-09", "150")
+	p.insertRate(t, "USD", "2026-01-10", "152")
+
+	svc := NewService(NewStore(p.db))
+	for _, tc := range []struct {
+		on     time.Time
+		fund   string
+		fundOn string
+		stock  string
+	}{
+		// 14:00 UTC is 23:00 of the same day in Japan.
+		{time.Date(2026, 1, 9, 14, 0, 0, 0, time.UTC), "10100", "2026-01-09", "15000"},
+		// 15:00 UTC is 00:00 of the next day in Japan.
+		{time.Date(2026, 1, 9, 15, 0, 0, 0, time.UTC), "10200", "2026-01-10", "15200"},
+		{time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC), "10200", "2026-01-10", "15200"},
+	} {
+		got, err := svc.PricesInYen(t.Context(), tc.on)
+		if err != nil {
+			t.Fatalf("PricesInYen(%v) error = %v", tc.on, err)
+		}
+		checkYenPrice(t, got, fund, tc.fund, tc.fundOn, false)
+		checkYenPrice(t, got, stock, tc.stock, "2026-01-05", false)
+
+		one, ok, err := svc.PriceInYen(t.Context(), fund, tc.on)
+		if err != nil {
+			t.Fatalf("PriceInYen(%v) error = %v", tc.on, err)
+		}
+		if !ok || one.String() != tc.fund {
+			t.Errorf("PriceInYen(%v) = %s, %v, want %s", tc.on, one, ok, tc.fund)
+		}
+	}
+}
