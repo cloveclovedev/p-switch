@@ -1,7 +1,10 @@
 # The project name and the owner check of the local stack of this worktree.
 # A script sets root to the top directory of the worktree, then reads this
 # file with ".". The file sets project, and defines check_owner and compose.
+# It also sets worktree, ref, branch, owners, and owner.
 # It needs git; check_owner and compose need docker.
+
+: "${root:?set root to the top directory of the worktree before reading scripts/lib/stack.sh}"
 
 # The project name is p-switch-<branch>, in the characters that Compose and
 # Docker allow in every position between "p-switch-" and the "-app" of the image.
@@ -16,10 +19,11 @@ fi
 project="p-switch-$(printf '%s' "$branch" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')"
 
 # Two branches can give one project name. Never take over the containers of
-# another directory.
+# another directory. check_owner ends the calling script on an error, also
+# when docker ps fails.
 check_owner() {
   owners="$(docker ps --all --filter "label=com.docker.compose.project=$project" \
-    --format '{{.Label "com.docker.compose.project.working_dir"}}')"
+    --format '{{.Label "com.docker.compose.project.working_dir"}}')" || exit
   if [ -n "$owners" ]; then
     while IFS= read -r owner; do
       # One directory can have two paths that differ only in letter case.
