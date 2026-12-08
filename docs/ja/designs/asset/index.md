@@ -330,7 +330,7 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 
 ### ある日のすべての口座と資産の保有数量を、1つの問い合わせで読む
 
-評価額の計算は、ある日のすべての口座と資産の保有数量を使う。`Service.HoldingsOn`が、それを1つの問い合わせで読む（`PSW-ASSET-007`）。今はどの画面も呼ばない。
+評価額の計算は、ある日のすべての口座と資産の保有数量を使う。`Service.HoldingsOn`が、それを1つの問い合わせで読む（`PSW-ASSET-007`）。評価額の`internal/valuation`が呼ぶ（[評価額の設計](../valuation/index.md)）。今はどの画面も呼ばない。
 
 - `store.go`は、手動入力の画面と同じ定数`heldOnDay`に、`accounts`と`asset_definitions`を結ぶ。規則のSQLを写さない。
 - 1行は、口座と資産の組の1つである。口座のidと表示用の名前、資産の定義のid、表示用の名前、コード、資産の種類、保有数量と、その数量を出した保有記録の日付を持つ。日付は日本時間の日を、UTCの0時で持つ。

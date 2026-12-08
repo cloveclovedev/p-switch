@@ -1,0 +1,31 @@
+@startuml valuation-flow
+title How the valuation of a day is computed
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+database "PostgreSQL" as db
+
+package "internal/asset" {
+  [Service.HoldingsOn\n1 query] as holdingsOn
+}
+
+package "internal/price" {
+  [Service.PricesInYen\n2 queries] as pricesInYen
+}
+
+package "internal/valuation" #FFE0E0 {
+  [service.go\nService.On(day):\nday in Japan time] as on
+  [domain.go\nvalueOn:\nquantity 0: no position\nno price in yen: left out\nvalue = quantity x price in yen\ntotal = sum of the values,\nno rounding] as valueOn
+}
+
+[Valuation\nOn, Positions, Total,\nLeftOut, HasRecord] as result
+
+on --> holdingsOn : the day
+on --> pricesInYen : the day
+holdingsOn --> db : holding_records,\naccounts, asset_definitions
+pricesInYen --> db : prices,\nasset_definitions
+holdingsOn ..> on : quantity held of every\naccount and asset,\nzeros and accounts\nnot in use included
+pricesInYen ..> on : price in yen of\nevery asset with a price
+on --> valueOn
+valueOn --> result
+@enduml
