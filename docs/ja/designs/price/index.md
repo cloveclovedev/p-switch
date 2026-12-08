@@ -243,6 +243,13 @@ Status: Draft
 - 各資産は、その資産を基の資産とする推定の資産のidを、登録した順に持つ。`domain.go`の`newestPrices`が、同じ問い合わせの`estimate_base_id`から作る。推定の資産に保存した価格がなくても、基の資産はその推定の資産のidを持つ。
 - その日以前に価格を保存していない資産は、`newestPrices`が結果から除く。
 
+### 推定の資産ごとの係数の日付は、1つのSQLで読む
+
+`internal/price`の`Service.Coefficients`が、価格の取得方法が推定の資産の定義ごとに、id、表示用の名前、コード、係数を最後に更新した日（`estimate_coefficient_changed_on`）を、登録した順に返す。ダッシュボードの古い係数の警告（`PSW-VISUALIZATION-011`）が呼ぶ（[評価額の設計](../valuation/index.md)）。
+
+- `store.go`の`Coefficients`は、`asset_definitions`だけを1つの問い合わせで読む。資産の数によらない。
+- 推定の資産は、制約で必ず係数の日付を持つ。推定した価格がまだない資産も返す。
+
 ### 推定した価格は、ジョブ`estimate-prices`が1日1回保存する
 
 `cmd/p-switch`の`worker`のジョブ`estimate-prices`が、`internal/price`の`Service.SaveEstimates`を呼ぶ（`PSW-PRICE-011`）。時刻は設定の`[worker.jobs.estimate-prices]`の`times`で、今は`06:30`（日本時間）である。`daily-healthcheck`（`07:00`）より前なので、その日のpingが実行の結果を含む。
