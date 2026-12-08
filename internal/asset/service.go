@@ -305,6 +305,14 @@ func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, e
 	return s.store.HoldingsOn(ctx, japantime.Day(on))
 }
 
+// NewestRecords returns, with one query, each account that has a holding
+// record, with the date of its newest holding record and whether the account
+// is in use, in the order of the account id. An account without a holding
+// record is not in the list.
+func (s *Service) NewestRecords(ctx context.Context) ([]NewestRecord, error) {
+	return s.store.NewestRecords(ctx)
+}
+
 // HoldingsBetween returns the holdings of every account on each day from the
 // day of from to the day of to in Japan time, with one query. The days take
 // from and to as HoldingsOn takes its time. The holdings of each day are the
