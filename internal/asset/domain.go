@@ -525,6 +525,15 @@ func holdingsByDay(from, to time.Time, records []DayHolding) []HoldingsOnDay {
 	return days
 }
 
+// NewestRecord is an account that has a holding record, with the date of its
+// newest holding record.
+type NewestRecord struct {
+	Account Account
+	// HeldOn is the date of the newest holding record of the account, the day
+	// in Japan time, at midnight in UTC.
+	HeldOn time.Time
+}
+
 // AccountHoldings is the quantity held of each asset of one account on one
 // day.
 type AccountHoldings struct {

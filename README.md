@@ -7,8 +7,9 @@ place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
 
 It replaces the stopped Python project `mkuri/finance`. `web` shows the
-dashboard: today's total, its change from the day before and from a month
-before, the allocation, and the holdings. `web` also has the pages of accounts,
+dashboard: a warning on each account whose newest holding record is old,
+today's total, its change from the day before and from a month before, the
+allocation, and the holdings. `web` also has the pages of accounts,
 asset definitions, holding records, prices, and job runs, and answers its
 health checks. `worker` runs its jobs each day: it retrieves and estimates the
 prices. With `backup.inbox_dir`, it also dumps the database into that

@@ -529,6 +529,33 @@ func (s *Store) HoldingRecordsFor(ctx context.Context, from, to time.Time) ([]Da
 	return records, nil
 }
 
+// NewestRecords returns, with one query, each account that has a holding
+// record, with the date of its newest holding record, in the order of the
+// account id. The accounts that are not in use are in the list.
+func (s *Store) NewestRecords(ctx context.Context) ([]NewestRecord, error) {
+	const action = "list the newest holding record of each account"
+	rows, err := s.q.QueryContext(ctx, `SELECT a.id, a.name, a.update_method, a.in_use, max(h.held_on)
+		FROM accounts a JOIN holding_records h ON h.account_id = a.id
+		GROUP BY a.id
+		ORDER BY a.id`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var records []NewestRecord
+	for rows.Next() {
+		var r NewestRecord
+		if err := rows.Scan(&r.Account.ID, &r.Account.Name, &r.Account.UpdateMethod, &r.Account.InUse, &r.HeldOn); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		records = append(records, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return records, nil
+}
+
 // OldestHeldOn returns the date of the oldest holding record, with one
 // query. It reports false when no holding record exists.
 func (s *Store) OldestHeldOn(ctx context.Context) (time.Time, bool, error) {

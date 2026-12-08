@@ -22,6 +22,8 @@ Status: Draft
 - [価格](../../requirements/price/index.md)
   - `PSW-PRICE-001` 価格の取得方法（`PSW-PRICE-001.1`から`PSW-PRICE-001.4`）
   - `PSW-PRICE-012` 推定の係数の更新
+- [資産状況の可視化](../../requirements/visualization/index.md)
+  - `PSW-VISUALIZATION-006` 古い保有記録の警告（口座ごとの最も新しい保有記録の日付を読む部分）
 - [デプロイ](../../requirements/deploy/index.md)
   - `PSW-DEPLOY-002` マイグレーションを先に適用する
 
@@ -358,6 +360,15 @@ docker run --rm -e ATLAS_NO_UPDATE_NOTIFIER=true \
 
 - 数量0の保有記録と、使っていない口座の保有記録も数える。`HoldingsOn`と`HoldingsBetween`が、どちらもそれらを返すためである。
 - 保有記録が1つもないときは、日付がないことを返し、誤りにしない。
+
+### 口座ごとの最も新しい保有記録の日付を、1つの問い合わせで読む
+
+ダッシュボードの古い保有記録の警告（`PSW-VISUALIZATION-006`）は、口座ごとの最も新しい保有記録の日付を使う。`Service.NewestRecords`が、保有記録のある口座ごとに、id、表示用の名前、更新方法、使っているか、最も新しい保有記録の日付を、1つの問い合わせ（口座ごとの`max(held_on)`）で読む。
+
+- 使っていない口座も返す。警告を出すかは、ダッシュボードが決める。
+- 保有記録のない口座は返さない。`accounts`と`holding_records`を結合するためである。
+- 数量0の保有記録も数える。
+- 口座の数によらず、問い合わせは1つである。
 
 ### 保有記録の一覧で、手動入力の保有記録を1件ずつ編集し、削除する
 

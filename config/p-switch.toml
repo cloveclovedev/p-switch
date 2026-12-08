@@ -72,3 +72,12 @@ app_password_file = "/run/secrets/postgres_app_password"
 # dump-database: p-switch.dump. It has no default. Without it, export fails,
 # and dump-database writes nothing and succeeds. P_SWITCH_BACKUP_INBOX_DIR
 # sets the path.
+
+[dashboard]
+# The days after which the newest holding record of an account is old. The
+# dashboard then warns about the account, unless it is not in use. A date is
+# old when today minus the date, in Japan time, is more than the days. A
+# missing key takes the default: 2 for automatic retrieval and 35 for manual
+# entry.
+old_holding_record_days_automatic = 2
+old_holding_record_days_manual = 35
