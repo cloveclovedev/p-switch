@@ -4,18 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"database/sql/driver"
 	"fmt"
-	"net/url"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	pgxdecimal "github.com/jackc/pgx-shopspring-decimal"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/mkuri/p-switch/internal/asset"
 	"github.com/mkuri/p-switch/internal/core/database"
@@ -23,83 +17,35 @@ import (
 	"github.com/mkuri/p-switch/internal/price"
 )
 
-// countingConn counts the statements that it sends to the database.
-type countingConn struct {
-	driver.Conn
-	n *atomic.Int64
+// countingTracer counts the queries that the database receives.
+type countingTracer struct {
+	n atomic.Int64
 }
 
-func (c countingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *countingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	c.n.Add(1)
-	return c.Conn.(driver.QueryerContext).QueryContext(ctx, query, args)
+	return ctx
 }
 
-func (c countingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	c.n.Add(1)
-	return c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
-}
+func (c *countingTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-func (c countingConn) Prepare(query string) (driver.Stmt, error) {
-	c.n.Add(1)
-	return c.Conn.Prepare(query)
-}
-
-func (c countingConn) CheckNamedValue(v *driver.NamedValue) error {
-	return c.Conn.(driver.NamedValueChecker).CheckNamedValue(v)
-}
-
-// countingConnector gives connections that count their statements in n.
-type countingConnector struct {
-	driver.Connector
-	n *atomic.Int64
-}
-
-func (c countingConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	conn, err := c.Connector.Connect(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return countingConn{Conn: conn, n: c.n}, nil
-}
-
-// valuationDB is a migrated database, and the number of statements that the
+// valuationDB is a migrated database, and the number of queries that the
 // database received.
 type valuationDB struct {
 	db         *sql.DB
-	statements *atomic.Int64
+	statements *countingTracer
 }
 
-// newValuationDB starts a migrated database. It reads NUMERIC into
-// shopspring/decimal as database.Open does.
+// newValuationDB starts a migrated database that counts its queries.
 func newValuationDB(t *testing.T) *valuationDB {
 	t.Helper()
-	cfg := databasetest.StartMigrated(t, rand.Text())
-	password, err := database.ReadPassword(cfg.PasswordFile)
+	tracer := &countingTracer{}
+	db, err := database.OpenTraced(databasetest.StartMigrated(t, rand.Text()), 10*time.Second, tracer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := url.Values{
-		"host":    {cfg.Host},
-		"port":    {strconv.Itoa(cfg.Port)},
-		"dbname":  {cfg.Name},
-		"user":    {cfg.User},
-		"sslmode": {cfg.SSLMode},
-	}
-	conn, err := pgx.ParseConfig("postgres:///?" + strings.ReplaceAll(query.Encode(), "+", "%20"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn.Password = password
-	n := &atomic.Int64{}
-	db := sql.OpenDB(countingConnector{
-		Connector: stdlib.GetConnector(*conn, stdlib.OptionAfterConnect(func(_ context.Context, c *pgx.Conn) error {
-			pgxdecimal.Register(c.TypeMap())
-			return nil
-		})),
-		n: n,
-	})
 	t.Cleanup(func() { db.Close() })
-	return &valuationDB{db: db, statements: n}
+	return &valuationDB{db: db, statements: tracer}
 }
 
 // exec runs a statement that saves test data.
@@ -177,12 +123,12 @@ func (v *valuationDB) on(t *testing.T, s string) (Valuation, int64) {
 func (v *valuationDB) onTime(t *testing.T, d time.Time) (Valuation, int64) {
 	t.Helper()
 	svc := NewService(asset.NewService(asset.NewStore(v.db)), price.NewService(price.NewStore(v.db)))
-	before := v.statements.Load()
+	before := v.statements.n.Load()
 	got, err := svc.On(t.Context(), d)
 	if err != nil {
 		t.Fatalf("On(%v) error = %v", d, err)
 	}
-	return got, v.statements.Load() - before
+	return got, v.statements.n.Load() - before
 }
 
 // checkTotal checks the total of the valuation of each date.
@@ -348,7 +294,8 @@ func TestOn_SameQueriesForAnyNumber(t *testing.T) {
 	if many != empty {
 		t.Errorf("On sent %d statements for 4 accounts and 8 assets, and %d for none, want the same", many, empty)
 	}
-	if many == 0 || many > 3 {
-		t.Errorf("On sent %d statements, want 1 to 3", many)
+	// One query of HoldingsOn, and two of PricesInYen.
+	if many != 3 {
+		t.Errorf("On sent %d statements, want 3", many)
 	}
 }
