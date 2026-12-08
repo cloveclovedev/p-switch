@@ -29,3 +29,4 @@ IDの接頭辞は `PSW` である。カテゴリごとにディレクトリを�
 | `WORKER` | [workerの共通の動作](worker/index.md) | ジョブを動かす時刻、止まっていた間のジョブの扱い、実行の記録 |
 | `MONITOR` | [監視](monitor/index.md) | 実行の記録の画面、ジョブの結果の通知、ヘルスチェック |
 | `BACKUP` | [バックアップと復元](backup/index.md) | 毎日のダンプ、復元、失ってよいデータの量 |
+| `DEVELOPMENT` | [development環境](development/index.md) | 開発の機械で動かす環境で使うもの。見本のデータ |
