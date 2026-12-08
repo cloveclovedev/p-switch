@@ -551,13 +551,17 @@ func TestDashboard_ChangeNotAvailable(t *testing.T) {
 
 func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 	p := newDashboardPage(t)
-	// The clock of the bubble starts at 2000-01-01 00:00 UTC, which is
-	// 2000-01-01 in Japan time. One record of today gives one day of the
-	// trend.
-	first := p.insertAccount(t, "Example Bank")
-	firstFund := p.insertAsset(t, "Example Fund", "EXF")
-	p.insertHolding(t, first, firstFund, "2000-01-01", "1")
-	p.insertPrice(t, firstFund, "2000-01-01", "100")
+	// The empty page does not depend on the clock. It runs outside a
+	// synctest bubble, so that the bubble does not open the connections that
+	// the statements below reuse.
+	before := p.statements.Count()
+	if body := p.show(t); strings.Contains(body, "trend-data") {
+		t.Errorf("body = %q, want no data of the trend", body)
+	}
+	empty := p.statements.Count() - before
+	// count answers GET / on the clock of a synctest bubble, which starts at
+	// 2000-01-01 00:00 UTC, 2000-01-01 in Japan time. It returns the number
+	// of statements, and checks that the page has the data of the trend.
 	count := func() int64 {
 		t.Helper()
 		var n int64
@@ -571,7 +575,18 @@ func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 		})
 		return n
 	}
+	// One record of today gives one day of the trend.
+	first := p.insertAccount(t, "Example Bank")
+	firstFund := p.insertAsset(t, "Example Fund", "EXF")
+	p.insertHolding(t, first, firstFund, "2000-01-01", "1")
+	p.insertPrice(t, firstFund, "2000-01-01", "100")
 	one := count()
+	// Without a holding record, the trend reads only the oldest holding
+	// record, and skips the holdings and the two queries of the prices of
+	// the period.
+	if one-empty != 3 {
+		t.Errorf("GET / sent %d statements for 1 account, and %d for none, want 3 more", one, empty)
+	}
 	// Records from 1999-11-01 give the whole month from 1999-12-01, 32 days.
 	for i := range 4 {
 		account := p.insertAccount(t, fmt.Sprintf("Example Bank %d", i))
