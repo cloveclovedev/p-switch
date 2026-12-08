@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="Helvetica, Arial, sans-serif" font-size="12">
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#555"/></marker>
+    <marker id="r" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#d1495b"/></marker>
+  </defs>
+  <rect width="760" height="330" fill="#ffffff"/>
+  <text x="180" y="24" font-size="15" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="570" y="24" font-size="15" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="380" y1="10" x2="380" y2="320" stroke="#ccc" stroke-dasharray="4 4"/>
+
+  <!-- Before -->
+  <g fill="#f4f4f4" stroke="#888">
+    <rect x="20" y="45" width="160" height="44" rx="4"/>
+    <rect x="200" y="45" width="160" height="44" rx="4"/>
+    <rect x="20" y="105" width="160" height="44" rx="4"/>
+    <rect x="200" y="105" width="160" height="44" rx="4"/>
+  </g>
+  <text x="100" y="63" text-anchor="middle">internal/asset</text>
+  <text x="100" y="80" text-anchor="middle" fill="#555">own zone + japanDay</text>
+  <text x="280" y="63" text-anchor="middle">internal/valuation</text>
+  <text x="280" y="80" text-anchor="middle" fill="#555">own zone + japanDay</text>
+  <text x="100" y="123" text-anchor="middle">internal/price</text>
+  <text x="100" y="140" text-anchor="middle" fill="#555">own zone + today</text>
+  <text x="280" y="123" text-anchor="middle">internal/monitor</text>
+  <text x="280" y="140" text-anchor="middle" fill="#555">own zone</text>
+
+  <text x="20" y="190" font-weight="bold">Read by a time t</text>
+  <rect x="20" y="200" width="340" height="34" rx="4" fill="#f4f4f4" stroke="#888"/>
+  <text x="190" y="221" text-anchor="middle">HoldingsOn(t): the day of t in Japan time</text>
+  <rect x="20" y="244" width="340" height="34" rx="4" fill="#f4f4f4" stroke="#888"/>
+  <text x="190" y="265" text-anchor="middle">PricesInYen(t): the calendar day of t in its location</text>
+  <text x="190" y="302" text-anchor="middle" fill="#555">A time on a server in UTC can read another day.</text>
+
+  <!-- After -->
+  <g fill="#f4f4f4" stroke="#888">
+    <rect x="400" y="45" width="80" height="34" rx="4"/>
+    <rect x="490" y="45" width="80" height="34" rx="4"/>
+    <rect x="580" y="45" width="80" height="34" rx="4"/>
+    <rect x="670" y="45" width="80" height="34" rx="4"/>
+  </g>
+  <text x="440" y="66" text-anchor="middle">asset</text>
+  <text x="530" y="66" text-anchor="middle">valuation</text>
+  <text x="620" y="66" text-anchor="middle">price</text>
+  <text x="710" y="66" text-anchor="middle">monitor</text>
+  <g stroke="#d1495b" stroke-width="1.5" marker-end="url(#r)">
+    <line x1="440" y1="79" x2="520" y2="118"/>
+    <line x1="530" y1="79" x2="550" y2="118"/>
+    <line x1="620" y1="79" x2="600" y2="118"/>
+    <line x1="710" y1="79" x2="630" y2="118"/>
+  </g>
+  <rect x="450" y="120" width="240" height="44" rx="4" fill="#fde2e4" stroke="#d1495b" stroke-width="2"/>
+  <text x="570" y="138" text-anchor="middle" font-weight="bold">internal/core/japantime</text>
+  <text x="570" y="155" text-anchor="middle">Zone, Day(t), Today()</text>
+
+  <text x="400" y="190" font-weight="bold">Read by a time t</text>
+  <rect x="400" y="200" width="350" height="34" rx="4" fill="#f4f4f4" stroke="#888"/>
+  <text x="575" y="221" text-anchor="middle">HoldingsOn(t): the day of t in Japan time</text>
+  <rect x="400" y="244" width="350" height="34" rx="4" fill="#fde2e4" stroke="#d1495b" stroke-width="2"/>
+  <text x="575" y="265" text-anchor="middle">PricesInYen(t), PriceInYen: the day of t in Japan time</text>
+  <text x="575" y="302" text-anchor="middle" fill="#555">Both read the same day. Midnight in UTC stays its own day.</text>
+</svg>
