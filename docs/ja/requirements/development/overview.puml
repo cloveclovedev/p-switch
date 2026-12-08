@@ -1,0 +1,22 @@
+@startuml overview
+title DEVELOPMENT: sample data in the development environment
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "Developer" as dev
+node "Developer machine (development)" {
+  [scripts/up.sh] as up
+  [Sample data command] as sample
+  database "PostgreSQL\n(development)" as devdb
+  [Dashboard] as dash
+}
+node "Home server (production)" {
+  database "PostgreSQL\n(production)" as proddb
+}
+dev --> up : one command
+dev --> sample : one command
+sample --> devdb : replace all data,\ndates from today
+dash --> devdb : reads
+sample .[#red].> proddb : never
+@enduml
