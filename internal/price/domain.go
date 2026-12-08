@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -223,6 +224,49 @@ func (a assetOn) yenPrice(rateOn func(currency string) (decimal.NullDecimal, err
 		p.On, p.Estimated = a.Newest.On, a.Estimated
 	}
 	return p, true, nil
+}
+
+// DayPrices is the price in yen of one unit of every asset definition on one
+// day, as PricesInYen returns it for that day.
+type DayPrices struct {
+	// On is the day, at midnight in UTC.
+	On     time.Time
+	Prices map[int64]YenPrice
+}
+
+// periodPrice is a saved price of an asset, and whether it is estimated.
+type periodPrice struct {
+	Dated
+	Estimated bool
+}
+
+// assetPeriod is an asset definition with its saved prices of a period: the
+// newest price on or before the first day, and every price after the first
+// day up to the last day.
+type assetPeriod struct {
+	// asset holds the id, the price method, the price currency, and the
+	// price unit size. Its Newest is nil.
+	asset assetOn
+	// prices are in the order of the date, the oldest first.
+	prices []periodPrice
+}
+
+// on returns a as an asset definition with its newest price on or before
+// day. day is in the period of a.
+func (a assetPeriod) on(day time.Time) assetOn {
+	asset := a.asset
+	if i := newestOn(a.prices, day, func(p periodPrice) time.Time { return p.On }); i >= 0 {
+		p := a.prices[i]
+		asset.Newest, asset.Estimated = &p.Dated, p.Estimated
+	}
+	return asset
+}
+
+// newestOn returns the index of the last element of s with a date on or
+// before day, and -1 when no such element exists. s is in the order of the
+// date, the oldest first, and date returns the date of an element.
+func newestOn[T any](s []T, day time.Time, date func(T) time.Time) int {
+	return sort.Search(len(s), func(i int) bool { return date(s[i]).After(day) }) - 1
 }
 
 // InYen returns the price in yen of one unit of an asset with price, and

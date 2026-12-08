@@ -115,6 +115,51 @@ func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenP
 	return prices, nil
 }
 
+// PricesInYenBetween returns the prices in yen of every day from the day of
+// from to the day of to in Japan time, the oldest day first. A time at
+// midnight in UTC is its own day. The prices of each day are those of
+// PricesInYen on that day. It returns no day when to is before from. It reads
+// the database with two queries, whatever the number of days and of assets:
+// the assets with the prices that the days need, and the rates that the days
+// need.
+func (s *Service) PricesInYenBetween(ctx context.Context, from, to time.Time) ([]DayPrices, error) {
+	from, to = japantime.Day(from), japantime.Day(to)
+	if to.Before(from) {
+		return nil, nil
+	}
+	assets, err := s.store.AssetsBetween(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	rates, err := s.store.RatesBetween(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	var days []DayPrices
+	for on := from; !on.After(to); on = on.AddDate(0, 0, 1) {
+		rateOn := func(currency string) (decimal.NullDecimal, error) {
+			r := rates[currency]
+			i := newestOn(r, on, func(d Dated) time.Time { return d.On })
+			if i < 0 {
+				return decimal.NullDecimal{}, nil
+			}
+			return decimal.NewNullDecimal(r[i].Value), nil
+		}
+		prices := make(map[int64]YenPrice, len(assets))
+		for _, a := range assets {
+			p, ok, err := a.on(on).yenPrice(rateOn)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				prices[a.asset.ID] = p
+			}
+		}
+		days = append(days, DayPrices{On: on, Prices: prices})
+	}
+	return days, nil
+}
+
 // SaveEstimates saves the estimated price of today in Japan time of each
 // asset definition with the price method estimate. The price is the price in
 // yen of one unit of the base asset on today times the coefficient, in yen, with the

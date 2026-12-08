@@ -316,6 +316,83 @@ func (s *Store) AssetsOn(ctx context.Context, on time.Time) ([]assetOn, error) {
 	return assets, nil
 }
 
+// AssetsBetween returns every asset definition, in the order of
+// registration, with its saved prices that the days from to to need: the
+// price of the newest date on or before from, and every price after from up
+// to to. It reads them with one query, whatever the number of days and of
+// assets.
+func (s *Store) AssetsBetween(ctx context.Context, from, to time.Time) ([]assetPeriod, error) {
+	action := fmt.Sprintf("list the prices of the asset definitions from %s to %s",
+		from.Format(time.DateOnly), to.Format(time.DateOnly))
+	rows, err := s.q.QueryContext(ctx, `SELECT d.id, d.price_method, coalesce(d.price_currency, ''),
+		d.price_unit_size, p.value, p.currency, p.priced_on, p.estimate_base_id IS NOT NULL
+		FROM asset_definitions d
+		LEFT JOIN LATERAL (
+			(SELECT value, currency, priced_on, estimate_base_id FROM prices
+				WHERE asset_definition_id = d.id AND priced_on <= $1
+				ORDER BY priced_on DESC LIMIT 1)
+			UNION ALL
+			(SELECT value, currency, priced_on, estimate_base_id FROM prices
+				WHERE asset_definition_id = d.id AND priced_on > $1 AND priced_on <= $2)
+		) p ON true
+		ORDER BY d.id, p.priced_on`, from.Format(time.DateOnly), to.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var assets []assetPeriod
+	for rows.Next() {
+		a, err := scanAssetOn(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		if n := len(assets); n == 0 || assets[n-1].asset.ID != a.ID {
+			asset := a
+			asset.Newest, asset.Estimated = nil, false
+			assets = append(assets, assetPeriod{asset: asset})
+		}
+		if a.Newest != nil {
+			last := &assets[len(assets)-1]
+			last.prices = append(last.prices, periodPrice{Dated: *a.Newest, Estimated: a.Estimated})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return assets, nil
+}
+
+// RatesBetween returns the rates that the days from to to need, by the
+// currency: the rate of the newest date on or before from, and every rate
+// after from up to to, the oldest first. A currency without such a rate has
+// no entry. It reads them with one query, whatever the number of days and of
+// currencies.
+func (s *Store) RatesBetween(ctx context.Context, from, to time.Time) (map[string][]Dated, error) {
+	action := fmt.Sprintf("list the rates from %s to %s", from.Format(time.DateOnly), to.Format(time.DateOnly))
+	rows, err := s.q.QueryContext(ctx, `SELECT * FROM (`+newestRates("")+`) r
+		UNION ALL
+		SELECT target_currency, value, currency, priced_on FROM prices
+			WHERE target_currency IS NOT NULL AND priced_on > $1 AND priced_on <= $2
+		ORDER BY 1, 4`, from.Format(time.DateOnly), to.Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	rates := map[string][]Dated{}
+	for rows.Next() {
+		var c string
+		var d Dated
+		if err := rows.Scan(&c, &d.Value, &d.Currency, &d.On); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		rates[c] = append(rates[c], d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return rates, nil
+}
+
 // RateOn returns the price in yen of one unit of currency with the newest
 // date on or before on. The result is not valid when no such rate exists.
 func (s *Store) RateOn(ctx context.Context, currency string, on time.Time) (decimal.NullDecimal, error) {
