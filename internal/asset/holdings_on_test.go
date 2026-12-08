@@ -122,13 +122,41 @@ func TestHoldingsOn_EveryAccountAndAsset(t *testing.T) {
 	if count != 1 {
 		t.Errorf("HoldingsOn sent %d statements, want 1", count)
 	}
-	if len(got) == 5 {
-		want := DayHolding{AccountID: exchange, AccountName: "Sample Exchange", AssetID: coin, AssetName: "Coin B",
-			AssetCode: "CB01", Kind: KindCrypto, Quantity: decimal.RequireFromString("0.125"),
-			HeldOn: time.Date(2020, 1, 5, 0, 0, 0, 0, time.UTC)}
-		if g := got[3]; g.AccountName != want.AccountName || g.AssetName != want.AssetName || g.AssetCode != want.AssetCode ||
-			g.Kind != want.Kind || !g.HeldOn.Equal(want.HeldOn) {
-			t.Errorf("HoldingsOn(2020-01-31)[3] = %+v, want %+v", g, want)
+	want := DayHolding{AccountID: exchange, AccountName: "Sample Exchange", AssetID: coin, AssetName: "Coin B",
+		AssetCode: "CB01", Kind: KindCrypto, Quantity: decimal.RequireFromString("0.125"),
+		HeldOn: time.Date(2020, 1, 5, 0, 0, 0, 0, time.UTC)}
+	if g := got[3]; g.AccountID != want.AccountID || g.AccountName != want.AccountName || g.AssetID != want.AssetID ||
+		g.AssetName != want.AssetName || g.AssetCode != want.AssetCode || g.Kind != want.Kind ||
+		!g.Quantity.Equal(want.Quantity) || !g.HeldOn.Equal(want.HeldOn) {
+		t.Errorf("HoldingsOn(2020-01-31)[3] = %+v, want %+v", g, want)
+	}
+}
+
+func TestHoldingsOn_DayInJapanTime(t *testing.T) {
+	p := newAccountPages(t)
+	account := p.register(t, "Example Bank", UpdateManual)
+	fund := p.registerAsset(t, assetForm(FieldName, "Fund A", FieldCode, "FA01"))
+	p.insertHolding(t, account, fund, "2020-01-10", "1.5")
+	p.insertHolding(t, account, fund, "2020-01-11", "2")
+
+	service := NewService(NewStore(p.db))
+	for _, tc := range []struct {
+		on   time.Time
+		want string
+	}{
+		// 14:59 UTC is 23:59 of the same day in Japan.
+		{time.Date(2020, 1, 10, 14, 59, 0, 0, time.UTC), "1.5"},
+		// 15:00 UTC is 00:00 of the next day in Japan.
+		{time.Date(2020, 1, 10, 15, 0, 0, 0, time.UTC), "2"},
+		{time.Date(2020, 1, 11, 0, 30, 0, 0, japan), "2"},
+		{time.Date(2020, 1, 10, 0, 0, 0, 0, time.UTC), "1.5"},
+	} {
+		got, err := service.HoldingsOn(t.Context(), tc.on)
+		if err != nil {
+			t.Fatalf("HoldingsOn(%v) error = %v", tc.on, err)
+		}
+		if len(got) != 1 || !got[0].Quantity.Equal(decimal.RequireFromString(tc.want)) {
+			t.Errorf("HoldingsOn(%v) = %+v, want the quantity %s", tc.on, got, tc.want)
 		}
 	}
 }
