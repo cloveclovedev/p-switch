@@ -50,7 +50,8 @@ func (s *Service) On(ctx context.Context, on time.Time) (Valuation, error) {
 }
 
 // Today returns the valuation of today in Japan time, as On does, with the
-// changes of its total from the day before and from a month before. It
+// changes of its total from the day before and from a month before, and the
+// allocation of today by asset, by account, and by asset kind. It
 // computes each earlier day as On does, so it sends three times the queries
 // of On, for any number of accounts and assets. The three days do not share
 // one transaction, so a save between them can show in some days only, and a
@@ -73,5 +74,6 @@ func (s *Service) Today(ctx context.Context) (TodayValuation, error) {
 		Valuation:       today,
 		FromDayBefore:   changeFrom(before, today),
 		FromMonthBefore: changeFrom(monthAgo, today),
+		Allocation:      allocate(today),
 	}, nil
 }

@@ -319,6 +319,12 @@ func TestToday_ChangesFromEarlierDays(t *testing.T) {
 				t.Errorf("%s = %+v, want %s from %s", c.name, c.got, c.amount, c.from)
 			}
 		}
+		// The allocation is of today only, and adds no query.
+		for _, items := range [][]Item{got.Allocation.ByAsset, got.Allocation.ByAccount, got.Allocation.ByKind} {
+			if len(items) != 1 || items[0].Value.String() != "552.5" || items[0].Share.String() != "100" {
+				t.Errorf("Allocation = %+v, want one item of 552.5 and 100", got.Allocation)
+			}
+		}
 		// Three days of three queries each.
 		if n := v.statements.Count() - before; n != 9 {
 			t.Errorf("Today sent %d statements, want 9", n)

@@ -153,3 +153,99 @@ func TestChangeFrom(t *testing.T) {
 		}
 	}
 }
+
+// held returns a holding of the asset id in the account with names, the asset
+// kind, and the quantity q.
+func held(account int64, accountName string, id int64, assetName string, kind asset.Kind, q string) asset.DayHolding {
+	h := holding(account, id, q)
+	h.AccountName, h.AssetName, h.AssetCode, h.Kind = accountName, assetName, assetName+" Code", kind
+	return h
+}
+
+// checkItems checks the name, the code, the value, and the share of each item.
+func checkItems(t *testing.T, view string, got []Item, want [][4]string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%s = %+v, want %d items", view, got, len(want))
+	}
+	for i, w := range want {
+		g := got[i]
+		if g.Name != w[0] || g.Code != w[1] || g.Value.String() != w[2] || g.Share.String() != w[3] {
+			t.Errorf("%s[%d] = %s %q %s %s, want %s %q %s %s", view, i, g.Name, g.Code, g.Value, g.Share, w[0], w[1], w[2], w[3])
+		}
+	}
+}
+
+func TestAllocate(t *testing.T) {
+	v := valueOn(testDay, []asset.DayHolding{
+		held(1, "Example Bank", 10, "Example Fund", asset.KindStock, "2"),
+		held(1, "Example Bank", 11, "Example Bond", asset.KindBond, "1"),
+		held(2, "Example Broker", 10, "Example Fund", asset.KindStock, "1"),
+		held(2, "Example Broker", 12, "Example Stock", asset.KindStock, "3"),
+		held(2, "Example Broker", 13, "Example Coin", asset.KindCrypto, "5"),
+	}, map[int64]price.YenPrice{10: yen("150"), 11: yen("100"), 12: yen("50")})
+	a := allocate(v)
+	// The values are 300, 100, 150, and 150. The coin has no price and is
+	// left out, so the total is 700.
+	if got := v.Total.String(); got != "700" {
+		t.Fatalf("Total = %s, want 700", got)
+	}
+	for _, view := range []struct {
+		name  string
+		items []Item
+	}{{"ByAsset", a.ByAsset}, {"ByAccount", a.ByAccount}, {"ByKind", a.ByKind}} {
+		sum := decimal.Zero
+		for _, it := range view.items {
+			sum = sum.Add(it.Value)
+		}
+		if !sum.Equal(v.Total) {
+			t.Errorf("sum of %s = %s, want the total %s", view.name, sum, v.Total)
+		}
+	}
+	// The shares are the value × 100 / 700, computed by hand to 16 decimal
+	// places.
+	checkItems(t, "ByAsset", a.ByAsset, [][4]string{
+		{"Example Fund", "Example Fund Code", "450", "64.2857142857142857"},
+		{"Example Stock", "Example Stock Code", "150", "21.4285714285714286"},
+		{"Example Bond", "Example Bond Code", "100", "14.2857142857142857"},
+	})
+	checkItems(t, "ByAccount", a.ByAccount, [][4]string{
+		{"Example Bank", "", "400", "57.1428571428571429"},
+		{"Example Broker", "", "300", "42.8571428571428571"},
+	})
+	checkItems(t, "ByKind", a.ByKind, [][4]string{
+		{"株式", "", "600", "85.7142857142857143"},
+		{"債券", "", "100", "14.2857142857142857"},
+	})
+}
+
+func TestAllocate_ShareOfUnroundedValues(t *testing.T) {
+	v := valueOn(testDay, []asset.DayHolding{
+		held(1, "Example Bank", 10, "Example Fund", asset.KindStock, "1"),
+		held(2, "Example Broker", 11, "Example Bond", asset.KindBond, "2"),
+	}, map[int64]price.YenPrice{10: yen("100.4"), 11: yen("100.2")})
+	// 100.4 × 100 / 300.8. The rounded values give 100 × 100 / 301 = 33.22.
+	checkItems(t, "ByAccount", allocate(v).ByAccount, [][4]string{
+		{"Example Broker", "", "200.4", "66.6223404255319149"},
+		{"Example Bank", "", "100.4", "33.3776595744680851"},
+	})
+}
+
+func TestAllocate_ZeroTotalAndSameValues(t *testing.T) {
+	v := valueOn(testDay, []asset.DayHolding{
+		held(1, "Example Bank", 11, "Example Bond", asset.KindBond, "1"),
+		held(1, "Example Bank", 10, "Example Fund", asset.KindStock, "1"),
+	}, map[int64]price.YenPrice{10: yen("0"), 11: yen("0")})
+	// Items of the same value keep the order of their first position.
+	checkItems(t, "ByAsset", allocate(v).ByAsset, [][4]string{
+		{"Example Bond", "Example Bond Code", "0", "0"},
+		{"Example Fund", "Example Fund Code", "0", "0"},
+	})
+}
+
+func TestAllocate_NoPosition(t *testing.T) {
+	a := allocate(valueOn(testDay, nil, nil))
+	if a.ByAsset != nil || a.ByAccount != nil || a.ByKind != nil {
+		t.Errorf("allocate without positions = %+v, want no item", a)
+	}
+}
