@@ -304,6 +304,14 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 	return AccountHoldings{Account: a, On: on, Today: now, Holdings: holdings}, nil, nil
 }
 
+// HoldingsOn returns the quantity held of each asset of every account on the
+// day on, at midnight in UTC, with one query. It includes the quantities of
+// 0 and the accounts that are not in use. The order is the account id, then
+// the asset definition id.
+func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, error) {
+	return s.store.HoldingsOn(ctx, on)
+}
+
 // SaveHoldings saves the holding records of manual entry of the account with
 // id that in describes, and returns their date. It saves the changed
 // quantities of the listed assets and the added asset in one transaction. A
