@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -298,4 +299,45 @@ func TestOn_SameQueriesForAnyNumber(t *testing.T) {
 	if many != 3 {
 		t.Errorf("On sent %d statements, want 3", many)
 	}
+}
+
+func TestToday_ChangesFromEarlierDays(t *testing.T) {
+	v := newValuationDB(t)
+	account := v.insertAccount(t, "Example Bank", true)
+	fund := v.insertAsset(t, "Example Fund", "EXF", "JPY")
+	v.insertHolding(t, account, fund, "1999-12-01", "4")
+	v.insertHolding(t, account, fund, "1999-12-31", "5")
+	v.insertPrice(t, fund, "1999-12-01", "100.25", "JPY")
+	v.insertPrice(t, fund, "2000-01-01", "110.5", "JPY")
+	svc := NewService(asset.NewService(asset.NewStore(v.db)), price.NewService(price.NewStore(v.db)))
+
+	synctest.Test(t, func(t *testing.T) {
+		// The clock of the bubble starts at 2000-01-01 00:00 UTC, which is
+		// 2000-01-01 09:00 in Japan time.
+		before := v.statements.n.Load()
+		got, err := svc.Today(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Today: 5 × 110.5. The day before: 5 × 100.25. A month before: 4 × 100.25.
+		if got.On.Format(time.DateOnly) != "2000-01-01" || got.Total.String() != "552.5" {
+			t.Errorf("Today = %s on %v, want 552.5 on 2000-01-01", got.Total, got.On)
+		}
+		for _, c := range []struct {
+			name         string
+			got          Change
+			from, amount string
+		}{
+			{"FromDayBefore", got.FromDayBefore, "1999-12-31", "51.25"},
+			{"FromMonthBefore", got.FromMonthBefore, "1999-12-01", "151.5"},
+		} {
+			if c.got.From.Format(time.DateOnly) != c.from || c.got.Amount.String() != c.amount || !c.got.Available {
+				t.Errorf("%s = %+v, want %s from %s", c.name, c.got, c.amount, c.from)
+			}
+		}
+		// Three days of three queries each.
+		if n := v.statements.n.Load() - before; n != 9 {
+			t.Errorf("Today sent %d statements, want 9", n)
+		}
+	})
 }
