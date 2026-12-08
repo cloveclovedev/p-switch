@@ -19,10 +19,10 @@
 {{if .Allocation}}<section aria-labelledby="allocation-heading" class="my-4">
 <h2 id="allocation-heading">今日の配分</h2>
 {{range .Allocation}}<h3 class="mt-4 font-bold">{{.Heading}}</h3>
-<table id="{{.ID}}" class="my-2 text-left">
+<table id="{{.ID}}" class="my-2 w-full text-left">
 <thead><tr class="border-b"><th class="py-2 pr-4">{{.Column}}</th><th class="py-2 pr-4 text-right">評価額</th><th class="py-2 text-right">割合</th></tr></thead>
 <tbody>
-{{range .Items}}<tr class="border-b"><td class="py-2 pr-4">{{.Name}}{{if .Code}}（<code>{{.Code}}</code>）{{end}}</td><td class="py-2 pr-4 text-right tabular-nums">{{.Value}}</td><td class="py-2 text-right whitespace-nowrap tabular-nums">{{.Share}}</td></tr>
+{{range .Items}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}{{if .Code}}（<code>{{.Code}}</code>）{{end}}</td><td class="py-2 pr-4 text-right tabular-nums">{{.Value}}</td><td class="py-2 text-right whitespace-nowrap tabular-nums">{{.Share}}</td></tr>
 {{end}}</tbody>
 </table>
 {{end}}</section>
