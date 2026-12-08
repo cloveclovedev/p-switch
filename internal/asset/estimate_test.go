@@ -14,6 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 const (
@@ -65,9 +67,9 @@ func TestAssetPages_Estimate(t *testing.T) {
 
 	t.Run("register", func(t *testing.T) {
 		const coefficient = "0.12345678901234567891"
-		before := time.Now().In(japan)
+		before := time.Now().In(japantime.Zone)
 		id := p.registerAsset(t, estimateForm(base, " "+coefficient+" ", FieldName, "Estimated Fund", FieldCode, "EF01"))
-		after := time.Now().In(japan)
+		after := time.Now().In(japantime.Zone)
 
 		got := p.assetRow(t, id)
 		changedOn := day(before.Date())

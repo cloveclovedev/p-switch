@@ -13,10 +13,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
-)
 
-// japan is the time zone of Japan, which has no daylight saving time.
-var japan = time.FixedZone("JST", 9*60*60)
+	"github.com/mkuri/p-switch/internal/core/japantime"
+)
 
 // ErrNotFound means that no asset definition has the id. The price pages
 // also return it for an asset with the price method fixed, which has no saved
@@ -131,7 +130,7 @@ func (p Price) Editable() bool {
 
 // RecordedAtJapan is the time of saving of p in Japan time, to the minute.
 func (p Price) RecordedAtJapan() string {
-	return p.RecordedAt.In(japan).Format("2006-01-02 15:04")
+	return p.RecordedAt.In(japantime.Zone).Format("2006-01-02 15:04")
 }
 
 // AssetPrices is every price of one asset.

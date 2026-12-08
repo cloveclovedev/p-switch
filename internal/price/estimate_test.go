@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // todayText is the day in Japan time, as a date.
 func todayText() string {
-	return today().Format(time.DateOnly)
+	return japantime.Today().Format(time.DateOnly)
 }
 
 // saveEstimates runs the estimate once and fails the test on an error.

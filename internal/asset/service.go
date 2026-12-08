@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // Service registers, edits, marks, and deletes the accounts, and registers,
@@ -77,21 +79,6 @@ func nameTaken(err error) (FieldErrors, error) {
 		return FieldErrors{FieldName: "この表示用の名前は、ほかの口座が使っています。"}, nil
 	}
 	return nil, err
-}
-
-// japan is the time zone of Japan, which has no daylight saving time.
-var japan = time.FixedZone("JST", 9*60*60)
-
-// today returns the day in Japan time, at midnight in UTC.
-func today() time.Time {
-	return japanDay(time.Now())
-}
-
-// japanDay returns the day of t in Japan time, at midnight in UTC. It keeps a
-// time at midnight in UTC on its day.
-func japanDay(t time.Time) time.Time {
-	y, m, d := t.In(japan).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // AssetDefinitions returns every asset definition in the order of
@@ -169,7 +156,7 @@ func (s *Service) saveAsset(ctx context.Context, id int64, in AssetInput) (Field
 			}
 			d.CoefficientChangedOn = old.CoefficientChangedOn
 			if old.PriceMethod != PriceEstimate || !old.Coefficient.Equal(d.Coefficient) {
-				d.CoefficientChangedOn = today()
+				d.CoefficientChangedOn = japantime.Today()
 			}
 		}
 		if id == 0 {
@@ -298,7 +285,7 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 	if err != nil {
 		return AccountHoldings{}, nil, err
 	}
-	now := today()
+	now := japantime.Today()
 	on, msg := parseDate(date, now)
 	if msg != "" {
 		return AccountHoldings{Account: a, Today: now}, FieldErrors{FieldDate: msg}, nil
@@ -315,7 +302,7 @@ func (s *Service) Holdings(ctx context.Context, id int64, date string) (AccountH
 // own day. It includes the quantities of 0 and the accounts that are not in
 // use. The order is the account id, then the asset definition id.
 func (s *Service) HoldingsOn(ctx context.Context, on time.Time) ([]DayHolding, error) {
-	return s.store.HoldingsOn(ctx, japanDay(on))
+	return s.store.HoldingsOn(ctx, japantime.Day(on))
 }
 
 // SaveHoldings saves the holding records of manual entry of the account with
@@ -354,7 +341,7 @@ func (s *Service) SaveHoldings(ctx context.Context, id int64, in HoldingsInput) 
 			msg  string
 			held []Holding
 		)
-		if on, msg = parseDate(in.Date, today()); msg == "" {
+		if on, msg = parseDate(in.Date, japantime.Today()); msg == "" {
 			if held, err = st.Holdings(ctx, id, on); err != nil {
 				return err
 			}

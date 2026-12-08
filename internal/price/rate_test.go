@@ -8,6 +8,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // savedRate is one saved rate of a currency, as the table holds it.
@@ -110,7 +112,7 @@ func TestRetrievePrices_AsksForTheRateOfEachCurrencyOtherThanYenOnce(t *testing.
 }
 
 func TestRetrievePrices_FailureOfOneRate(t *testing.T) {
-	tomorrow := today().AddDate(0, 0, 1).Format(time.DateOnly)
+	tomorrow := japantime.Today().AddDate(0, 0, 1).Format(time.DateOnly)
 	for _, tt := range []struct {
 		name     string
 		rates    Rates
@@ -205,7 +207,7 @@ func TestRetrievePrices_RunsReplaceTheRateAndManualRateStays(t *testing.T) {
 	p := newPricePages(t)
 	p.insertSourced(t, "EXE", "yahoo_finance", "USD")
 	day := yesterdayText()
-	before := today().AddDate(0, 0, -2).Format(time.DateOnly)
+	before := japantime.Today().AddDate(0, 0, -2).Format(time.DateOnly)
 	p.insertRate(t, "USD", before, "149")
 	listed := newFakeSource(map[string]fakeQuote{"EXE": {Value: "321.5", On: day}})
 	rates := newFakeSource(map[string]fakeQuote{"USD": {Value: "150", On: day}})
@@ -260,7 +262,7 @@ func TestCallRates_WaitsAndCallsAgain(t *testing.T) {
 			"USD": {{Err: waitError{30 * time.Second}}, {Value: "150"}},
 		})
 
-		rates, failures, err := callRates(t.Context(), Rates{Name: "yahoo_finance", Source: src}, []string{"USD"}, today())
+		rates, failures, err := callRates(t.Context(), Rates{Name: "yahoo_finance", Source: src}, []string{"USD"}, japantime.Today())
 		if err != nil {
 			t.Fatalf("callRates = %v, want nil", err)
 		}
@@ -285,7 +287,7 @@ func TestCallRates_WaitAboveTheLimitFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		src := newAnsweringRates(map[string][]answer{"USD": {{Err: waitError{61 * time.Second}}}})
 
-		rates, failures, err := callRates(t.Context(), Rates{Name: "yahoo_finance", Source: src}, []string{"USD"}, today())
+		rates, failures, err := callRates(t.Context(), Rates{Name: "yahoo_finance", Source: src}, []string{"USD"}, japantime.Today())
 		if err != nil {
 			t.Fatalf("callRates = %v, want nil", err)
 		}
@@ -305,7 +307,7 @@ func TestCallRates_SecondRequestToWaitFails(t *testing.T) {
 			"USD": {{Err: waitError{10 * time.Second}}, {Err: waitError{10 * time.Second}}},
 		})
 
-		rates, failures, err := callRates(t.Context(), namedRates(src), []string{"USD"}, today())
+		rates, failures, err := callRates(t.Context(), namedRates(src), []string{"USD"}, japantime.Today())
 		if err != nil {
 			t.Fatalf("callRates = %v, want nil", err)
 		}

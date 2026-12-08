@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // countingQuerier counts the statements that it sends to q.
@@ -148,7 +150,7 @@ func TestHoldingsOn_DayInJapanTime(t *testing.T) {
 		{time.Date(2020, 1, 10, 14, 59, 0, 0, time.UTC), "1.5"},
 		// 15:00 UTC is 00:00 of the next day in Japan.
 		{time.Date(2020, 1, 10, 15, 0, 0, 0, time.UTC), "2"},
-		{time.Date(2020, 1, 11, 0, 30, 0, 0, japan), "2"},
+		{time.Date(2020, 1, 11, 0, 30, 0, 0, japantime.Zone), "2"},
 		{time.Date(2020, 1, 10, 0, 0, 0, 0, time.UTC), "1.5"},
 	} {
 		got, err := service.HoldingsOn(t.Context(), tc.on)

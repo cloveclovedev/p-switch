@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // fakeQuote is what the fake source returns for one code. An empty On gives
@@ -55,7 +57,7 @@ func (f *fakeSource) Latest(ctx context.Context, code, currency string) (decimal
 		panic(err)
 	}
 	// A source gives the date in its own time zone.
-	return decimal.RequireFromString(q.Value), time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, japan), nil
+	return decimal.RequireFromString(q.Value), time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, japantime.Zone), nil
 }
 
 // RateInYen gives the made-up rate of currency as the quote of the code
@@ -88,7 +90,7 @@ func (p *pricePages) retrieveWithRates(ctx context.Context, sources map[string]S
 
 // yesterdayText is the day before today in Japan time, as a date.
 func yesterdayText() string {
-	return today().AddDate(0, 0, -1).Format(time.DateOnly)
+	return japantime.Today().AddDate(0, 0, -1).Format(time.DateOnly)
 }
 
 func TestRetrievePrices_SavesTheNAVAsItIs(t *testing.T) {
@@ -125,7 +127,7 @@ func TestRetrievePrices_FailureOfOneAsset(t *testing.T) {
 	unknown := p.insertSourced(t, "EXE", "yahoo_finance", "USD")
 	p.insertPrice(t, failing, "2026-01-05", "10000", "JPY")
 	day := yesterdayText()
-	tomorrow := today().AddDate(0, 0, 1).Format(time.DateOnly)
+	tomorrow := japantime.Today().AddDate(0, 0, 1).Format(time.DateOnly)
 	funds := newFakeSource(map[string]fakeQuote{
 		"EXF1": {Value: "12000", On: day},
 		"EXF2": {Err: errors.New("made-up service unavailable")},

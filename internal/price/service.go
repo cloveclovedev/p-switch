@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // Service reads the prices, and saves the prices of manual entry, the
@@ -21,12 +23,6 @@ type Service struct {
 // NewService returns a service that reads from store.
 func NewService(store *Store) *Service {
 	return &Service{store: store}
-}
-
-// today returns the day in Japan time, at midnight in UTC.
-func today() time.Time {
-	y, m, d := time.Now().In(japan).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Assets returns every asset definition except the price method fixed, in
@@ -126,7 +122,7 @@ func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenP
 // value. It saves every price in one transaction, and saves nothing when ctx
 // ends before the commit.
 func (s *Service) SaveEstimates(ctx context.Context) error {
-	on := today()
+	on := japantime.Today()
 	return s.store.InTx(ctx, func(st *Store) error {
 		estimates, err := st.LockEstimates(ctx)
 		if err != nil {
@@ -193,7 +189,7 @@ func (s *Service) RetrievePrices(ctx context.Context, sources map[string]Source,
 	if err != nil {
 		return err
 	}
-	on := today()
+	on := japantime.Today()
 	prices, called, failures, err := callSources(ctx, sources, assets, on)
 	if err != nil {
 		return err
