@@ -50,7 +50,12 @@ jobs:
         if: steps.module.outputs.present == 'true'
         run: go vet ./...
       # The database tests start a throwaway PostgreSQL in Docker, which the
-      # runner provides.
+      # runner provides. Ryuk, the cleanup container of Testcontainers, stays
+      # off: its image has a tag only and no setting for a digest, the tests
+      # remove their own containers, and the runner is thrown away after the
+      # job.
       - name: go test
         if: steps.module.outputs.present == 'true'
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: go test -race ./...
