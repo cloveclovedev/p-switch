@@ -74,18 +74,47 @@ func priceInYen(ctx context.Context, st *Store, id int64, on time.Time) (decimal
 	if err != nil {
 		return decimal.Decimal{}, false, err
 	}
-	price, ok := a.Price()
-	if !ok {
-		return decimal.Decimal{}, false, nil
+	p, ok, err := a.yenPrice(func(currency string) (decimal.NullDecimal, error) {
+		return st.RateOn(ctx, currency, on)
+	})
+	return p.Value, ok, err
+}
+
+// PricesInYen returns the price in yen of one unit of every asset definition
+// on the day on, by the id of the asset definition. Each price follows the
+// rules of PriceInYen, and holds the date of the saved price that it uses and
+// whether that saved price is estimated. An asset with the price method fixed
+// has a price without a date. An asset without a price in yen has no entry,
+// and gives no error. It reads the database with two queries, whatever the
+// number of assets: the assets with their newest prices, and the newest rate
+// of each currency.
+func (s *Service) PricesInYen(ctx context.Context, on time.Time) (map[int64]YenPrice, error) {
+	assets, err := s.store.AssetsOn(ctx, on)
+	if err != nil {
+		return nil, err
 	}
-	var rate decimal.NullDecimal
-	if price.Currency != yen {
-		if rate, err = st.RateOn(ctx, price.Currency, on); err != nil {
-			return decimal.Decimal{}, false, err
+	rates, err := s.store.RatesOn(ctx, on)
+	if err != nil {
+		return nil, err
+	}
+	rateOn := func(currency string) (decimal.NullDecimal, error) {
+		r, ok := rates[currency]
+		if !ok {
+			return decimal.NullDecimal{}, nil
+		}
+		return decimal.NewNullDecimal(r), nil
+	}
+	prices := make(map[int64]YenPrice, len(assets))
+	for _, a := range assets {
+		p, ok, err := a.yenPrice(rateOn)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			prices[a.ID] = p
 		}
 	}
-	yenPrice, ok := InYen(price, rate, a.UnitSize)
-	return yenPrice, ok, nil
+	return prices, nil
 }
 
 // SaveEstimates saves the estimated price of today in Japan time of each

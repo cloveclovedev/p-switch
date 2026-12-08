@@ -156,15 +156,30 @@ type Quote struct {
 	Currency string
 }
 
+// YenPrice is the price in yen of one unit of an asset on a day.
+type YenPrice struct {
+	Value decimal.Decimal
+	// On is the date of the saved price that Value uses, at midnight in UTC.
+	// It is zero for an asset with the price method fixed, which uses no
+	// saved price.
+	On time.Time
+	// Estimated reports whether the saved price that Value uses is an
+	// estimated price, which has a base asset and a coefficient.
+	Estimated bool
+}
+
 // assetOn is an asset definition with its newest price on or before a day.
 type assetOn struct {
+	ID     int64
 	Method PriceMethod
 	// Currency is the price currency of the asset definition. It is empty
 	// for the price methods without one.
 	Currency string
 	// Newest is the saved price with the newest date on or before the day,
 	// and nil when no such price exists.
-	Newest *Quote
+	Newest *Dated
+	// Estimated reports whether Newest has a base asset and a coefficient.
+	Estimated bool
 	// UnitSize is the price unit size of the asset definition: the number of
 	// units that one price covers.
 	UnitSize int64
@@ -180,7 +195,35 @@ func (a assetOn) Price() (Quote, bool) {
 	if a.Newest == nil {
 		return Quote{}, false
 	}
-	return *a.Newest, true
+	return a.Newest.Quote, true
+}
+
+// yenPrice returns the price in yen of one unit of a on the day, as InYen
+// computes it, and whether one exists. rateOn returns the price in yen of one
+// unit of a currency on the day, and a result that is not valid when no rate
+// exists. yenPrice calls rateOn only for a price in another currency than
+// yen.
+func (a assetOn) yenPrice(rateOn func(currency string) (decimal.NullDecimal, error)) (YenPrice, bool, error) {
+	price, ok := a.Price()
+	if !ok {
+		return YenPrice{}, false, nil
+	}
+	var rate decimal.NullDecimal
+	if price.Currency != yen {
+		var err error
+		if rate, err = rateOn(price.Currency); err != nil {
+			return YenPrice{}, false, err
+		}
+	}
+	v, ok := InYen(price, rate, a.UnitSize)
+	if !ok {
+		return YenPrice{}, false, nil
+	}
+	p := YenPrice{Value: v}
+	if a.Method != PriceFixed {
+		p.On, p.Estimated = a.Newest.On, a.Estimated
+	}
+	return p, true, nil
 }
 
 // InYen returns the price in yen of one unit of an asset with price, and
