@@ -2,10 +2,12 @@
 package dashboard
 
 import (
+	"cmp"
 	"embed"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,6 +78,28 @@ type allocationTable struct {
 	Items   []item
 }
 
+// holding is one row of the holdings table, as the dashboard shows it: one
+// account and one asset of today.
+type holding struct {
+	AccountName string
+	AssetName   string
+	AssetCode   string
+	// Quantity is the quantity held, with every digit.
+	Quantity string
+	// Price is the price in yen of one unit, with every digit, and Value is
+	// the value in yen. Both are empty for an asset that is not in the total.
+	Price string
+	Value string
+	// Estimated reports whether Price is an estimated price.
+	Estimated bool
+	// HeldOn is the date of the holding record, as YYYY-MM-DD.
+	HeldOn string
+	// PricedOn is the date of the saved price, as YYYY-MM-DD. It is empty for
+	// an asset that is not in the total, and for an asset with the price
+	// method fixed.
+	PricedOn string
+}
+
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
 	// On is the day of the valuation, as YYYY-MM-DD.
@@ -89,12 +113,15 @@ type dashboardData struct {
 	// Allocation holds the tables of the allocation by asset, by account,
 	// and by asset kind. It is empty when no asset is in the total.
 	Allocation []allocationTable
+	// Holdings are the rows of the holdings table, the assets that are not
+	// in the total included.
+	Holdings []holding
 }
 
 // Show answers GET / with the dashboard: the total of today first, and the
 // changes from the day before and from a month before, the assets that are
-// not in the total, and the allocation of today by asset, by account, and by
-// asset kind. It reads only the saved data.
+// not in the total, the allocation of today by asset, by account, and by
+// asset kind, and the holdings table of today. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -119,7 +146,48 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	for _, p := range v.LeftOut {
 		data.LeftOut = append(data.LeftOut, leftOut{AccountName: p.AccountName, AssetName: p.AssetName, AssetCode: p.AssetCode})
 	}
+	data.Holdings = holdingsOf(v.Valuation)
 	page.Render(w, h.dashboard, data)
+}
+
+// holdingsOf returns the rows of the holdings table of v: the positions in
+// the total and the positions left out of the total, in the order of the
+// account id and then the asset definition id.
+func holdingsOf(v valuation.Valuation) []holding {
+	type position struct {
+		valuation.Position
+		inTotal bool
+	}
+	var positions []position
+	for _, p := range v.Positions {
+		positions = append(positions, position{Position: p, inTotal: true})
+	}
+	for _, p := range v.LeftOut {
+		positions = append(positions, position{Position: p})
+	}
+	slices.SortFunc(positions, func(a, b position) int {
+		return cmp.Or(cmp.Compare(a.AccountID, b.AccountID), cmp.Compare(a.AssetID, b.AssetID))
+	})
+	var rows []holding
+	for _, p := range positions {
+		row := holding{
+			AccountName: p.AccountName,
+			AssetName:   p.AssetName,
+			AssetCode:   p.AssetCode,
+			Quantity:    p.Quantity.String(),
+			HeldOn:      p.HeldOn.Format(time.DateOnly),
+		}
+		if p.inTotal {
+			row.Price = p.Price.Value.String()
+			row.Value = yen(p.Value)
+			row.Estimated = p.Price.Estimated
+			if !p.Price.On.IsZero() {
+				row.PricedOn = p.Price.On.Format(time.DateOnly)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // itemsOf returns the items of an allocation as the dashboard shows them, in
