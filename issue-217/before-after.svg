@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="300" viewBox="0 0 720 300" font-family="sans-serif" font-size="14">
+  <rect width="720" height="300" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="16" font-weight="bold" fill="#222">Before</text>
+  <text x="540" y="28" text-anchor="middle" font-size="16" font-weight="bold" fill="#222">After</text>
+  <line x1="360" y1="15" x2="360" y2="285" stroke="#bbb" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="40" y="50" width="280" height="110" rx="8" fill="#f4f4f4" stroke="#555"/>
+  <text x="56" y="72" fill="#222">web: GET /static/ (embedded files)</text>
+  <rect x="60" y="88" width="240" height="32" rx="5" fill="#ffffff" stroke="#555"/>
+  <text x="180" y="109" text-anchor="middle" fill="#222">app.css (built in the image)</text>
+  <!-- after -->
+  <rect x="400" y="50" width="280" height="190" rx="8" fill="#f4f4f4" stroke="#555"/>
+  <text x="416" y="72" fill="#222">web: GET /static/ (embedded files)</text>
+  <rect x="420" y="88" width="240" height="32" rx="5" fill="#ffffff" stroke="#555"/>
+  <text x="540" y="109" text-anchor="middle" fill="#222">app.css (built in the image)</text>
+  <rect x="420" y="130" width="240" height="32" rx="5" fill="#fde8e8" stroke="#d62728" stroke-width="2"/>
+  <text x="540" y="151" text-anchor="middle" fill="#a00">d3.min.js (D3 7.9.2, committed)</text>
+  <rect x="420" y="172" width="240" height="32" rx="5" fill="#fde8e8" stroke="#d62728" stroke-width="2"/>
+  <text x="540" y="193" text-anchor="middle" fill="#a00">plot.umd.min.js (Plot 0.6.19, committed)</text>
+  <rect x="420" y="255" width="240" height="32" rx="5" fill="#fde8e8" stroke="#d62728" stroke-width="2"/>
+  <text x="540" y="276" text-anchor="middle" fill="#a00">test: SHA-256 of each file = constant</text>
+  <line x1="540" y1="255" x2="540" y2="206" stroke="#d62728" stroke-width="2"/>
+  <polygon points="540,204 535,214 545,214" fill="#d62728"/>
+  <text x="180" y="200" text-anchor="middle" fill="#666">No page loads a chart library.</text>
+  <text x="180" y="220" text-anchor="middle" fill="#666">(Still true after: the chart issue loads them.)</text>
+</svg>
