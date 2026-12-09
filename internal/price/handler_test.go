@@ -137,7 +137,7 @@ func TestPricesPage_ListsAssetsWithoutFixed(t *testing.T) {
 		{"Example &lt;Manual&gt; Fund", "EXMAN", "手動入力", "価格の一覧"},
 	})
 	for _, want := range []string{
-		`<a class="underline" href="/prices">価格</a>`,
+		`<a class="link" href="/prices">価格</a>`,
 		`href="` + pricesPath(base) + `"`,
 		`href="` + pricesPath(estimate) + `"`,
 		`href="` + pricesPath(manual) + `"`,
