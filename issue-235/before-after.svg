@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="13">
+  <rect width="760" height="300" fill="#ffffff"/>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d32f2f"/></marker></defs>
+  <text x="20" y="28" font-size="16" font-weight="bold">Before</text>
+  <text x="400" y="28" font-size="16" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="290" stroke="#ccc"/>
+  <rect x="20" y="50" width="200" height="190" rx="6" fill="#f5f5f5" stroke="#555"/>
+  <text x="30" y="72" font-weight="bold">sample.sql</text>
+  <text x="30" y="100">Bank account: newest today</text>
+  <text x="30" y="125">Stock ETF price: newest today</text>
+  <text x="30" y="150">Coefficient: 200 days ago</text>
+  <text x="30" y="175">Other records: today</text>
+  <rect x="260" y="110" width="105" height="70" rx="6" fill="#f5f5f5" stroke="#555"/>
+  <text x="270" y="140">Dashboard</text><text x="270" y="160">no warning</text>
+  <line x1="220" y1="145" x2="258" y2="145" stroke="#555" marker-end="url(#a)"/>
+  <rect x="400" y="50" width="210" height="190" rx="6" fill="#f5f5f5" stroke="#555"/>
+  <text x="410" y="72" font-weight="bold">sample.sql</text>
+  <text x="410" y="100" fill="#d32f2f">Bank account: 60 days ago</text>
+  <text x="410" y="125" fill="#d32f2f">Stock ETF price: 10 days ago</text>
+  <text x="410" y="150" fill="#d32f2f">Coefficient: 380 days ago</text>
+  <text x="410" y="175">Other records: today</text>
+  <rect x="640" y="100" width="110" height="90" rx="6" fill="#fdecea" stroke="#d32f2f"/>
+  <text x="650" y="125">Dashboard</text><text x="650" y="145" fill="#d32f2f">3 warnings:</text>
+  <text x="650" y="163" fill="#d32f2f" font-size="11">record &gt; 35 d, price</text><text x="650" y="178" fill="#d32f2f" font-size="11">&gt; 7 d, coef. &gt; 365 d</text>
+  <line x1="610" y1="145" x2="638" y2="145" stroke="#d32f2f" marker-end="url(#r)"/>
+  <text x="20" y="275" fill="#555">Red: the three cases that are older than the default days of the warnings.</text>
+</svg>
