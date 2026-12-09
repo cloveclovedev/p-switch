@@ -681,6 +681,9 @@ func TestDashboard_TrendPeriods(t *testing.T) {
 				dates = append(dates, r.Date)
 			}
 		}
+		if len(dates) == 0 {
+			t.Fatalf("GET %s: no day in the data of the trend, want %d days from %s to 2000-01-01", target, tt.days, tt.first)
+		}
 		if len(dates) != tt.days || dates[0] != tt.first || dates[len(dates)-1] != "2000-01-01" {
 			t.Errorf("GET %s: %d days from %s to %s, want %d days from %s to 2000-01-01",
 				target, len(dates), dates[0], dates[len(dates)-1], tt.days, tt.first)
