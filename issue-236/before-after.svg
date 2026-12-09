@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d00"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#fff"/>
+  <text x="20" y="28" font-size="16" font-weight="bold">Before</text>
+  <text x="400" y="28" font-size="16" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="370" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- Before -->
+  <rect x="20" y="60" width="200" height="40" rx="4" fill="#f4f4f4" stroke="#333"/>
+  <text x="120" y="85" text-anchor="middle">scripts/sample/sample.sql</text>
+  <rect x="20" y="200" width="200" height="50" rx="4" fill="#f4f4f4" stroke="#333"/>
+  <text x="120" y="222" text-anchor="middle">PostgreSQL of compose.yaml</text>
+  <text x="120" y="240" text-anchor="middle">(development)</text>
+  <line x1="120" y1="100" x2="120" y2="196" stroke="#333" stroke-dasharray="5 4"/>
+  <text x="130" y="145">no command loads the file</text>
+  <text x="130" y="162">(only the Go test loads it)</text>
+  <!-- After -->
+  <rect x="400" y="60" width="200" height="40" rx="4" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="500" y="85" text-anchor="middle">scripts/sample.sh</text>
+  <rect x="400" y="130" width="200" height="40" rx="4" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="500" y="155" text-anchor="middle">postgres of the project runs?</text>
+  <line x1="500" y1="100" x2="500" y2="126" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="660" y="130" width="220" height="40" rx="4" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="770" y="148" text-anchor="middle">stop: run scripts/up.sh first</text>
+  <text x="770" y="163" text-anchor="middle">exit 1, start no container</text>
+  <line x1="600" y1="150" x2="656" y2="150" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="612" y="143">no</text>
+  <rect x="400" y="200" width="200" height="50" rx="4" fill="#ffe0e0" stroke="#d00" stroke-width="2"/>
+  <text x="500" y="220" text-anchor="middle">psql in the container,</text>
+  <text x="500" y="238" text-anchor="middle">as p_switch, one transaction</text>
+  <line x1="500" y1="170" x2="500" y2="196" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="508" y="189">yes</text>
+  <rect x="660" y="200" width="220" height="50" rx="4" fill="#f4f4f4" stroke="#333"/>
+  <text x="770" y="222" text-anchor="middle">scripts/sample/sample.sql</text>
+  <text x="770" y="240" text-anchor="middle">on the standard input</text>
+  <line x1="656" y1="225" x2="604" y2="225" stroke="#333" marker-end="url(#a)"/>
+  <rect x="400" y="290" width="200" height="50" rx="4" fill="#f4f4f4" stroke="#333"/>
+  <text x="500" y="312" text-anchor="middle">PostgreSQL of compose.yaml</text>
+  <text x="500" y="330" text-anchor="middle">(development)</text>
+  <line x1="500" y1="250" x2="500" y2="286" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="510" y="275">counts of rows before and after</text>
+  <rect x="660" y="290" width="220" height="50" rx="4" fill="#fff" stroke="#333" stroke-dasharray="5 4"/>
+  <text x="770" y="312" text-anchor="middle">production: deploy/compose.yaml</text>
+  <text x="770" y="330" text-anchor="middle">and the images: never reached</text>
+</svg>
