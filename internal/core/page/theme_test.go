@@ -154,13 +154,26 @@ func TestInputCSS_KeepsRulesOfJapaneseText(t *testing.T) {
 // The namespace of an inline SVG names no host that the browser loads.
 var svgNamespace = regexp.MustCompile(`xmlns="http://www\.w3\.org/2000/svg"`)
 
+// namesOtherHost returns each mark of another host in text: a scheme, an
+// address relative to the protocol, or a font face.
+func namesOtherHost(text string) []string {
+	text = strings.ToLower(svgNamespace.ReplaceAllString(text, ""))
+	var found []string
+	for _, banned := range []string{"http:", "https:", `"//`, "'//", "url(//", "@font-face"} {
+		if strings.Contains(text, banned) {
+			found = append(found, banned)
+		}
+	}
+	return found
+}
+
 func TestPages_NameNoOtherHost(t *testing.T) {
 	files := []string{"input.css", "layout.html"}
 	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() && strings.HasSuffix(path, ".html") && filepath.Base(filepath.Dir(path)) == "templates" {
+		if !d.IsDir() && strings.HasSuffix(path, ".html") && strings.Contains(filepath.ToSlash(path), "/templates/") {
 			files = append(files, path)
 		}
 		return nil
@@ -176,23 +189,29 @@ func TestPages_NameNoOtherHost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := strings.ToLower(svgNamespace.ReplaceAllString(string(data), ""))
-		for _, banned := range []string{"http:", "https:", "@font-face"} {
-			if strings.Contains(text, banned) {
-				t.Errorf("%s names %q", name, banned)
-			}
+		if found := namesOtherHost(string(data)); len(found) > 0 {
+			t.Errorf("%s names %q", name, found)
 		}
 	}
 }
 
-func TestNameNoOtherHost_FindsHostAndPassesSVGNamespace(t *testing.T) {
-	ok := `<svg xmlns="http://www.w3.org/2000/svg"></svg>`
-	if text := strings.ToLower(svgNamespace.ReplaceAllString(ok, "")); strings.Contains(text, "http:") {
-		t.Errorf("%q still names a host", ok)
+func TestNamesOtherHost_FindsHostAndPassesSVGNamespace(t *testing.T) {
+	tests := []struct {
+		text string
+		want bool
+	}{
+		{`<svg xmlns="http://www.w3.org/2000/svg"></svg>`, false},
+		{`<a href="/prices">価格</a>`, false},
+		{`<image href="HTTPS://example.com/a.png"/>`, true},
+		{`<script src="//cdn.example.com/a.js"></script>`, true},
+		{`<img src='//cdn.example.com/a.png'>`, true},
+		{`src: url(//cdn.example.com/a.woff2);`, true},
+		{`@font-face { font-family: x; }`, true},
 	}
-	bad := `<svg xmlns="http://www.w3.org/2000/svg"><image href="HTTPS://example.com/a.png"/></svg>`
-	if text := strings.ToLower(svgNamespace.ReplaceAllString(bad, "")); !strings.Contains(text, "https:") {
-		t.Errorf("%q names no host", bad)
+	for _, tt := range tests {
+		if got := len(namesOtherHost(tt.text)) > 0; got != tt.want {
+			t.Errorf("namesOtherHost(%q) found = %v, want %v", tt.text, got, tt.want)
+		}
 	}
 }
 
