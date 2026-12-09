@@ -226,11 +226,13 @@ func TestDockerfileMigrate_RunsMigrateWithoutSecret(t *testing.T) {
 }
 
 // copiesContextOrScripts reports whether the source of a COPY or an ADD from
-// the build context is the whole context or a path under scripts/.
+// the build context can be the whole context or a path under scripts/. Any
+// source with a pattern counts, because a pattern can match scripts.
 func copiesContextOrScripts(source string) bool {
 	source = strings.Trim(source, `"[],`)
 	source = strings.TrimPrefix(source, "./")
-	return source == "" || source == "." || source == "*" || strings.HasPrefix(source, "scripts")
+	return source == "" || source == "." || strings.ContainsAny(source, "*?[") ||
+		strings.HasPrefix(source, "scripts")
 }
 
 // contextSources returns every source that the Dockerfile copies from the
@@ -258,15 +260,15 @@ func contextSources(dockerfile string) []string {
 }
 
 // withoutComments returns the YAML text without its comments. A # starts a
-// comment at the start of a line or after a space.
+// comment at the start of a line or after a space or a tab.
 func withoutComments(yaml string) string {
 	var b strings.Builder
 	for line := range strings.Lines(yaml) {
-		if i := strings.Index(line, "#"); i == 0 || i > 0 && strings.Contains(line, " #") {
-			if i > 0 {
-				i = strings.Index(line, " #")
+		for i := 0; i < len(line); i++ {
+			if line[i] == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+				line = strings.TrimRight(line[:i], " \t") + "\n"
+				break
 			}
-			line = line[:i] + "\n"
 		}
 		b.WriteString(line)
 	}
@@ -313,9 +315,20 @@ func readSampleSources(t *testing.T) (dockerfiles map[string]string, deployCompo
 		}
 		return string(data)
 	}
+	// The production images come from the Dockerfiles at the top of the
+	// repository.
+	names, err := filepath.Glob(filepath.Join(root, "Dockerfile*"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	dockerfiles = map[string]string{}
+	for _, name := range names {
+		dockerfiles[filepath.Base(name)] = read(filepath.Base(name))
+	}
 	for _, name := range []string{"Dockerfile", "Dockerfile.migrate"} {
-		dockerfiles[name] = read(name)
+		if _, ok := dockerfiles[name]; !ok {
+			t.Fatalf("Dockerfiles at the top = %q, want %s among them", slices.Sorted(maps.Keys(dockerfiles)), name)
+		}
 	}
 	goFiles = map[string]string{}
 	for _, dir := range []string{"cmd", "internal"} {
@@ -369,6 +382,8 @@ func TestSampleProblems(t *testing.T) {
 		{"Dockerfile copies scripts/", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY scripts/ scripts/\n"), deployCompose, sampleCommand, goFiles},
 		{"Dockerfile copies the whole context", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY --chown=1:1 . /src\n"), deployCompose, sampleCommand, goFiles},
 		{"Dockerfile.migrate copies a file of scripts/", with(dockerfiles, "Dockerfile.migrate", dockerfiles["Dockerfile.migrate"]+"COPY go.mod \\\n  ./scripts/sample/sample.sql /x/\n"), deployCompose, sampleCommand, goFiles},
+		{"Dockerfile copies a pattern", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY scr?pts/ /x/\n"), deployCompose, sampleCommand, goFiles},
+		{"a new Dockerfile copies the whole context", with(dockerfiles, "Dockerfile.export", "FROM x\nCOPY . /src\n"), deployCompose, sampleCommand, goFiles},
 		{"Dockerfile.migrate copies the whole context in the JSON form", with(dockerfiles, "Dockerfile.migrate", dockerfiles["Dockerfile.migrate"]+`ADD ["./", "/src"]`+"\n"), deployCompose, sampleCommand, goFiles},
 		{"deploy/compose.yaml names scripts/", dockerfiles, deployCompose + "    volumes:\n      - ./scripts/:/scripts\n", sampleCommand, goFiles},
 		{"deploy/compose.yaml names sample", dockerfiles, deployCompose + "  sample:\n    image: x\n", sampleCommand, goFiles},
@@ -382,7 +397,7 @@ func TestSampleProblems(t *testing.T) {
 			}
 		})
 	}
-	if got := withoutComments("# scripts/x\nkey: value # sample\nurl: a#b\n"); got != "\nkey: value\nurl: a#b\n" {
+	if got := withoutComments("# scripts/x\nkey: value # sample\nimage: x\t# scripts/\nurl: a#b\n"); got != "\nkey: value\nimage: x\nurl: a#b\n" {
 		t.Errorf("withoutComments = %q", got)
 	}
 }
