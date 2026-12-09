@@ -7,13 +7,15 @@ place and shows the total value, the allocation, and the history on one
 dashboard. It is a tool for one person and runs on a home server.
 
 It replaces the stopped Python project `mkuri/finance`. `web` shows the
-dashboard: a warning on each account whose newest holding record is old,
-today's total, its change from the day before and from a month before, the
-allocation, and the holdings. `web` also has the pages of accounts,
-asset definitions, holding records, prices, and job runs, and answers its
-health checks. `worker` runs its jobs each day: it retrieves and estimates the
-prices. With `backup.inbox_dir`, it also dumps the database into that
-directory. With `healthchecks.ping_key_file`, it also reports the results of
+dashboard: a warning on each account whose newest holding record is old, on
+each asset whose newest price is old, and on each estimated asset whose
+coefficient is old. Then it shows today's total, its change from the day before
+and from a month before, and the trend chart of one month, one year, or the
+whole period. Last, it shows the allocation and the holdings. `web` also has
+the pages of accounts, asset definitions, holding records, prices, and job
+runs, and answers its health checks. `worker` runs its jobs each day: it
+retrieves and estimates the prices. With `backup.inbox_dir`, it also dumps the
+database into that directory. With `healthchecks.ping_key_file`, it also reports the results of
 the jobs to Healthchecks.io. The production stack sets both; the local stack sets
 neither. The [overview of the code](docs/ja/architecture/overview.md) (in
 Japanese) has the details.
