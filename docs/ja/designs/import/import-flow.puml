@@ -6,16 +6,16 @@ left to right direction
 
 file "Dump of the past product\n(plain SQL pg_dump,\nTimescaleDB chunks)" as dump
 node "internal/platform/pastproduct" {
-  [copy.go: ReadCopy\nCOPY blocks of asset_history,\nasset_prices, portfolio_snapshots\nand of their chunks (INHERITS),\ncolumns by name as text] as copy #FFCCCC
-  [types of the values and\nthe forms of source\n(not written yet)] as values
+  [copy.go: ReadCopy\nCOPY blocks of asset_history,\nasset_prices, portfolio_snapshots\nand of their chunks (INHERITS),\ncolumns by name as text] as copy
+  [records.go: ToRecords\nquantity records, prices in yen,\nrates of the US dollar,\nweekly totals; shortest decimals,\ntimes in UTC, forms of source] as values #FFCCCC
 }
 node "import feature package (not written yet)" {
   [matching, one transaction,\nreport, comparison of totals] as importer
 }
 database "PostgreSQL" as db
 
-dump -[#red]-> copy : io.Reader
+dump --> copy : io.Reader
 copy -[#red]-> values : rows by table,\nvalues as text
-values --> importer : records in\np-switch terms
+values -[#red]-> importer : typed records
 importer --> db : holding records\nand prices
 @enduml
