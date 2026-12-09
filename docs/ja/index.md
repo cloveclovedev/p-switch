@@ -35,6 +35,7 @@
 - [デプロイ](designs/deploy/index.md)
 - [development環境](designs/development/index.md)
 - [インポート](designs/import/index.md)
+- [画面の見た目](designs/ui/index.md)
 
 ## 運用
 
