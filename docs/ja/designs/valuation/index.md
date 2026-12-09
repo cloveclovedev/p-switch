@@ -30,7 +30,7 @@ Status: Draft
 
 ## 全体像
 
-[ソースコード全体構成](../../architecture/overview.md)の`internal/valuation`にあたる。保有数量は`internal/asset`が、円での価格は`internal/price`が読む。`internal/valuation`は`store.go`を持たず、SQLを書かない。ダッシュボード（`internal/dashboard`）は`internal/valuation`が返す値を表示に整えるだけで、評価額を計算しない。
+[ソースコード全体構成](../../architecture/overview.md)の`internal/valuation`にあたる。保有数量は`internal/asset`が、円での価格は`internal/price`が読む。`internal/valuation`は`store.go`を持たず、SQLを書かない。ダッシュボード（`internal/dashboard`）は評価額を計算しない。合計、配分、推移は`internal/valuation`が返す値を表示に整える。3つの警告は、`internal/dashboard`の`service.go`が`internal/asset`の`Service.NewestRecords`と`internal/price`の`Service.NewestPrices`と`Service.Coefficients`を読み、`domain.go`の規則で出す（「古い保有記録の警告」「古い価格の警告」「古い係数の警告」）。
 
 ![ある日の評価額の計算](valuation-flow.svg)
 
