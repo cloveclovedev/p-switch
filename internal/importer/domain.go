@@ -96,6 +96,9 @@ const (
 	// SkipUnmatchedBaseAsset means that no asset definition has the code of
 	// the base asset.
 	SkipUnmatchedBaseAsset SkipReason = "unmatched base asset"
+	// SkipBaseAssetItself means that the base asset is the asset of the
+	// price itself.
+	SkipBaseAssetItself SkipReason = "base asset is the asset itself"
 )
 
 // SkippedPrice is a price record that is not saved, with its reason.
@@ -155,8 +158,8 @@ type Plan struct {
 //
 // A quantity record with an unmatched account or code, or with an account
 // that another past name also matches, gives a plan with only the unmatched
-// names. A price record whose code or base asset matches nothing is skipped
-// with its reason.
+// names. A price record whose code or base asset matches nothing, or whose
+// base asset is the asset of the price itself, is skipped with its reason.
 func plan(r Records, accounts []asset.Account, definitions []asset.AssetDefinition, renames RenameTable) Plan {
 	var p Plan
 
@@ -205,6 +208,10 @@ func plan(r Records, accounts []asset.Account, definitions []asset.AssetDefiniti
 			baseID, ok = assetIDs[pr.BaseAsset]
 			if !ok {
 				p.Skipped = append(p.Skipped, SkippedPrice{Record: pr, Reason: SkipUnmatchedBaseAsset})
+				continue
+			}
+			if baseID == id {
+				p.Skipped = append(p.Skipped, SkippedPrice{Record: pr, Reason: SkipBaseAssetItself})
 				continue
 			}
 		}

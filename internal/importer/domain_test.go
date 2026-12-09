@@ -227,6 +227,7 @@ func TestPlanSkippedPrices(t *testing.T) {
 			{Time: at, Code: "QQQ", Price: dec(t, "300")},
 			{Time: at, Code: "BBB", Price: dec(t, "200"), BaseAsset: "CCC"},
 			{Time: at, Code: "CCC", Price: dec(t, "150"), BaseAsset: "RRR"},
+			{Time: at.AddDate(0, 0, 1), Code: "AAA", Price: dec(t, "110"), BaseAsset: "AAA"},
 		},
 	}
 	p := plan(r, testAccounts, testDefinitions, nil)
@@ -237,6 +238,7 @@ func TestPlanSkippedPrices(t *testing.T) {
 	wantSkipped := []SkippedPrice{
 		{Record: r.Prices[3], Reason: SkipUnmatchedBaseAsset},
 		{Record: r.Prices[1], Reason: SkipUnmatchedCode},
+		{Record: r.Prices[4], Reason: SkipBaseAssetItself},
 	}
 	if !reflect.DeepEqual(p.Skipped, wantSkipped) {
 		t.Errorf("Skipped = %+v, want %+v", p.Skipped, wantSkipped)
