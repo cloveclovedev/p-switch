@@ -34,6 +34,7 @@
 - [評価額](designs/valuation/index.md)
 - [デプロイ](designs/deploy/index.md)
 - [development環境](designs/development/index.md)
+- [インポート](designs/import/index.md)
 
 ## 運用
 
