@@ -32,7 +32,8 @@
 </div>
 {{end}}</section>
 {{if .Trend}}<section aria-labelledby="trend-heading" class="my-4">
-<h2 id="trend-heading">1か月の推移</h2>
+<h2 id="trend-heading">{{.Period.Label}}の推移</h2>
+<nav aria-label="推移の期間" class="my-2 flex flex-wrap gap-x-4 gap-y-2">{{range .Periods}}<a class="underline aria-[current=true]:font-bold" href="/?period={{.Value}}"{{if eq .Value $.Period.Value}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
 <div id="trend-chart" class="my-2 w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div>
 <script type="application/json" id="trend-data">{{.Trend}}</script>
 <script defer src="/static/d3.min.js"></script>

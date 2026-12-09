@@ -142,6 +142,35 @@ type trendRow struct {
 	Value json.Number `json:"value"`
 }
 
+// periodChoice is one period of the trend that the user can choose, as the
+// dashboard shows it in a link.
+type periodChoice struct {
+	// Value is the value of the query parameter period.
+	Value  string
+	Label  string
+	period valuation.Period
+}
+
+// periods are the periods of the trend, in the order of the links. The first
+// one is the period of a missing, empty, or unknown value.
+var periods = []periodChoice{
+	{Value: "1m", Label: "1か月", period: valuation.PeriodMonth},
+	{Value: "1y", Label: "1年", period: valuation.PeriodYear},
+	{Value: "all", Label: "全期間", period: valuation.PeriodAll},
+}
+
+// periodOf returns the period of the trend for the value of the query
+// parameter period: 1m, 1y, or all. Any other value gives the first of
+// periods, one month.
+func periodOf(value string) periodChoice {
+	for _, p := range periods {
+		if p.Value == value {
+			return p
+		}
+	}
+	return periods[0]
+}
+
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
 	// OldHoldingRecords are the warnings on the accounts whose newest holding
@@ -167,19 +196,25 @@ type dashboardData struct {
 	// Holdings are the rows of the holdings table, the assets that are not
 	// in the total included.
 	Holdings []holding
-	// Trend holds the rows of the chart of the trend of one month, one for
-	// each day and asset kind. It is empty when the month has no day.
+	// Trend holds the rows of the chart of the trend of Period, one for each
+	// day and asset kind. It is empty when the period has no day.
 	Trend []trendRow
+	// Period is the chosen period of the trend, and Periods are all the
+	// periods that the user can choose.
+	Period  periodChoice
+	Periods []periodChoice
 }
 
 // Show answers GET / with the dashboard: the warnings first, when there is
 // one, then the total of today, and the changes from the day before and from
-// a month before, the assets that are not in the total, the data of the chart
-// of the trend of one month, the allocation of today by asset, by account,
+// a month before, the assets that are not in the total, the links of the
+// periods and the data of the chart of the trend of the chosen period, the
+// allocation of today by asset, by account,
 // and by asset kind, and the holdings table of today. The warnings and the
 // trend use the day of the valuation as today, so that the page shows one
-// day. The warnings take the assets held today from the valuation. It reads
-// only the saved data.
+// day. The warnings take the assets held today from the valuation. The query
+// parameter period chooses the period of the trend, as periodOf reads it;
+// only the trend depends on it. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -206,7 +241,8 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
-	trend, err := h.valuations.TrendUntil(r.Context(), valuation.PeriodMonth, v.On)
+	period := periodOf(r.URL.Query().Get("period"))
+	trend, err := h.valuations.TrendUntil(r.Context(), period.period, v.On)
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -218,6 +254,8 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		FromDayBefore:   changeOf(v.FromDayBefore),
 		FromMonthBefore: changeOf(v.FromMonthBefore),
 		HasRecord:       v.HasRecord,
+		Period:          period,
+		Periods:         periods,
 	}
 	if len(v.Allocation.ByAsset) > 0 {
 		data.Allocation = []allocationTable{
