@@ -206,9 +206,34 @@ func TestSample_FailureInTheTransactionKeepsTheRows(t *testing.T) {
 	checkSameDump(t, dump(t, db, "2025-03-01"), want)
 }
 
+// held is a query of the assets that are held today: the newest holding
+// record of the asset in an account in use has a quantity above 0.
+const held = `(SELECT asset_definition_id FROM (
+		SELECT DISTINCT ON (h.account_id, h.asset_definition_id) h.asset_definition_id, h.quantity
+		FROM holding_records h JOIN accounts ac ON ac.id = h.account_id WHERE ac.in_use
+		ORDER BY h.account_id, h.asset_definition_id, h.held_on DESC) AS newest WHERE quantity > 0)`
+
+// newestHolding is the date of the newest holding record of the account ac.
+const newestHolding = `(SELECT max(held_on) FROM holding_records h WHERE h.account_id = ac.id)`
+
 // contents are the items of the sample data. Each query returns true when
-// the data holds the item. $1 is today.
+// the data holds the item. $1 is today. The days of the warnings are their
+// default days: 2 and 35 for the holding records of an automatic and a
+// manual account, 7 for a price, and 365 for a coefficient.
 var contents = []struct{ item, query string }{
+	{"a manual account in use with a holding record older than 35 days", `SELECT EXISTS (SELECT FROM accounts ac
+		WHERE ac.update_method = 'manual' AND ac.in_use AND ` + newestHolding + ` < $1::date - 35)`},
+	{"a held asset, not fixed, with a price older than 7 days", `SELECT EXISTS (SELECT FROM asset_definitions a
+		WHERE a.price_method <> 'fixed' AND a.id IN ` + held + `
+		AND (SELECT max(priced_on) FROM prices p WHERE p.asset_definition_id = a.id) < $1::date - 7)`},
+	{"a held estimated asset with a coefficient older than 365 days", `SELECT EXISTS (SELECT FROM asset_definitions a
+		WHERE a.price_method = 'estimate' AND a.id IN ` + held + `
+		AND a.estimate_coefficient_changed_on < $1::date - 365)`},
+	{"an account of each update method with a recent holding record", `SELECT count(DISTINCT ac.update_method) = 2
+		FROM accounts ac WHERE ac.in_use
+		AND ` + newestHolding + ` >= $1::date - CASE ac.update_method WHEN 'automatic' THEN 2 ELSE 35 END`},
+	{"an asset with a price of today", `SELECT EXISTS (SELECT FROM prices
+		WHERE asset_definition_id IS NOT NULL AND priced_on = $1::date)`},
 	{"at least three accounts", `SELECT count(*) >= 3 FROM accounts`},
 	{"both update methods", `SELECT count(DISTINCT update_method) = 2 FROM accounts`},
 	{"an asset in two accounts", `SELECT EXISTS (SELECT FROM holding_records

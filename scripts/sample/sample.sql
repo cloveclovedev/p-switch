@@ -38,16 +38,18 @@ INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, i
   ('見本・米ドル', 'USD', 'cash', 'fixed', 'USD', false, 1),
   ('見本・価格のない資産', 'SAMPLE-NOPRICE', 'other', 'manual', 'JPY', false, 1);
 
--- An estimated fund on the bond ETF. Its coefficient changed 200 days ago.
+-- An estimated fund on the bond ETF. Its coefficient changed 380 days ago,
+-- more than the 365 days of the warning of an old coefficient.
 INSERT INTO asset_definitions (name, code, kind, price_method, estimate_base_id, estimate_coefficient,
   estimate_coefficient_changed_on, is_estimate, price_unit_size)
 SELECT '見本・債券ファンド（推定）', 'SAMPLE-BOND-EST', 'bond', 'estimate', id, 0.85,
-  current_setting('sample.today')::date - 200, true, 1
+  current_setting('sample.today')::date - 380, true, 1
 FROM asset_definitions WHERE code = 'SAMPLE-BOND';
 
 -- Daily prices and rates for 400 days up to today. k is 0 on the oldest day
 -- and 399 today. Each value is a trend plus a triangle wave, in exact
--- numbers.
+-- numbers. The stock ETF has no price in the last 10 days, more than the 7
+-- days of the warning of an old price.
 WITH days AS (
   SELECT current_setting('sample.today')::date - (399 - k) AS day, k, abs(k % 60 - 30) AS wave
   FROM generate_series(0, 399) AS k
@@ -60,7 +62,8 @@ WITH days AS (
 )
 INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, recorded_at)
 SELECT a.id, p.day, p.value, a.price_currency, 'manual', p.day::timestamp AT TIME ZONE 'Asia/Tokyo'
-FROM p JOIN asset_definitions a ON a.code = p.code;
+FROM p JOIN asset_definitions a ON a.code = p.code
+WHERE p.code <> 'SAMPLE-STOCK' OR p.day <= current_setting('sample.today')::date - 10;
 
 -- The rate of USD in yen for the same days.
 INSERT INTO prices (target_currency, priced_on, value, currency, record_method, recorded_at)
@@ -87,24 +90,27 @@ WHERE e.code = 'SAMPLE-BOND-EST';
 
 -- Holding records once a month over 13 months: 14 records, 30 days apart,
 -- the newest today. Each quantity grows a little each month. k is 0 on the
--- oldest record.
+-- oldest record. The records of an account end at k = last. The bank has no
+-- record in the last 2 months, so its newest record is 60 days old, more
+-- than the 35 days of the warning of an old holding record.
 WITH m AS (
   SELECT current_setting('sample.today')::date - (13 - k) * 30 AS day, k FROM generate_series(0, 13) AS k
-), h(account, code, base, step, method) AS (VALUES
-  ('見本証券A', 'SAMPLE-FUND', 1200000, 30000, 'manual'),
-  ('見本証券A', 'SAMPLE-STOCK', 40, 2, 'manual'),
-  ('見本証券A', 'JPY', 300000, 5000, 'manual'),
-  ('見本証券A', 'SAMPLE-NOPRICE', 10, 0, 'manual'),
-  ('見本証券B', 'SAMPLE-FUND', 600000, 20000, 'manual'),
-  ('見本証券B', 'SAMPLE-BOND', 30, 1, 'manual'),
-  ('見本証券B', 'SAMPLE-BOND-EST', 100, 2, 'manual'),
-  ('見本証券B', 'SAMPLE-MIXED', 50, 1, 'manual'),
-  ('見本銀行', 'JPY', 2000000, 40000, 'manual'),
-  ('見本銀行', 'USD', 3000, 50, 'manual'),
-  ('見本取引所', 'SAMPLE-COIN', 0.05, 0.002, 'automatic')
+), h(account, code, base, step, method, last) AS (VALUES
+  ('見本証券A', 'SAMPLE-FUND', 1200000, 30000, 'manual', 13),
+  ('見本証券A', 'SAMPLE-STOCK', 40, 2, 'manual', 13),
+  ('見本証券A', 'JPY', 300000, 5000, 'manual', 13),
+  ('見本証券A', 'SAMPLE-NOPRICE', 10, 0, 'manual', 13),
+  ('見本証券B', 'SAMPLE-FUND', 600000, 20000, 'manual', 13),
+  ('見本証券B', 'SAMPLE-BOND', 30, 1, 'manual', 13),
+  ('見本証券B', 'SAMPLE-BOND-EST', 100, 2, 'manual', 13),
+  ('見本証券B', 'SAMPLE-MIXED', 50, 1, 'manual', 13),
+  ('見本銀行', 'JPY', 2000000, 40000, 'manual', 11),
+  ('見本銀行', 'USD', 3000, 50, 'manual', 11),
+  ('見本取引所', 'SAMPLE-COIN', 0.05, 0.002, 'automatic', 13)
 )
 INSERT INTO holding_records (account_id, asset_definition_id, held_on, quantity, record_method, recorded_at)
 SELECT ac.id, ad.id, m.day, h.base + h.step * m.k, h.method, m.day::timestamp AT TIME ZONE 'Asia/Tokyo'
 FROM h CROSS JOIN m
 JOIN accounts ac ON ac.name = h.account
-JOIN asset_definitions ad ON ad.code = h.code;
+JOIN asset_definitions ad ON ad.code = h.code
+WHERE m.k <= h.last;
