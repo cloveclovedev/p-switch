@@ -26,8 +26,8 @@ func TestReadCopyPutsChunkRowsUnderTheirTable(t *testing.T) {
 	if got := len(d.AssetHistory); got != 5 {
 		t.Fatalf("asset_history rows = %d, want 5 (4 of the chunk, 1 of the table)", got)
 	}
-	if got := len(d.AssetPrices); got != 3 {
-		t.Fatalf("asset_prices rows = %d, want 3 (all of the chunk)", got)
+	if got := len(d.AssetPrices); got != 9 {
+		t.Fatalf("asset_prices rows = %d, want 9 (all of the chunk)", got)
 	}
 	if got := len(d.PortfolioSnapshots); got != 1 {
 		t.Fatalf("portfolio_snapshots rows = %d, want 1", got)
@@ -178,7 +178,7 @@ func TestReadCopyRefusesOtherFiles(t *testing.T) {
 		},
 		{
 			name: "block without its end",
-			dump: good[:strings.Index(good, "2024-01-05 15:00:00+00\tUSDJPY")],
+			dump: good[:strings.Index(good, "2024-01-05 15:00:00+00\tUSD\t")],
 			want: `_hyper_2_2_chunk at line 104 has no end line \.`,
 		},
 		{

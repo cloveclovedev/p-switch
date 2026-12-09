@@ -104,7 +104,13 @@ COPY _timescaledb_internal._hyper_1_1_chunk ("time", account, code, quantity, no
 COPY _timescaledb_internal._hyper_2_2_chunk ("time", symbol, price, source) FROM stdin;
 2024-01-05 15:00:00+00	EXAMPLE-FUND	10234	fixed
 2024-01-05 15:00:00+00	XCOIN	1234567.89	proxy_YCOIN
-2024-01-05 15:00:00+00	USDJPY	145.25	yfinance
+2024-01-05 15:00:00+00	USD	145.25	yfinance
+2024-01-05 15:00:00+00	JPY	1	fixed
+2024-01-05 15:00:00+00	YCOIN	2345678	binance_jpy
+2024-01-05 15:00:00+00	ZCOIN	3456.5	binance_btc_derived
+2024-01-04 15:00:00+00	YCOIN	2300000	binance
+2024-01-05 15:00:00.5+09	EXAMPLE-ETF	45678.9	yfinance
+2024-01-05 15:00:00+05:30	EXAMPLE-STOCK	0.30000000000000004	yfinance_usd_calc
 \.
 
 --
