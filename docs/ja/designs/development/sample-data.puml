@@ -1,0 +1,25 @@
+@startuml sample-data
+title Sample data file and its test
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+node "Developer machine (development)" {
+  file "scripts/sample/sample.sql" as sql #FFCCCC
+  [Runner\n(one transaction, as p_switch)] as runner
+  database "PostgreSQL\n(development)" as devdb
+  [worker\n(retrieve-prices)] as worker
+}
+node "go test" {
+  [scripts/sample/sample_test.go\n(loads the file twice)] as test #FFCCCC
+  database "PostgreSQL\n(Testcontainers,\nreal migrations)" as testdb
+}
+cloud "Yahoo Finance" as yahoo
+
+runner --> sql : reads
+runner -[#red]-> devdb : remove every row,\ninsert sample rows,\ndates from today
+test --> sql : reads from the disk
+test -[#red]-> testdb : sample.today = two days,\ncompare rows
+worker --> devdb : no sample asset\nwith source or exchange
+worker --> yahoo : rate of USD only
+@enduml
