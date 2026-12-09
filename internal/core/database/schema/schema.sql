@@ -116,8 +116,10 @@ CREATE TABLE prices (
   -- The same list as accounts_name_trimmed.
   CONSTRAINT prices_source_trimmed CHECK (source = btrim(source, E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000')),
   CONSTRAINT prices_source_items CHECK (source IS NULL OR record_method = 'automatic'),
-  -- An estimated price has both its base asset and its coefficient.
-  CONSTRAINT prices_estimate_items CHECK ((estimate_base_id IS NULL) = (estimate_coefficient IS NULL)),
+  -- An estimated price has both its base asset and its coefficient. Only an
+  -- imported price may have its base asset alone: the past data has no
+  -- coefficient.
+  CONSTRAINT prices_estimate_items CHECK (((estimate_base_id IS NULL) = (estimate_coefficient IS NULL)) OR (record_method = 'import' AND estimate_coefficient IS NULL)),
   -- Only an automatic or imported price of an asset is an estimated price,
   -- and its base is another asset.
   CONSTRAINT prices_estimate_target CHECK (estimate_base_id IS NULL OR (record_method IN ('automatic', 'import') AND asset_definition_id IS NOT NULL AND estimate_base_id <> asset_definition_id)),
