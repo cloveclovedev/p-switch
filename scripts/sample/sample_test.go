@@ -333,7 +333,7 @@ func TestSample_NoDockerfileCopiesScripts(t *testing.T) {
 			}
 			// The sources are the fields between the flags and the destination.
 			// The source . copies the whole context, with scripts/.
-			for _, f := range fields[1 : len(fields)-1] {
+			for _, f := range fields[1:max(1, len(fields)-1)] {
 				if strings.HasPrefix(f, "--") {
 					continue
 				}
