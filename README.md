@@ -29,8 +29,9 @@ applies the migrations, and `web` and `worker` start. The command prints the nam
 of the Compose project and the address of the dashboard. It needs no
 production secret: it creates a random password of PostgreSQL in
 `.local/postgres-password`, and one of the database user `p_switch_app` in
-`.local/postgres-app-password`. Neither file is in git. Only `migrate` connects
-as `p_switch`, the database user that owns the tables. `web` and `worker` connect
+`.local/postgres-app-password`. Neither file is in git. Of the services, only `migrate` connects
+as `p_switch`, the database user that owns the tables; `scripts/sample.sh` also
+uses it, inside the container of `postgres`. `web` and `worker` connect
 as `p_switch_app`, which reads and writes rows and cannot change the tables. Run
 it again after a change; the data stays. The address can change each time.
 
@@ -61,6 +62,25 @@ Branches whose names differ only in letter case or in characters such as `_`, `-
 `.`, and `/` give the same project name, and so use the same volume, also in one
 worktree. `down` does not remove the data: to start such a branch with empty data,
 run `down --volumes` with that project name first, which deletes the data of both.
+
+## Load the sample data
+
+Warning: the command removes every row of the tables of p-switch in the local
+stack of this worktree. The current data of the development environment is lost.
+
+```sh
+scripts/up.sh       # start the local stack first
+scripts/sample.sh   # needs Docker Compose and git; works from any directory
+```
+
+The command loads the made-up data of `scripts/sample/sample.sql` into the
+PostgreSQL of the local stack. It prints the project name, and the count of rows
+of each table before and after the load. A second run gives the same counts; the
+dates move to the day of the run. The load is one transaction as `p_switch`, so a
+failed load leaves the rows as they were. When `postgres` of the project does not
+run, the command says to run `scripts/up.sh`, and starts no container. The command
+uses only `compose.yaml`, and no image holds the file, so the sample data never
+reaches production.
 
 ## Migrations
 

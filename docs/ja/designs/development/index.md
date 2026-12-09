@@ -2,22 +2,24 @@
 
 Status: Draft
 
-development環境の見本のデータを決める。今は、見本のデータのファイル`scripts/sample/sample.sql`と、そのテストを書く。ファイルを動かすコマンドは、あとの変更で足す。
+development環境の見本のデータを決める。見本のデータのファイル`scripts/sample/sample.sql`、そのテスト、ファイルを入れるコマンド`scripts/sample.sh`を書く。
 
 ## 要件
 
 - [development環境](../../requirements/development/index.md)
-  - `PSW-DEVELOPMENT-001` 見本のデータ（ファイルとテストの部分）
+  - `PSW-DEVELOPMENT-001` 見本のデータ
+- [セキュリティ](../../requirements/security/index.md)
+  - `PSW-SECURITY-003` ローカルから本番に触れない
 
 ## 全体像
 
-[ソースコード全体構成](../../architecture/overview.md)の`scripts/sample/`にあたる。
+[ソースコード全体構成](../../architecture/overview.md)の`scripts/sample/`と`scripts/sample.sh`にあたる。
 
-![見本のデータのファイルとテスト](sample-data.svg)
+![見本のデータのファイル、テスト、コマンド](sample-data.svg)
 
 図の元ファイル: [sample-data.puml](sample-data.puml)
 
-赤い箱が見本のデータのファイルとそのテストで、赤い矢印がファイルを入れる流れである。
+赤い箱が見本のデータのファイル、そのテスト、コマンド`scripts/sample.sh`で、赤い矢印がファイルを入れる流れである。本番の構成には、ファイルからもコマンドからも矢印がない。
 
 ## 決めたこと
 
@@ -28,6 +30,30 @@ development環境の見本のデータを決める。今は、見本のデータ
 ファイルは`accounts`、`asset_definitions`、`holding_records`、`prices`、`job_runs`のすべての行を消し、見本のデータを入れる。実行の記録は入れない。行を消すには表を持つユーザー`p_switch`が要る。`p_switch_app`はすべての行を消せず、そのままにする。
 
 ファイルはどのGoのファイルにも`embed`せず、どの`Dockerfile`も`scripts/`をコピーしない。テストがこの2つを確かめる。
+
+### コマンド`scripts/sample.sh`が、動いているローカルの構成に入れる
+
+`scripts/sample.sh`は引数を取らない。`scripts/up.sh`と同じく`scripts/lib/stack.sh`を`.`で読み、プロジェクト名、コンテナの持ち主の確認、`compose.yaml`だけを使う関数`compose`を使う。
+
+1. そのプロジェクトの`postgres`が動いていなければ、`scripts/up.sh`を先に動かすように表示して、エラーで止まる。コンテナを起動しない。
+2. プロジェクト名と、各表の入れる前の行の数を表示する。
+3. `postgres`のコンテナの中で`psql`を`p_switch`として動かす。`--single-transaction`と`ON_ERROR_STOP=1`を付け、`scripts/sample/sample.sql`を標準入力で渡す。
+4. 失敗したら、行は前のままだと表示して、エラーで終わる。成功したら、各表の入れたあとの行の数を表示する。
+
+`psql`はコンテナの中のソケットでつなぐ。ソケットはパスワードを求めないので、コマンドはパスワードのファイルを読まない。`p_switch_app`に新しい権限は足さない。`scripts/up.sh`はデータに触れず、見本のデータを入れない。
+
+### 見本のデータは本番に届かない
+
+本番の構成は`deploy/compose.yaml`とCIが作る2つのイメージである。見本のデータが本番に届く道を、次のとおりすべて閉じる。`cmd/p-switch/dockerfile_test.go`のテストが、各項目を確かめる。
+
+| 道 | 閉じ方 |
+|---|---|
+| イメージ | `Dockerfile`と`Dockerfile.migrate`は、`scripts/`もビルドコンテキスト全体もコピーしない |
+| 本番のCompose | `deploy/compose.yaml`は、コメントのほかで`scripts/`も`sample`も書かない |
+| コマンド | `scripts/sample.sh`は`deploy/`を書かず、`compose.yaml`だけを使う |
+| バイナリ | `cmd/`と`internal/`のテストでないGoのファイルは、`scripts/sample`を書かない |
+
+コマンドは、そのworktreeのプロジェクトの`compose.yaml`の`postgres`だけに入れる。本番のファイルとプロジェクトを指す手段を持たない（`PSW-SECURITY-003`）。
 
 ### 日付は今日からの差で作る
 

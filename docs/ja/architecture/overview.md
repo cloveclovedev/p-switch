@@ -155,7 +155,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 `migrate`が失敗したら、`scripts/up.sh`はエラーで終わる。止まっていた`web`と`worker`は起動しない。`migrate`はComposeが`web`と`worker`を作り直す前に動くので、動いていた`web`と`worker`は、イメージが変わっていても前のまま動き続ける。
 
-複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`にはプロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。プロジェクト名の計算、コンテナの持ち主のディレクトリの確認、`compose.yaml`を使う関数`compose`は、共有のファイル`scripts/lib/stack.sh`にまとめる。`scripts/up.sh`はこのファイルを`.`で読む。
+複数のworktreeが互いに干渉しないように、Composeのプロジェクト名を`p-switch-<ブランチ名>`にし、`compose.yaml`にはプロジェクト、ネットワーク、ボリュームの名前を書かない。プロジェクト名は小文字にし、`a-z0-9-`以外の文字を`-`に置き換える。ブランチのないdetached HEADでは、ブランチ名の代わりに`detached-<worktreeのパスの短いハッシュ>`を使う。プロジェクト名の計算、コンテナの持ち主のディレクトリの確認、`compose.yaml`を使う関数`compose`は、共有のファイル`scripts/lib/stack.sh`にまとめる。`scripts/up.sh`と`scripts/sample.sh`はこのファイルを`.`で読む。
 
 `scripts/up.sh`は次のときに、何も変えずにエラーで止まる。
 
@@ -164,9 +164,11 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 同じプロジェクト名になるブランチは、コンテナ、ボリューム、パスワードを共有する。大文字と小文字だけ、または`_`、`-`、`.`、`/`などの文字だけが違うブランチ名は、同じプロジェクト名になる。
 
-データベースのユーザーは2つある。表を持つ`p_switch`は`migrate`だけが使い、`web`と`worker`は行だけを扱う`p_switch_app`でつなぐ（[デプロイの設計](../designs/deploy/index.md)）。`p_switch`のパスワードは`.local/postgres-password`に置き、シークレット`postgres_password`として`postgres`と`migrate`だけに渡す。`p_switch_app`のパスワードは`.local/postgres-app-password`に置き、シークレット`postgres_app_password`として`migrate`、`web`、`worker`に渡す。どちらのファイルも、gitにもイメージにも入れない。`migrate`は`atlas.hcl`の`file()`でシークレットのファイルを読み、`web`と`worker`と同じように末尾の改行を`chomp()`で除き、`urlescape()`で接続のURLに入れる。`urlescape()`は空白を`+`にするので、空白を含むパスワードでは接続できない。`scripts/up.sh`が作るパスワードは16進数である。パスワードを引数にも環境変数にも持たない。Linuxでは、マウントしたファイルの権限がホストとコンテナで同じになる。そのため、コンテナのユーザーが読めるようにファイルを`0644`にし、ホストのほかのユーザーから守るためにディレクトリを`0700`にする。
+データベースのユーザーは2つある。表を持つ`p_switch`は`migrate`だけが使い（ローカルでは見本のデータを入れる`scripts/sample.sh`も、`postgres`のコンテナの中から使う）、`web`と`worker`は行だけを扱う`p_switch_app`でつなぐ（[デプロイの設計](../designs/deploy/index.md)）。`p_switch`のパスワードは`.local/postgres-password`に置き、シークレット`postgres_password`として`postgres`と`migrate`だけに渡す。`p_switch_app`のパスワードは`.local/postgres-app-password`に置き、シークレット`postgres_app_password`として`migrate`、`web`、`worker`に渡す。どちらのファイルも、gitにもイメージにも入れない。`migrate`は`atlas.hcl`の`file()`でシークレットのファイルを読み、`web`と`worker`と同じように末尾の改行を`chomp()`で除き、`urlescape()`で接続のURLに入れる。`urlescape()`は空白を`+`にするので、空白を含むパスワードでは接続できない。`scripts/up.sh`が作るパスワードは16進数である。パスワードを引数にも環境変数にも持たない。Linuxでは、マウントしたファイルの権限がホストとコンテナで同じになる。そのため、コンテナのユーザーが読めるようにファイルを`0644`にし、ホストのほかのユーザーから守るためにディレクトリを`0700`にする。
 
-`scripts/sample/`は、development環境の見本のデータを持つ。`sample.sql`は、p-switchの表のすべての行を消して見本のデータを入れるSQLで、動かす側が1つのトランザクションで`p_switch`として動かす。`sample_test.go`は、このファイルをディスクから読んで2回入れるテストである。ファイルはどのバイナリにも`embed`せず、どのイメージにもコピーしない（[development環境の設計](../designs/development/index.md)）。
+`scripts/sample/`は、development環境の見本のデータを持つ。`sample.sql`は、p-switchの表のすべての行を消して見本のデータを入れるSQLで、動かす側が1つのトランザクションで`p_switch`として動かす。`sample_test.go`は、このファイルをディスクから読んで2回入れるテストである。ファイルはどのバイナリにも`embed`せず、どのイメージにもコピーしない。
+
+`scripts/sample.sh`は、動いているローカルの構成の`postgres`に見本のデータを入れるコマンドである。`scripts/lib/stack.sh`を`.`で読み、`compose.yaml`だけを使う。`postgres`のコンテナの中で`psql`を`p_switch`として1つのトランザクションで動かし、各表の入れる前とあとの行の数を表示する。`postgres`が動いていなければ、`scripts/up.sh`を先に動かすように表示して止まり、コンテナを起動しない。`scripts/up.sh`は見本のデータを入れない（[development環境の設計](../designs/development/index.md)）。
 
 ## 本番の構成
 
