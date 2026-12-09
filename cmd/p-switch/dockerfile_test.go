@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -221,5 +222,182 @@ func TestDockerfileMigrate_RunsMigrateWithoutSecret(t *testing.T) {
 	// The secret files of the local stack are in .local.
 	if !slices.Contains(strings.Split(string(ignore), "\n"), ".local/") {
 		t.Error(".dockerignore does not hold .local/, want the secret files out of the build context")
+	}
+}
+
+// copiesContextOrScripts reports whether the source of a COPY or an ADD from
+// the build context can be the whole context or a path under scripts/. Any
+// source with a pattern counts, because a pattern can match scripts.
+func copiesContextOrScripts(source string) bool {
+	source = strings.Trim(source, `"[],`)
+	source = strings.TrimPrefix(source, "./")
+	return source == "" || source == "." || strings.ContainsAny(source, "*?[") ||
+		strings.HasPrefix(source, "scripts")
+}
+
+// contextSources returns every source that the Dockerfile copies from the
+// build context. A COPY or an ADD with --from copies from a stage or an image.
+func contextSources(dockerfile string) []string {
+	var sources []string
+	joined := strings.ReplaceAll(dockerfile, "\\\n", " ")
+	for line := range strings.Lines(joined) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !slices.Contains([]string{"COPY", "ADD"}, strings.ToUpper(fields[0])) {
+			continue
+		}
+		args := fields[1:]
+		fromStage := false
+		for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+			fromStage = fromStage || strings.HasPrefix(args[0], "--from=")
+			args = args[1:]
+		}
+		if fromStage || len(args) < 2 {
+			continue
+		}
+		sources = append(sources, args[:len(args)-1]...)
+	}
+	return sources
+}
+
+// withoutComments returns the YAML text without its comments. A # starts a
+// comment at the start of a line or after a space or a tab.
+func withoutComments(yaml string) string {
+	var b strings.Builder
+	for line := range strings.Lines(yaml) {
+		for i := 0; i < len(line); i++ {
+			if line[i] == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+				line = strings.TrimRight(line[:i], " \t") + "\n"
+				break
+			}
+		}
+		b.WriteString(line)
+	}
+	return b.String()
+}
+
+// sampleProblems returns one message for each way that the sample data of the
+// development environment can reach production: a production image that
+// copies it, the production Compose file that names it, the command that
+// names the production directory, or a program file that names it.
+func sampleProblems(dockerfiles map[string]string, deployCompose, sampleCommand string, goFiles map[string]string) []string {
+	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(dockerfiles)) {
+		for _, source := range contextSources(dockerfiles[name]) {
+			if copiesContextOrScripts(source) {
+				problems = append(problems, fmt.Sprintf("%s copies %q, want neither scripts/ nor the whole build context", name, source))
+			}
+		}
+	}
+	yaml := strings.ToLower(withoutComments(deployCompose))
+	for _, word := range []string{"scripts/", "sample"} {
+		if strings.Contains(yaml, word) {
+			problems = append(problems, fmt.Sprintf("deploy/compose.yaml names %q", word))
+		}
+	}
+	if strings.Contains(sampleCommand, "deploy/") {
+		problems = append(problems, `scripts/sample.sh names "deploy/"`)
+	}
+	for _, name := range slices.Sorted(maps.Keys(goFiles)) {
+		if strings.Contains(goFiles[name], "scripts/sample") {
+			problems = append(problems, fmt.Sprintf("%s names %q", name, "scripts/sample"))
+		}
+	}
+	return problems
+}
+
+// readSampleSources reads the files that sampleProblems checks.
+func readSampleSources(t *testing.T) (dockerfiles map[string]string, deployCompose, sampleCommand string, goFiles map[string]string) {
+	t.Helper()
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	// The production images come from the Dockerfiles at the top of the
+	// repository.
+	names, err := filepath.Glob(filepath.Join(root, "Dockerfile*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dockerfiles = map[string]string{}
+	for _, name := range names {
+		dockerfiles[filepath.Base(name)] = read(filepath.Base(name))
+	}
+	for _, name := range []string{"Dockerfile", "Dockerfile.migrate"} {
+		if _, ok := dockerfiles[name]; !ok {
+			t.Fatalf("Dockerfiles at the top = %q, want %s among them", slices.Sorted(maps.Keys(dockerfiles)), name)
+		}
+	}
+	goFiles = map[string]string{}
+	for _, dir := range []string{"cmd", "internal"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			goFiles[filepath.ToSlash(rel)] = read(rel)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(goFiles) == 0 {
+		t.Fatal("no Go file found under cmd/ and internal/")
+	}
+	return dockerfiles, read("deploy/compose.yaml"), read("scripts/sample.sh"), goFiles
+}
+
+func TestSampleData_NeverReachesProduction(t *testing.T) {
+	for _, p := range sampleProblems(readSampleSources(t)) {
+		t.Error(p)
+	}
+}
+
+func TestSampleProblems(t *testing.T) {
+	dockerfiles, deployCompose, sampleCommand, goFiles := readSampleSources(t)
+	if got := sampleProblems(dockerfiles, deployCompose, sampleCommand, goFiles); len(got) != 0 {
+		t.Fatalf("sampleProblems of the repository = %q, want none", got)
+	}
+	with := func(m map[string]string, name, content string) map[string]string {
+		c := maps.Clone(m)
+		c[name] = content
+		return c
+	}
+	tests := []struct {
+		name          string
+		dockerfiles   map[string]string
+		deployCompose string
+		sampleCommand string
+		goFiles       map[string]string
+	}{
+		{"Dockerfile copies scripts/", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY scripts/ scripts/\n"), deployCompose, sampleCommand, goFiles},
+		{"Dockerfile copies the whole context", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY --chown=1:1 . /src\n"), deployCompose, sampleCommand, goFiles},
+		{"Dockerfile.migrate copies a file of scripts/", with(dockerfiles, "Dockerfile.migrate", dockerfiles["Dockerfile.migrate"]+"COPY go.mod \\\n  ./scripts/sample/sample.sql /x/\n"), deployCompose, sampleCommand, goFiles},
+		{"Dockerfile copies a pattern", with(dockerfiles, "Dockerfile", dockerfiles["Dockerfile"]+"COPY scr?pts/ /x/\n"), deployCompose, sampleCommand, goFiles},
+		{"a new Dockerfile copies the whole context", with(dockerfiles, "Dockerfile.export", "FROM x\nCOPY . /src\n"), deployCompose, sampleCommand, goFiles},
+		{"Dockerfile.migrate copies the whole context in the JSON form", with(dockerfiles, "Dockerfile.migrate", dockerfiles["Dockerfile.migrate"]+`ADD ["./", "/src"]`+"\n"), deployCompose, sampleCommand, goFiles},
+		{"deploy/compose.yaml names scripts/", dockerfiles, deployCompose + "    volumes:\n      - ./scripts/:/scripts\n", sampleCommand, goFiles},
+		{"deploy/compose.yaml names sample", dockerfiles, deployCompose + "  sample:\n    image: x\n", sampleCommand, goFiles},
+		{"scripts/sample.sh names deploy/", dockerfiles, deployCompose, sampleCommand + "docker compose --file deploy/compose.yaml up\n", goFiles},
+		{"a Go file names scripts/sample", dockerfiles, deployCompose, sampleCommand, with(goFiles, "internal/x/x.go", "package x\n\nconst f = \"scripts/sample/sample.sql\"\n")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sampleProblems(tt.dockerfiles, tt.deployCompose, tt.sampleCommand, tt.goFiles); len(got) != 1 {
+				t.Errorf("sampleProblems = %q, want one problem", got)
+			}
+		})
+	}
+	if got := withoutComments("# scripts/x\nkey: value # sample\nimage: x\t# scripts/\nurl: a#b\n"); got != "\nkey: value\nimage: x\nurl: a#b\n" {
+		t.Errorf("withoutComments = %q", got)
 	}
 }
