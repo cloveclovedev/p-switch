@@ -117,8 +117,8 @@ type Price struct {
 	RecordedAt  time.Time
 }
 
-// Estimated reports whether p is an estimated price, which has a base asset
-// and a coefficient.
+// Estimated reports whether p is an estimated price, which has a base asset.
+// An imported estimated price has no coefficient.
 func (p Price) Estimated() bool {
 	return p.BaseCode != ""
 }
@@ -164,7 +164,7 @@ type YenPrice struct {
 	// saved price.
 	On time.Time
 	// Estimated reports whether the saved price that Value uses is an
-	// estimated price, which has a base asset and a coefficient.
+	// estimated price, which has a base asset.
 	Estimated bool
 }
 
@@ -178,7 +178,7 @@ type assetOn struct {
 	// Newest is the saved price with the newest date on or before the day,
 	// and nil when no such price exists.
 	Newest *Dated
-	// Estimated reports whether Newest has a base asset and a coefficient.
+	// Estimated reports whether Newest has a base asset.
 	Estimated bool
 	// UnitSize is the price unit size of the asset definition: the number of
 	// units that one price covers.
