@@ -40,6 +40,8 @@ development環境の見本のデータを決める。見本のデータのファ
 3. `postgres`のコンテナの中で`psql`を`p_switch`として動かす。`--single-transaction`と`ON_ERROR_STOP=1`を付け、`scripts/sample/sample.sql`を標準入力で渡す。
 4. 失敗したら、行は前のままだと表示して、エラーで終わる。成功したら、各表の入れたあとの行の数を表示する。
 
+数える表は、`sample.sql`の`TRUNCATE`の表と同じである。`scripts/sample/sample_test.go`のテストが、2つの一覧が同じことを確かめる。
+
 `psql`はコンテナの中のソケットでつなぐ。ソケットはパスワードを求めないので、コマンドはパスワードのファイルを読まない。`p_switch_app`に新しい権限は足さない。`scripts/up.sh`はデータに触れず、見本のデータを入れない。
 
 ### 見本のデータは本番に届かない
@@ -48,7 +50,7 @@ development環境の見本のデータを決める。見本のデータのファ
 
 | 道 | 閉じ方 |
 |---|---|
-| イメージ | `Dockerfile`と`Dockerfile.migrate`は、`scripts/`もビルドコンテキスト全体もコピーしない |
+| イメージ | 最上位のすべての`Dockerfile*`（今は`Dockerfile`と`Dockerfile.migrate`）は、`scripts/`、ビルドコンテキスト全体、`*`などのパターンをコピーしない |
 | 本番のCompose | `deploy/compose.yaml`は、コメントのほかで`scripts/`も`sample`も書かない |
 | コマンド | `scripts/sample.sh`は`deploy/`を書かず、`compose.yaml`だけを使う |
 | バイナリ | `cmd/`と`internal/`のテストでないGoのファイルは、`scripts/sample`を書かない |

@@ -456,3 +456,51 @@ func TestSample_NoDockerfileCopiesScripts(t *testing.T) {
 		t.Fatal("no Dockerfile found")
 	}
 }
+
+// truncated returns the tables of the TRUNCATE of the sample data, sorted.
+func truncated(sample string) []string {
+	for line := range strings.Lines(sample) {
+		rest, ok := strings.CutPrefix(line, "TRUNCATE ")
+		if !ok {
+			continue
+		}
+		rest, _, _ = strings.Cut(rest, " RESTART")
+		rest = strings.TrimSuffix(strings.TrimSpace(rest), ";")
+		var names []string
+		for name := range strings.SplitSeq(rest, ",") {
+			names = append(names, strings.TrimSpace(name))
+		}
+		slices.Sort(names)
+		return names
+	}
+	return nil
+}
+
+// counted returns the tables whose rows the command scripts/sample.sh counts,
+// sorted. Each count is a line "SELECT '<table>', count(*) FROM <table>".
+func counted(command string) []string {
+	var names []string
+	for line := range strings.Lines(command) {
+		_, rest, ok := strings.Cut(line, "count(*) FROM ")
+		if !ok {
+			continue
+		}
+		names = append(names, strings.Trim(strings.TrimSpace(rest), `"`))
+	}
+	slices.Sort(names)
+	return names
+}
+
+func TestSample_CommandCountsEveryTableOfTheFile(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, "scripts", "sample.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := truncated(readSample(t))
+	if len(want) == 0 {
+		t.Fatalf("%s has no TRUNCATE", file)
+	}
+	if got := counted(string(b)); !slices.Equal(got, want) {
+		t.Errorf("scripts/sample.sh counts the rows of %q, want the tables of the TRUNCATE of %s: %q", got, file, want)
+	}
+}
