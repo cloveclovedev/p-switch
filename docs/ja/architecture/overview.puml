@@ -54,6 +54,7 @@ package "internal/platform/" {
   [provider-specific adapters\n(Binance, ...)] as platform
   [healthchecks\nread the ping key file,\nPOST a ping to Healthchecks.io] as healthchecks
   [mufgfund\nGET the latest NAV of a fund\nfrom the MUFG fund API] as mufgfund
+  [pastproduct\nread the COPY blocks of the\npast dump (not called yet)] as pastproduct
   [yahoofinance\nGET the close of a listed asset\nand the rate in yen of a currency\nfrom the Yahoo Finance chart API] as yahoofinance
 }
 
@@ -71,6 +72,7 @@ package "internal/core/" {
 file "config/p-switch.toml" as settings
 file "password file" as password
 file "ping key file" as pingKey
+file "dump of the past product" as pastDump
 file "internal/core/page/input.css" as input
 [Tailwind CSS CLI\nin the image build] as tailwind
 database "PostgreSQL" as db
@@ -108,6 +110,7 @@ worker --> yahoofinance : wires as the RateSource\nyahoo_finance of retrieve-pri
 yahoofinance ..|> priceService : implements Source
 yahoofinance ..|> priceService : implements RateSource
 yahoofinance --> ext : reads the close and the rate\nfrom Yahoo Finance
+pastproduct --> pastDump : reads the COPY blocks
 
 handler --> service
 service --> domain

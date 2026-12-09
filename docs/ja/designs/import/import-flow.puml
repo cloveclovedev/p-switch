@@ -1,0 +1,21 @@
+@startuml import-flow
+title Flow of the one-time import of the past dump
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+file "Dump of the past product\n(plain SQL pg_dump,\nTimescaleDB chunks)" as dump
+node "internal/platform/pastproduct" {
+  [copy.go: ReadCopy\nCOPY blocks of asset_history,\nasset_prices, portfolio_snapshots\nand of their chunks (INHERITS),\ncolumns by name as text] as copy #FFCCCC
+  [types of the values and\nthe forms of source\n(not written yet)] as values
+}
+node "import feature package (not written yet)" {
+  [matching, one transaction,\nreport, comparison of totals] as importer
+}
+database "PostgreSQL" as db
+
+dump -[#red]-> copy : io.Reader
+copy -[#red]-> values : rows by table,\nvalues as text
+values --> importer : records in\np-switch terms
+importer --> db : holding records\nand prices
+@enduml
