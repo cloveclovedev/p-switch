@@ -70,15 +70,16 @@ type WeeklyTotal struct {
 	Total decimal.Decimal
 }
 
-// Records holds the rows of the dump as typed records. NotImported counts the
-// price rows that are not imported: the fixed prices and the prices of the
-// yen.
+// Records holds the rows of the dump as typed records. NotImportedFixed
+// counts the price rows with a fixed source, the yen included, and
+// NotImportedYen counts the other price rows of the yen. Neither is imported.
 type Records struct {
-	Quantities   []QuantityRecord
-	Prices       []PriceRecord
-	Rates        []Rate
-	WeeklyTotals []WeeklyTotal
-	NotImported  int
+	Quantities       []QuantityRecord
+	Prices           []PriceRecord
+	Rates            []Rate
+	WeeklyTotals     []WeeklyTotal
+	NotImportedFixed int
+	NotImportedYen   int
 }
 
 // ToRecords turns the rows of the dump into typed records. Numbers become the
@@ -158,8 +159,10 @@ func (r *Records) addPrice(row Row) error {
 		return fail(err.Error())
 	}
 	switch {
-	case source.String == sourceFixed || symbol == symbolYen:
-		r.NotImported++
+	case source.String == sourceFixed:
+		r.NotImportedFixed++
+	case symbol == symbolYen:
+		r.NotImportedYen++
 	case symbol == symbolUSDollar:
 		r.Rates = append(r.Rates, Rate{Time: t, Rate: price})
 	default:

@@ -84,7 +84,7 @@ TimescaleDBは、行の多くを`_timescaledb_internal._hyper_1_1_chunk`のよ�
 | `Rates`（為替） | `asset_prices` | 時刻、米ドルの円での値段 |
 | `WeeklyTotals`（週ごとの合計） | `portfolio_snapshots` | 日付、円の評価額の合計 |
 
-インポートしない価格の行の数は、`NotImported`で数える。
+インポートしない価格の行の数は、理由ごとに数える。後の報告が理由を書けるようにするためである（`PSW-IMPORT-008`）。`NotImportedFixed`は`source`が`fixed`の行（`symbol`が`JPY`の行も含む）を、`NotImportedYen`はほかの`symbol`が`JPY`の行を数える。
 
 ### 数は、最も短い十進数にする
 
@@ -101,7 +101,8 @@ TimescaleDBは、行の多くを`_timescaledb_internal._hyper_1_1_chunk`のよ�
 | 記録 | 結果 |
 |---|---|
 | `source`がNULL、または下の7つの形のどれでもない | エラーにして、記録を返さない |
-| `source`が`fixed`、または`symbol`が`JPY` | インポートせず、数える |
+| `source`が`fixed` | インポートせず、`NotImportedFixed`で数える |
+| `symbol`が`JPY` | インポートせず、`NotImportedYen`で数える |
 | `symbol`が`USD` | 米ドルの円での為替 |
 | `proxy_<code>` | 円の価格で、推定に使った資産は`<code>` |
 | `binance_jpy`、`binance_btc_derived`、`binance`、`yfinance`、`yfinance_usd_calc` | 円の価格で、推定に使った資産はない |
@@ -137,5 +138,5 @@ Maintainerが、過去のプロダクト（`mkuri/finance`）のコードと、�
 - `0.1`が`0.1`になり、`0.30000000000000004`がすべての桁を保つ
 - どの時差の時刻も、秒の小数があってもなくても、協定世界時の同じ時刻になる
 - 取得元の値の対応の表のそれぞれの行と、知らない形が、表のとおりの結果になる
-- 正しくない行のそれぞれで、行を示すエラーになり、記録が返らない
+- 正しくない行のそれぞれ（NULLの時刻、口座、コード、`symbol`、`source`、数量、価格、`snapshot_date`、合計を含む）で、行を示すエラーになり、記録が返らない
 - テスト用のダンプの行が、4つの一覧になる

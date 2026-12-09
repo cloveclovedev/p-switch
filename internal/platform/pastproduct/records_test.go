@@ -40,9 +40,10 @@ func TestToRecordsReadsTheTestDump(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToRecords: %v", err)
 	}
-	if len(r.Quantities) != 4 || len(r.Prices) != 6 || len(r.Rates) != 1 || len(r.WeeklyTotals) != 1 || r.NotImported != 2 {
-		t.Fatalf("quantities %d, prices %d, rates %d, weekly totals %d, not imported %d; want 4, 6, 1, 1, 2",
-			len(r.Quantities), len(r.Prices), len(r.Rates), len(r.WeeklyTotals), r.NotImported)
+	if len(r.Quantities) != 4 || len(r.Prices) != 6 || len(r.Rates) != 1 || len(r.WeeklyTotals) != 1 ||
+		r.NotImportedFixed != 2 || r.NotImportedYen != 0 {
+		t.Fatalf("quantities %d, prices %d, rates %d, weekly totals %d, not imported fixed %d, yen %d; want 4, 6, 1, 1, 2, 0",
+			len(r.Quantities), len(r.Prices), len(r.Rates), len(r.WeeklyTotals), r.NotImportedFixed, r.NotImportedYen)
 	}
 	first := r.Quantities[0]
 	if !first.Time.Equal(time.Date(2024, 1, 5, 14, 59, 0, 0, time.UTC)) || first.Account != "Example Bank" ||
@@ -113,15 +114,16 @@ func TestToRecordsReadsTimes(t *testing.T) {
 func TestToRecordsMapsTheSourceForms(t *testing.T) {
 	const tm = "2024-01-05 15:00:00+00"
 	tests := []struct {
-		name   string
-		row    Row
-		price  *PriceRecord
-		rate   bool
-		counts int
+		name  string
+		row   Row
+		price *PriceRecord
+		rate  bool
+		fixed int
+		yen   int
 	}{
-		{name: "fixed", row: priceRow(tm, "EXAMPLE-FUND", "10234", value("fixed")), counts: 1},
-		{name: "symbol JPY", row: priceRow(tm, "JPY", "1", value("yfinance")), counts: 1},
-		{name: "fixed JPY", row: priceRow(tm, "JPY", "1", value("fixed")), counts: 1},
+		{name: "fixed", row: priceRow(tm, "EXAMPLE-FUND", "10234", value("fixed")), fixed: 1},
+		{name: "symbol JPY", row: priceRow(tm, "JPY", "1", value("yfinance")), yen: 1},
+		{name: "fixed JPY", row: priceRow(tm, "JPY", "1", value("fixed")), fixed: 1},
 		{name: "symbol USD", row: priceRow(tm, "USD", "145.25", value("yfinance")), rate: true},
 		{name: "proxy", row: priceRow(tm, "XCOIN", "1234.5", value("proxy_YCOIN")),
 			price: &PriceRecord{Code: "XCOIN", Price: decimal.RequireFromString("1234.5"), BaseAsset: "YCOIN"}},
@@ -145,8 +147,8 @@ func TestToRecordsMapsTheSourceForms(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ToRecords: %v", err)
 			}
-			if r.NotImported != tt.counts {
-				t.Errorf("not imported = %d, want %d", r.NotImported, tt.counts)
+			if r.NotImportedFixed != tt.fixed || r.NotImportedYen != tt.yen {
+				t.Errorf("not imported fixed %d, yen %d; want %d, %d", r.NotImportedFixed, r.NotImportedYen, tt.fixed, tt.yen)
 			}
 			if tt.rate {
 				if len(r.Rates) != 1 || !r.Rates[0].Time.Equal(at) || r.Rates[0].Rate.String() != "145.25" {
@@ -205,6 +207,20 @@ func TestToRecordsRefusesInvalidRows(t *testing.T) {
 			"public.asset_prices row (time 2024-01-05 15:00:00+00, symbol XCOIN): the price is no finite number"},
 		{"price time does not parse", Dump{AssetPrices: []Row{priceRow("infinity", "XCOIN", "1", value("binance_jpy"))}},
 			"public.asset_prices row (time infinity, symbol XCOIN): the time does not parse"},
+		{"NULL time", Dump{AssetHistory: []Row{{"time": null(), "account": value("Example Bank"), "code": value("EXAMPLE-FUND"), "quantity": value("1")}}},
+			"public.asset_history row (time NULL, account Example Bank, code EXAMPLE-FUND): the time is NULL"},
+		{"NULL account", Dump{AssetHistory: []Row{{"time": value(tm), "account": null(), "code": value("EXAMPLE-FUND"), "quantity": value("1")}}},
+			"public.asset_history row (time 2024-01-05 15:00:00+00, account NULL, code EXAMPLE-FUND): the account is NULL"},
+		{"NULL code", Dump{AssetHistory: []Row{{"time": value(tm), "account": value("Example Bank"), "code": null(), "quantity": value("1")}}},
+			"public.asset_history row (time 2024-01-05 15:00:00+00, account Example Bank, code NULL): the code is NULL"},
+		{"NULL symbol", Dump{AssetPrices: []Row{{"time": value(tm), "symbol": null(), "price": value("1"), "source": value("binance_jpy")}}},
+			"public.asset_prices row (time 2024-01-05 15:00:00+00, symbol NULL): the symbol is NULL"},
+		{"NULL price", Dump{AssetPrices: []Row{{"time": value(tm), "symbol": value("XCOIN"), "price": null(), "source": value("binance_jpy")}}},
+			"public.asset_prices row (time 2024-01-05 15:00:00+00, symbol XCOIN): the price is NULL"},
+		{"NULL snapshot date", Dump{PortfolioSnapshots: []Row{{"snapshot_date": null(), "total_value": value("1")}}},
+			"public.portfolio_snapshots row (snapshot_date NULL): the snapshot_date is NULL"},
+		{"NULL total", Dump{PortfolioSnapshots: []Row{{"snapshot_date": value("2024-01-07"), "total_value": null()}}},
+			"public.portfolio_snapshots row (snapshot_date 2024-01-07): the total_value is NULL"},
 		{"total NaN", Dump{PortfolioSnapshots: []Row{{"snapshot_date": value("2024-01-07"), "total_value": value("NaN")}}},
 			"public.portfolio_snapshots row (snapshot_date 2024-01-07): the total_value is no finite number"},
 		{"snapshot date does not parse", Dump{PortfolioSnapshots: []Row{{"snapshot_date": value("2024-01-32"), "total_value": value("1")}}},
@@ -219,7 +235,7 @@ func TestToRecordsRefusesInvalidRows(t *testing.T) {
 			if err.Error() != tt.want {
 				t.Errorf("error = %q\nwant    %q", err, tt.want)
 			}
-			if len(r.Quantities)+len(r.Prices)+len(r.Rates)+len(r.WeeklyTotals)+r.NotImported != 0 {
+			if len(r.Quantities)+len(r.Prices)+len(r.Rates)+len(r.WeeklyTotals)+r.NotImportedFixed+r.NotImportedYen != 0 {
 				t.Errorf("records = %+v, want none", r)
 			}
 		})
@@ -236,7 +252,7 @@ func TestToRecordsGivesNoRecordsAfterAnInvalidRow(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)
 	}
-	if len(r.Quantities)+len(r.Prices)+len(r.Rates)+len(r.WeeklyTotals)+r.NotImported != 0 {
+	if len(r.Quantities)+len(r.Prices)+len(r.Rates)+len(r.WeeklyTotals)+r.NotImportedFixed+r.NotImportedYen != 0 {
 		t.Errorf("records = %+v, want none", r)
 	}
 }
