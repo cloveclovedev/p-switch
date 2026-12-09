@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="sans-serif" font-size="13">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+<marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d00"/></marker></defs>
+<rect width="760" height="330" fill="#fff"/>
+<text x="180" y="24" text-anchor="middle" font-size="16" font-weight="600">Before</text>
+<text x="560" y="24" text-anchor="middle" font-size="16" font-weight="600">After</text>
+<line x1="370" y1="10" x2="370" y2="320" stroke="#aaa" stroke-dasharray="4 4"/>
+<g>
+<rect x="90" y="40" width="180" height="40" rx="4" fill="#f4f4f4" stroke="#333"/><text x="180" y="65" text-anchor="middle">Past dump (pg_dump)</text>
+<line x1="180" y1="80" x2="180" y2="108" stroke="#333" marker-end="url(#a)"/>
+<rect x="90" y="110" width="180" height="40" rx="4" fill="#f4f4f4" stroke="#333"/><text x="180" y="135" text-anchor="middle">ReadCopy</text>
+<line x1="180" y1="150" x2="180" y2="178" stroke="#333" marker-end="url(#a)"/>
+<rect x="60" y="180" width="240" height="44" rx="4" fill="#f4f4f4" stroke="#333"/><text x="180" y="200" text-anchor="middle">rows by table,</text><text x="180" y="216" text-anchor="middle">values as text (end)</text>
+</g>
+<g>
+<rect x="470" y="40" width="180" height="40" rx="4" fill="#f4f4f4" stroke="#333"/><text x="560" y="65" text-anchor="middle">Past dump (pg_dump)</text>
+<line x1="560" y1="80" x2="560" y2="108" stroke="#333" marker-end="url(#a)"/>
+<rect x="470" y="110" width="180" height="40" rx="4" fill="#f4f4f4" stroke="#333"/><text x="560" y="135" text-anchor="middle">ReadCopy</text>
+<line x1="560" y1="150" x2="560" y2="178" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+<rect x="440" y="180" width="240" height="44" rx="4" fill="#ffcccc" stroke="#d00" stroke-width="2"/><text x="560" y="200" text-anchor="middle">ToRecords: shortest decimals,</text><text x="560" y="216" text-anchor="middle">times in UTC, forms of source</text>
+<line x1="560" y1="224" x2="560" y2="252" stroke="#d00" stroke-width="2" marker-end="url(#r)"/>
+<rect x="400" y="254" width="320" height="60" rx="4" fill="#ffcccc" stroke="#d00" stroke-width="2"/><text x="560" y="274" text-anchor="middle">quantity records, prices in yen</text><text x="560" y="290" text-anchor="middle">(with base asset), US dollar rates,</text><text x="560" y="306" text-anchor="middle">weekly totals; count of not imported</text>
+</g>
+</svg>
