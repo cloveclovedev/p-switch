@@ -221,14 +221,16 @@ const newestHolding = `(SELECT max(held_on) FROM holding_records h WHERE h.accou
 // default days: 2 and 35 for the holding records of an automatic and a
 // manual account, 7 for a price, and 365 for a coefficient.
 var contents = []struct{ item, query string }{
-	{"a manual account in use with a holding record older than 35 days", `SELECT EXISTS (SELECT FROM accounts ac
-		WHERE ac.update_method = 'manual' AND ac.in_use AND ` + newestHolding + ` < $1::date - 35)`},
-	{"a held asset, not fixed, with a price older than 7 days", `SELECT EXISTS (SELECT FROM asset_definitions a
-		WHERE a.price_method <> 'fixed' AND a.id IN ` + held + `
-		AND (SELECT max(priced_on) FROM prices p WHERE p.asset_definition_id = a.id) < $1::date - 7)`},
-	{"a held estimated asset with a coefficient older than 365 days", `SELECT EXISTS (SELECT FROM asset_definitions a
-		WHERE a.price_method = 'estimate' AND a.id IN ` + held + `
-		AND a.estimate_coefficient_changed_on < $1::date - 365)`},
+	{"exactly one manual account in use whose newest holding record is older than 35 days", `SELECT count(*) = 1
+		FROM accounts ac WHERE ac.update_method = 'manual' AND ac.in_use AND ` + newestHolding + ` < $1::date - 35`},
+	{"no automatic account in use whose newest holding record is older than 2 days", `SELECT NOT EXISTS (SELECT FROM accounts ac
+		WHERE ac.update_method = 'automatic' AND ac.in_use AND ` + newestHolding + ` < $1::date - 2)`},
+	{"exactly one held asset, not fixed, whose newest price is older than 7 days", `SELECT count(*) = 1
+		FROM asset_definitions a WHERE a.price_method <> 'fixed' AND a.id IN ` + held + `
+		AND (SELECT max(priced_on) FROM prices p WHERE p.asset_definition_id = a.id) < $1::date - 7`},
+	{"exactly one held estimated asset whose coefficient is older than 365 days", `SELECT count(*) = 1
+		FROM asset_definitions a WHERE a.price_method = 'estimate' AND a.id IN ` + held + `
+		AND a.estimate_coefficient_changed_on < $1::date - 365`},
 	{"an account of each update method with a recent holding record", `SELECT count(DISTINCT ac.update_method) = 2
 		FROM accounts ac WHERE ac.in_use
 		AND ` + newestHolding + ` >= $1::date - CASE ac.update_method WHEN 'automatic' THEN 2 ELSE 35 END`},
