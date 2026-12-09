@@ -33,8 +33,18 @@ var tableOrder = []string{assetHistory, assetPrices, portfolioSnapshots}
 // customFormat is the start of a pg_dump file in the custom format.
 const customFormat = "PGDMP"
 
+// compressedChunk is the start of the name of a table that holds the rows of
+// a compressed TimescaleDB chunk.
+const compressedChunk = "_timescaledb_internal.compress_hyper_"
+
 var (
+	// header is the comment that pg_dump writes before each table and before
+	// the data of each table. The reader takes a CREATE TABLE statement only
+	// after a TABLE header, and a COPY or INSERT statement only after a TABLE
+	// DATA header, so that a line inside a function body is not taken.
+	header      = regexp.MustCompile(`^-- (?:Data for )?Name: [^;]*; Type: (TABLE|TABLE DATA);`)
 	createTable = regexp.MustCompile(`^CREATE TABLE ([^\s(]+)`)
+	insertInto  = regexp.MustCompile(`^INSERT INTO ([^\s(]+)`)
 	inherits    = regexp.MustCompile(`INHERITS \(([^)]+)\)`)
 	copyStart   = regexp.MustCompile(`^COPY ([^\s(]+) \((.*)\) FROM stdin;$`)
 )
@@ -53,9 +63,12 @@ type Dump struct {
 
 // ReadCopy reads a plain SQL dump from r and returns the rows of the COPY
 // blocks of public.asset_history, public.asset_prices, and
-// public.portfolio_snapshots, with the rows of their chunks. It ignores every
-// other statement and every COPY block of another table. The errors name the
-// problem and the line, and hold no value of a row.
+// public.portfolio_snapshots, with the rows of their chunks. It reads a
+// statement only after the header comment of pg_dump for the table or for its
+// data, and ignores every other statement and every COPY block of another
+// table. It refuses rows that it cannot read: INSERT statements of the three
+// tables and rows of a compressed chunk. The errors name the problem and the
+// line, and hold no value of a row.
 func ReadCopy(r io.Reader) (Dump, error) {
 	in := bufio.NewReader(r)
 	if start, _ := in.Peek(len(customFormat)); string(start) == customFormat {
@@ -68,6 +81,7 @@ func ReadCopy(r io.Reader) (Dump, error) {
 	lineNo := 0
 	var table string       // the table of the open CREATE TABLE statement
 	var statement []string // the lines of the open CREATE TABLE statement
+	var kind string        // the type of the last header: TABLE or TABLE DATA
 
 	for {
 		line, err := readLine(in)
@@ -89,7 +103,26 @@ func ReadCopy(r io.Reader) (Dump, error) {
 			}
 			continue
 		}
-		if m := createTable.FindStringSubmatch(line); m != nil {
+		if m := header.FindStringSubmatch(line); m != nil {
+			kind = m[1]
+			continue
+		}
+		if line == "" || strings.HasPrefix(line, "--") {
+			continue
+		}
+		// The first statement after a header belongs to the header.
+		after := kind
+		kind = ""
+		if after == "TABLE DATA" {
+			if m := insertInto.FindStringSubmatch(line); m != nil {
+				name := tableName(m[1])
+				if _, wanted := neededColumns[rootTable(name, parent)]; wanted {
+					return Dump{}, fmt.Errorf("the dump has INSERT statements for %s at line %d; give a dump with COPY blocks (pg_dump without --inserts)", name, lineNo)
+				}
+				continue
+			}
+		}
+		if m := createTable.FindStringSubmatch(line); after == "TABLE" && m != nil {
 			name := tableName(m[1])
 			created[name] = true
 			if strings.HasSuffix(line, ";") {
@@ -102,13 +135,14 @@ func ReadCopy(r io.Reader) (Dump, error) {
 			continue
 		}
 		m := copyStart.FindStringSubmatch(line)
-		if m == nil {
+		if after != "TABLE DATA" || m == nil {
 			continue
 		}
 		start := lineNo
 		target := rootTable(tableName(m[1]), parent)
 		columns := columnNames(m[2])
 		_, wanted := neededColumns[target]
+		compressed := strings.HasPrefix(tableName(m[1]), compressedChunk)
 		if wanted {
 			if missing := missingColumn(columns, neededColumns[target]); missing != "" {
 				return Dump{}, fmt.Errorf("the COPY block of %s at line %d has no column %q", tableName(m[1]), start, missing)
@@ -128,6 +162,9 @@ func ReadCopy(r io.Reader) (Dump, error) {
 				ended = true
 				break
 			}
+			if compressed {
+				return Dump{}, fmt.Errorf("the COPY block of %s at line %d holds rows of a compressed chunk; decompress every chunk before the dump", tableName(m[1]), start)
+			}
 			if !wanted {
 				continue
 			}
@@ -144,7 +181,7 @@ func ReadCopy(r io.Reader) (Dump, error) {
 
 	for _, name := range tableOrder {
 		if !created[name] {
-			return Dump{}, fmt.Errorf("the dump has no table %s; give the plain SQL dump of the past product", name)
+			return Dump{}, fmt.Errorf("the dump has no CREATE TABLE of %s; give a plain SQL dump with the schema (pg_dump without --data-only)", name)
 		}
 	}
 	return Dump{

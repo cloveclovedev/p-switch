@@ -97,10 +97,15 @@ func TestUnescape(t *testing.T) {
 
 func TestReadCopyAcceptsQuotedNames(t *testing.T) {
 	dump := strings.Join([]string{
+		`-- Name: asset_history; Type: TABLE; Schema: public; Owner: finance`,
 		`CREATE TABLE "public"."asset_history" ("time" text);`,
+		`-- Name: asset_prices; Type: TABLE; Schema: public; Owner: finance`,
 		`CREATE TABLE public.asset_prices ("time" text);`,
+		`-- Name: portfolio_snapshots; Type: TABLE; Schema: public; Owner: finance`,
 		`CREATE TABLE public.portfolio_snapshots (snapshot_date date);`,
+		`-- Name: _hyper_1_9_chunk; Type: TABLE; Schema: _timescaledb_internal; Owner: finance`,
 		`CREATE TABLE "_timescaledb_internal"."_hyper_1_9_chunk" () INHERITS ("public"."asset_history");`,
+		`-- Data for Name: _hyper_1_9_chunk; Type: TABLE DATA; Schema: _timescaledb_internal; Owner: finance`,
 		`COPY "_timescaledb_internal"."_hyper_1_9_chunk" ("time", "account", "code", "quantity") FROM stdin;`,
 		"2024-01-05 00:00:00+00\tExample Bank\tEXAMPLE-FUND\t1",
 		`\.`,
@@ -130,12 +135,37 @@ func TestReadCopyRefusesOtherFiles(t *testing.T) {
 		{
 			name: "no asset_prices table",
 			dump: strings.Replace(good, "CREATE TABLE public.asset_prices (", "CREATE TABLE public.other_prices (", 1),
-			want: "no table public.asset_prices",
+			want: "no CREATE TABLE of public.asset_prices",
 		},
 		{
 			name: "empty file",
 			dump: "",
-			want: "no table public.asset_history",
+			want: "no CREATE TABLE of public.asset_history",
+		},
+		{
+			name: "data-only dump",
+			dump: good[strings.Index(good, "--\n-- Data for Name: hypertable;"):],
+			want: "no CREATE TABLE of public.asset_history; give a plain SQL dump with the schema (pg_dump without --data-only)",
+		},
+		{
+			name: "rows as INSERT statements",
+			dump: strings.Replace(good,
+				`COPY public.asset_history ("time", account, code, quantity, note) FROM stdin;`+"\n"+
+					"2023-12-28 03:00:00+00\tExample Bank\tEXAMPLE-FUND\t10\tfirst\n\\.",
+				`INSERT INTO public.asset_history VALUES ('2023-12-28 03:00:00+00', 'Example Bank', 'EXAMPLE-FUND', 10, 'first');`, 1),
+			want: "INSERT statements for public.asset_history at line",
+		},
+		{
+			name: "rows of a compressed chunk",
+			dump: strings.Replace(good,
+				"-- Data for Name: cash_flow_inputs; Type: TABLE DATA; Schema: public; Owner: finance\n",
+				"-- Data for Name: compress_hyper_3_4_chunk; Type: TABLE DATA; Schema: _timescaledb_internal; Owner: finance\n"+
+					"--\n\n"+
+					"COPY _timescaledb_internal.compress_hyper_3_4_chunk (_ts_meta_count, account) FROM stdin;\n"+
+					"1000\tBAAAAA==\n"+
+					"\\.\n\n"+
+					"-- Data for Name: cash_flow_inputs; Type: TABLE DATA; Schema: public; Owner: finance\n", 1),
+			want: "compress_hyper_3_4_chunk at line",
 		},
 		{
 			name: "block without a needed column",
@@ -175,5 +205,43 @@ func TestReadCopyRefusesOtherFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// functionBody is a function of a dump whose body has lines that look like the
+// statements of the tables.
+const functionBody = `--
+-- Name: copy_rows(); Type: FUNCTION; Schema: public; Owner: finance
+--
+
+CREATE FUNCTION public.copy_rows() RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+EXECUTE '
+CREATE TABLE public.asset_prices (
+COPY public.asset_history ("time", account, code, quantity, note) FROM stdin;
+';
+END;
+$$;
+
+`
+
+func TestReadCopyIgnoresLinesOfAFunctionBody(t *testing.T) {
+	good := readTestDump(t)
+	at := strings.Index(good, "--\n-- Name: asset_history; Type: TABLE;")
+
+	d, err := ReadCopy(strings.NewReader(good[:at] + functionBody + good[at:]))
+	if err != nil {
+		t.Fatalf("ReadCopy: %v", err)
+	}
+	if got := len(d.AssetHistory); got != 5 {
+		t.Errorf("asset_history rows = %d, want 5", got)
+	}
+
+	noPrices := strings.Replace(good, "CREATE TABLE public.asset_prices (", "CREATE TABLE public.other_prices (", 1)
+	_, err = ReadCopy(strings.NewReader(noPrices[:at] + functionBody + noPrices[at:]))
+	if err == nil || !strings.Contains(err.Error(), "no CREATE TABLE of public.asset_prices") {
+		t.Errorf("error = %v, want the missing CREATE TABLE of public.asset_prices", err)
 	}
 }
