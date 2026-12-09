@@ -10,14 +10,16 @@ node "internal/platform/pastproduct" {
   [records.go: ToRecords\nquantity records, prices in yen,\nrates of the US dollar,\nweekly totals; shortest decimals,\ntimes in UTC, forms of source] as values
 }
 node "internal/importer" {
-  [domain.go: plan\ndate in Japan time, latest time wins,\naccounts by name or rename table,\ncodes, base assets; rows to save,\nskipped prices, unmatched names] as rules #FFCCCC
-  [one transaction, report,\ncomparison of totals\n(not written yet)] as importer
+  [domain.go: plan\ndate in Japan time, latest time wins,\naccounts by name or rename table,\ncodes, base assets; rows to save,\nskipped prices, unmatched names] as rules
+  [service.go, store.go: Import\none transaction: remove the import rows,\nkeep automatic and manual rows,\ninsert holding records, prices in yen,\nrates; counts, skipped rows, dates] as importer #FFCCCC
+  [report, comparison of totals\n(not written yet)] as report
 }
 database "PostgreSQL" as db
 
 dump --> copy : io.Reader
 copy --> values : rows by table,\nvalues as text
-values -[#red]-> rules : typed records\n(not called yet)
-rules -[#red]-> importer : rows to save
-importer --> db : holding records\nand prices
+values --> rules : typed records\n(command not written yet)
+rules --> importer : rows to save
+importer -[#red]-> db : holding records,\nprices, rates
+importer --> report : result
 @enduml
