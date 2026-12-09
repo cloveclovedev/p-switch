@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#c00"/></marker>
+  </defs>
+  <rect width="760" height="300" fill="#fff"/>
+  <text x="20" y="28" font-size="16" font-weight="600">Before</text>
+  <text x="400" y="28" font-size="16" font-weight="600">After</text>
+  <line x1="380" y1="10" x2="380" y2="290" stroke="#bbb" stroke-dasharray="4 4"/>
+  <rect x="20" y="60" width="160" height="60" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="100" y="85" text-anchor="middle">Dump of the</text>
+  <text x="100" y="103" text-anchor="middle">past product</text>
+  <text x="20" y="160">No code reads the dump.</text>
+  <text x="20" y="180">p-switch holds no past rows.</text>
+  <rect x="400" y="60" width="140" height="60" rx="6" fill="#f4f4f4" stroke="#333"/>
+  <text x="470" y="85" text-anchor="middle">Dump of the</text>
+  <text x="470" y="103" text-anchor="middle">past product</text>
+  <rect x="580" y="50" width="160" height="80" rx="6" fill="#ffcccc" stroke="#c00" stroke-width="2"/>
+  <text x="660" y="75" text-anchor="middle">pastproduct</text>
+  <text x="660" y="93" text-anchor="middle">ReadCopy</text>
+  <text x="660" y="111" text-anchor="middle">(COPY blocks)</text>
+  <line x1="540" y1="90" x2="578" y2="90" stroke="#c00" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="580" y="180" width="160" height="90" rx="6" fill="#ffcccc" stroke="#c00" stroke-width="2"/>
+  <text x="660" y="203" text-anchor="middle">Rows by table:</text>
+  <text x="660" y="221" text-anchor="middle">asset_history</text>
+  <text x="660" y="239" text-anchor="middle">asset_prices</text>
+  <text x="660" y="257" text-anchor="middle">portfolio_snapshots</text>
+  <line x1="660" y1="130" x2="660" y2="178" stroke="#c00" stroke-width="2" marker-end="url(#r)"/>
+  <text x="400" y="180">Chunk rows go under</text>
+  <text x="400" y="198">their table (INHERITS).</text>
+  <text x="400" y="230">No command calls it yet.</text>
+</svg>
