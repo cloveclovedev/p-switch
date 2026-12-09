@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -276,6 +277,121 @@ func TestSample_HoldsEveryItem(t *testing.T) {
 	}
 }
 
+// embeds reports whether the //go:embed line of a Go file in the directory
+// dir embeds the file target. A pattern embeds the file when it matches the
+// file or a directory above it.
+func embeds(line, dir, target string) bool {
+	absDir, err1 := filepath.Abs(dir)
+	absTarget, err2 := filepath.Abs(target)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absDir, absTarget)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return false
+	}
+	rel = filepath.ToSlash(rel)
+	for _, p := range strings.Fields(strings.TrimPrefix(line, "//go:embed")) {
+		p = strings.TrimPrefix(strings.Trim(p, "\"`"), "all:")
+		for prefix := rel; ; {
+			if ok, _ := path.Match(p, prefix); ok {
+				return true
+			}
+			i := strings.LastIndex(prefix, "/")
+			if i < 0 {
+				break
+			}
+			prefix = prefix[:i]
+		}
+	}
+	return false
+}
+
+// isDockerfile reports whether a file with the name name is a Dockerfile.
+func isDockerfile(name string) bool {
+	name = strings.ToLower(name)
+	for _, base := range []string{"dockerfile", "containerfile"} {
+		if name == base || strings.HasPrefix(name, base+".") || strings.HasSuffix(name, "."+base) {
+			return true
+		}
+	}
+	return false
+}
+
+// copiedSources returns the sources of each COPY and ADD instruction of a
+// Dockerfile, without the flags and the destination. It joins a line that
+// ends with \ to the next line, and reads the JSON form.
+func copiedSources(dockerfile string) [][]string {
+	var out [][]string
+	joined := strings.ReplaceAll(strings.ReplaceAll(dockerfile, "\r\n", "\n"), "\\\n", " ")
+	for line := range strings.Lines(joined) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !slices.Contains([]string{"COPY", "ADD"}, strings.ToUpper(fields[0])) {
+			continue
+		}
+		var args []string
+		for _, f := range fields[1:] {
+			if !strings.HasPrefix(f, "--") {
+				args = append(args, f)
+			}
+		}
+		if len(args) > 0 && strings.HasPrefix(args[0], "[") {
+			args = strings.Fields(strings.NewReplacer("[", " ", "]", " ", `"`, " ", ",", " ").Replace(strings.Join(args, " ")))
+		}
+		if len(args) > 1 {
+			out = append(out, args[:len(args)-1])
+		}
+	}
+	return out
+}
+
+// copiesScripts reports whether the source src of a COPY or an ADD copies
+// scripts/. The source . copies the whole context, with scripts/.
+func copiesScripts(src string) bool {
+	return src == "." || src == "./" || strings.HasPrefix(strings.TrimPrefix(src, "./"), "scripts")
+}
+
+func TestSample_GuardsFindEveryForm(t *testing.T) {
+	for _, c := range []struct {
+		line, dir string
+		want      bool
+	}{
+		{"//go:embed sample.sql", ".", true},
+		{"//go:embed *.sql", ".", true},
+		{"//go:embed all:scripts", root, true},
+		{"//go:embed \"scripts/sample\"", root, true},
+		{"//go:embed templates", root, false},
+		{"//go:embed sample.sql", root, false},
+	} {
+		if got := embeds(c.line, c.dir, file); got != c.want {
+			t.Errorf("embeds(%q, %q) = %t, want %t", c.line, c.dir, got, c.want)
+		}
+	}
+	for _, name := range []string{"Dockerfile", "Dockerfile.migrate", "Containerfile", "app.Dockerfile"} {
+		if !isDockerfile(name) {
+			t.Errorf("isDockerfile(%q) = false, want true", name)
+		}
+	}
+	for _, c := range []struct {
+		dockerfile string
+		want       bool
+	}{
+		{"COPY scripts/ /dst\n", true},
+		{"COPY --chmod=0644 . /app\n", true},
+		{"COPY cmd/ \\\n  scripts/ /dst\n", true},
+		{`COPY ["scripts/", "/dst"]` + "\n", true},
+		{"COPY\nCOPY cmd/ cmd/\nADD --from=build /p /usr/local/bin/p\n", false},
+	} {
+		got := false
+		for _, sources := range copiedSources(c.dockerfile) {
+			got = got || slices.ContainsFunc(sources, copiesScripts)
+		}
+		if got != c.want {
+			t.Errorf("copies scripts/ in %q = %t, want %t", c.dockerfile, got, c.want)
+		}
+	}
+}
+
 func TestSample_NoGoFileEmbedsTheFile(t *testing.T) {
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -295,7 +411,7 @@ func TestSample_NoGoFileEmbedsTheFile(t *testing.T) {
 			return err
 		}
 		for line := range strings.Lines(string(b)) {
-			if strings.HasPrefix(line, "//go:embed") && strings.Contains(line, file) {
+			if strings.HasPrefix(line, "//go:embed") && embeds(line, filepath.Dir(path), file) {
 				t.Errorf("%s embeds %s: %s", path, file, strings.TrimSpace(line))
 			}
 		}
@@ -318,7 +434,7 @@ func TestSample_NoDockerfileCopiesScripts(t *testing.T) {
 			}
 			return nil
 		}
-		if d.Name() != "Dockerfile" && !strings.HasPrefix(d.Name(), "Dockerfile.") {
+		if !isDockerfile(d.Name()) {
 			return nil
 		}
 		found = append(found, path)
@@ -326,20 +442,9 @@ func TestSample_NoDockerfileCopiesScripts(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for line := range strings.Lines(string(b)) {
-			fields := strings.Fields(line)
-			if len(fields) == 0 || !slices.Contains([]string{"COPY", "ADD"}, strings.ToUpper(fields[0])) {
-				continue
-			}
-			// The sources are the fields between the flags and the destination.
-			// The source . copies the whole context, with scripts/.
-			for _, f := range fields[1:max(1, len(fields)-1)] {
-				if strings.HasPrefix(f, "--") {
-					continue
-				}
-				if f == "." || f == "./" || strings.HasPrefix(strings.TrimPrefix(f, "./"), "scripts") {
-					t.Errorf("%s copies scripts/: %s", path, strings.TrimSpace(line))
-				}
+		for _, sources := range copiedSources(string(b)) {
+			if slices.ContainsFunc(sources, copiesScripts) {
+				t.Errorf("%s copies scripts/: COPY %s", path, strings.Join(sources, " "))
 			}
 		}
 		return nil
