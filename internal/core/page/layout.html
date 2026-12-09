@@ -7,11 +7,13 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header class="flex flex-wrap items-center gap-4 border-b p-4">
-<a class="font-bold" href="/">p-switch</a>
-<nav class="flex flex-wrap gap-4"><a class="underline" href="/accounts">口座</a><a class="underline" href="/assets">資産の定義</a><a class="underline" href="/holdings">手動入力</a><a class="underline" href="/prices">価格</a><a class="underline" href="/job-runs">実行の記録</a></nav>
+<header class="border-b bg-surface">
+<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+<a class="text-lg font-bold text-ink no-underline" href="/">p-switch</a>
+<nav class="flex flex-wrap gap-x-4 gap-y-2"><a class="link" href="/accounts">口座</a><a class="link" href="/assets">資産の定義</a><a class="link" href="/holdings">手動入力</a><a class="link" href="/prices">価格</a><a class="link" href="/job-runs">実行の記録</a></nav>
+</div>
 </header>
-<main class="p-4">
+<main class="mx-auto max-w-6xl p-4">
 {{template "content" .}}
 </main>
 </body>

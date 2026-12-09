@@ -11,7 +11,7 @@
 <a class="underline" href="/accounts/{{.ID}}/records">保有記録</a>
 {{if .InUse}}<form method="post" action="/accounts/{{.ID}}/not-in-use"><button class="border px-2 py-1" type="submit">使っていない状態にする</button></form>
 {{else}}<form method="post" action="/accounts/{{.ID}}/in-use"><button class="border px-2 py-1" type="submit">使っている状態に戻す</button></form>
-{{end}}<a class="ml-4 border border-red-700 px-2 py-1 text-red-700" href="/accounts/{{.ID}}/delete">削除</a>
+{{end}}<a class="ml-4 border border-red-700 px-2 py-1 text-red-700 no-underline" href="/accounts/{{.ID}}/delete">削除</a>
 </div></td></tr>
 {{end}}</tbody>
 </table>

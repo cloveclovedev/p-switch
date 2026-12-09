@@ -1,0 +1,32 @@
+@startuml look
+title Where the look of every page comes from
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+node "Repository" {
+  file "internal/core/page/input.css\n(@theme: colors, spacing, radius, fonts;\n@layer base; @layer components)" as css #FFCCCC
+  file "internal/core/page/layout.html\n(header and navigation,\nwraps on a phone)" as layout #FFCCCC
+  file "internal/<feature>/templates/*.html\n(content of each page)" as templates
+  [internal/core/page/theme_test.go\n(contrast, no other host,\nrules of Japanese text)] as test #FFCCCC
+}
+node "Image build (Dockerfile)" {
+  [Tailwind CSS standalone CLI] as cli
+  file "static/app.css" as app
+}
+node "web" {
+  [internal/core/page\n(Render, Static)] as page
+}
+actor "Browser\n(computer or phone)" as browser
+
+cli --> css : reads
+cli --> layout : reads the classes
+cli --> templates : reads the classes
+cli --> app : writes
+page --> layout : embeds
+page --> templates : embeds
+page --> app : embeds, /static/
+browser -[#red]-> page : one page and app.css,\nno other host
+test --> css : reads @theme
+test --> templates : reads
+@enduml

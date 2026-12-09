@@ -34,7 +34,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 | `internal/core/config` | 設定ファイル（TOML）の読み込みと検証。設定ファイルの中身が正しくなければ、ファイル名と問題をエラーで返す | なし |
 | `internal/core/httpserver` | HTTPサーバの起動と停止。`context`が終わったら新しい接続を断り、受け付けたリクエストの完了を待つ。上限の時間を過ぎたら、残りのリクエストを取り消して接続を閉じ、ハンドラーの終了を最大2秒待って止まる。それでも終わらないハンドラーがあれば、警告をログに残して止まる。`context`が終わる前にサーバが失敗したら、すぐに残りのリクエストを取り消して接続を閉じ、同じようにハンドラーの終了を待ってから、そのエラーを返す。`context`が終わるのと同時にサーバが失敗したら、通常どおり止まってから、サーバのエラーをログに残して返す | なし |
 | `internal/core/health` | ヘルスチェックのハンドラー。`/livez`と`/readyz`を持つ。`/readyz`が使うPostgreSQLへの接続の確認を関数で受け取り、`internal/core/database`を知らない | なし |
-| `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | なし |
+| `internal/core/page` | 画面に共通のレイアウト。機能のテンプレートをレイアウトの中に描画する。描画に失敗したら、途中までの画面を返さずに500を返し、原因をログに残す。静的ファイルを`/static/`で返す。機能のパッケージを知らない | [画面の見た目](../designs/ui/index.md) |
 | `internal/core/job` | ジョブの実行。ジョブは名前と`func(context.Context) error`である。ジョブの一覧を設定と照らし、一覧にないジョブの設定を断る。設定の時刻のないジョブは動かさず、ログに残す。設定のタイムゾーンで次の予定の時刻を求め、長くても1分の標準ライブラリのタイマーで待ち、ジョブを1つずつ動かす。開始と終了、失敗のエラーをログに残す。ジョブのpanicは失敗として扱う。ジョブが返るたびに、`store.go`で`job_runs`に1行を足す。足せなければログに残し、次のジョブを待つ。起動したときに`job_runs`を読み、止まっていた間のジョブを1回だけ動かす。`context`が終わったあとにエラーを返した実行は、止めた実行として行を足さない。ジョブ`daily-healthcheck`は、自分の最後に成功した実行のあとの失敗した実行と、最後の予定の時刻を逃したジョブを`job_runs`から探し、自分の定義したインターフェース`Pinger`で、Healthchecks.ioに成功か`/fail`のpingを送る | [workerの共通の動作](../designs/worker/index.md) |
 | `internal/core/database` | PostgreSQLの接続。パスワードをファイルから読み、pgxの`stdlib`ドライバーで`*sql.DB`を開く。`OpenTraced`は同じ設定で、すべての問い合わせをpgxの`QueryTracer`に渡して開く。開くだけでは接続しない。1回の接続にかける時間の上限を引数で受け取る。ロールのパスワードを、ファイルから計算したSCRAM-SHA-256の検証子で設定する。ロールに、スキーマの`USAGE`とその表の`SELECT`を渡す | [デプロイ](../designs/deploy/index.md) |
 | `internal/core/database/schema` | PostgreSQLのスキーマ。`schema.sql`を正とし、Atlasで作ったマイグレーションのファイルと`atlas.sum`を`migrations/`に置く。どちらも`embed`で持つ。Atlasが扱えないロールと権限は、手で書いたマイグレーションに置き、`schema.sql`にも同じ文を置く | [口座と資産の定義](../designs/asset/index.md)、[workerの共通の動作](../designs/worker/index.md)、[価格](../designs/price/index.md)、[デプロイ](../designs/deploy/index.md) |
@@ -108,7 +108,7 @@ p-switchのコードの全体構成である。機能ごとの設計文書の全
 
 | 場所 | 中身 |
 |---|---|
-| `internal/core/page/layout.html` | 画面に共通のレイアウト |
+| `internal/core/page/layout.html` | 画面に共通のレイアウト。ヘッダーと5つのリンクを持ち、スマートフォンの幅ではJavaScriptなしで折り返す（[画面の見た目の設計](../designs/ui/index.md)） |
 | `internal/<機能>/templates/` | 機能の画面のテンプレート。レイアウトの中に入る`content`を定義する |
 
 静的ファイルは`internal/core/page/static/`に置き、`embed`でバイナリに入れる。`web`は`/static/`で返す。ディレクトリの一覧と、パスに`.`で始まる名前を含むファイルは返さない。応答には中身のハッシュの`ETag`と`Cache-Control: no-cache`を付け、ファイルが変わったかをブラウザに毎回確かめさせる。
@@ -117,7 +117,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 
 | 場所 | 中身 |
 |---|---|
-| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る。すべての画面に効く日本語の文章の基本のルールを`@layer base`に持つ |
+| `internal/core/page/input.css` | CSSの元のファイル。Tailwind CSSのスタンドアロンCLIが`internal/`のテンプレートで使われているクラスを読み、`app.css`を作る。テーマの色、余白、角の丸み、文字を`@theme`に、すべての画面に効く日本語の文章の基本のルールと明るいテーマの基本の見た目を`@layer base`に、共通の部品のクラスを`@layer components`に持つ（[画面の見た目の設計](../designs/ui/index.md)） |
 | `internal/core/page/static/app.css` | 画面のCSS。イメージを作るときに生成し、gitには入れない。イメージの外で`app.css`を作らずにビルドすると、CSSのない画面になる |
 | `internal/core/page/static/.gitkeep` | `app.css`がなくても`go build`が通るように置く |
 | `internal/core/page/static/d3.min.js` | D3の公式のファイル。Observable Plotが使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
