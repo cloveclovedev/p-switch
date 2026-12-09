@@ -92,6 +92,11 @@ func TestPrices_AcceptsValidRows(t *testing.T) {
 			r.method, r.pricedOn = "import", "2026-01-16"
 			return r
 		}()},
+		{"imported estimated price without a coefficient", func() priceRow {
+			r := estimatedPrice(ids["estimate"], ids["source"])
+			r.method, r.pricedOn, r.coefficient = "import", "2026-01-17", nil
+			return r
+		}()},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := insertPriceRow(ctx, db, tt.row); err != nil {
@@ -137,8 +142,10 @@ func TestPrices_RefusesWrongRows(t *testing.T) {
 		{"source of only spaces", func(r *priceRow) { r.method, r.source = "automatic", "   " }, "23514", "prices_source_trimmed"},
 		{"manual price with a source", func(r *priceRow) { r.source = "example_source" }, "23514", "prices_source_items"},
 		{"imported price with a source", func(r *priceRow) { r.method, r.source = "import", "example_source" }, "23514", "prices_source_items"},
-		{"estimate base without coefficient", func(r *priceRow) { r.method, r.estimateBaseID = "automatic", ids["source"] }, "23514", "prices_estimate_items"},
-		{"coefficient without estimate base", func(r *priceRow) { r.method, r.coefficient = "automatic", "0.98765" }, "23514", "prices_estimate_items"},
+		{"automatic estimate base without coefficient", func(r *priceRow) { r.method, r.estimateBaseID = "automatic", ids["source"] }, "23514", "prices_estimate_items"},
+		{"automatic coefficient without estimate base", func(r *priceRow) { r.method, r.coefficient = "automatic", "0.98765" }, "23514", "prices_estimate_items"},
+		{"manual coefficient without estimate base", func(r *priceRow) { r.coefficient = "0.98765" }, "23514", "prices_estimate_items"},
+		{"imported coefficient without estimate base", func(r *priceRow) { r.method, r.coefficient = "import", "0.98765" }, "23514", "prices_estimate_items"},
 		{"manual price with an estimate base", func(r *priceRow) { r.estimateBaseID, r.coefficient = ids["source"], "0.98765" }, "23514", "prices_estimate_target"},
 		{"rate with an estimate base", func(r *priceRow) {
 			*r = currencyRate()
