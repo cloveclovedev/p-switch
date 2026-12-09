@@ -37,7 +37,7 @@
     days[row.date.getTime()] = true;
   });
   if (kinds.length === 0) {
-    area.textContent = "1か月の間、評価額が0円より大きい日がありません。";
+    area.textContent = "この期間に、評価額が0円より大きい日がありません。";
     return;
   }
   if (Object.keys(days).length < 2) {
