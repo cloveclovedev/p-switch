@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="250" viewBox="0 0 720 250" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <rect width="720" height="250" fill="#ffffff"/>
+  <text x="180" y="24" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Before: prices_estimate_items</text>
+  <text x="540" y="24" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">After: prices_estimate_items</text>
+  <g fill="#222">
+    <text x="20" y="56">Row of prices</text><text x="250" y="56">Result</text>
+    <text x="380" y="56">Row of prices</text><text x="610" y="56">Result</text>
+  </g>
+  <line x1="20" y1="64" x2="340" y2="64" stroke="#999"/>
+  <line x1="380" y1="64" x2="700" y2="64" stroke="#999"/>
+  <g fill="#222">
+    <text x="20" y="90">base + coefficient</text><text x="250" y="90" fill="#2a7a2a">saved</text>
+    <text x="20" y="120">neither</text><text x="250" y="120" fill="#2a7a2a">saved</text>
+    <text x="20" y="150">coefficient only</text><text x="250" y="150" fill="#b22222">refused</text>
+    <text x="20" y="180">base only, automatic</text><text x="250" y="180" fill="#b22222">refused</text>
+    <text x="20" y="210">base only, import</text><text x="250" y="210" fill="#b22222">refused</text>
+  </g>
+  <g fill="#222">
+    <text x="380" y="90">base + coefficient</text><text x="610" y="90" fill="#2a7a2a">saved</text>
+    <text x="380" y="120">neither</text><text x="610" y="120" fill="#2a7a2a">saved</text>
+    <text x="380" y="150">coefficient only</text><text x="610" y="150" fill="#b22222">refused</text>
+    <text x="380" y="180">base only, automatic</text><text x="610" y="180" fill="#b22222">refused</text>
+  </g>
+  <rect x="372" y="194" width="336" height="24" fill="#fde2e2" stroke="#d62728" stroke-width="2" rx="3"/>
+  <text x="380" y="211" fill="#222">base only, import</text><text x="610" y="211" fill="#2a7a2a" font-weight="bold">saved</text>
+  <text x="360" y="242" text-anchor="middle" font-size="12" fill="#555">"base" is estimate_base_id; "coefficient" is estimate_coefficient. The red row is the only change.</text>
+</svg>
