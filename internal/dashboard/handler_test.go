@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +32,8 @@ const (
 	noRecord       = "まだ保有記録がありません。"
 	leftOutText    = "次の資産は、価格か為替がないため合計に入っていません。"
 	notAvailable   = "出せません（その日以前の保有記録がありません）"
+	trendText      = "1か月の推移"
+	needsScript    = "推移の図を出すには、JavaScriptが要ります。"
 )
 
 // dashboardPage is the dashboard on a migrated PostgreSQL, and the number of
@@ -44,7 +47,7 @@ type dashboardPage struct {
 
 // defaultDays are the days of the warnings that the settings give by
 // default.
-var defaultDays = Days{Automatic: 2, Manual: 35, Price: 7}
+var defaultDays = Days{Automatic: 2, Manual: 35, Price: 7, Coefficient: 365}
 
 func newDashboardPage(t *testing.T) *dashboardPage {
 	t.Helper()
@@ -122,13 +125,35 @@ func (p *dashboardPage) insertPrice(t *testing.T, assetID int64, pricedOn, value
 		VALUES ($1, $2, $3, 'JPY', 'manual', now())`, assetID, pricedOn, value)
 }
 
+// valuationStatements reads the valuation of today and the trend of one
+// month, as the page does, and returns the number of statements that they
+// sent.
+func (p *dashboardPage) valuationStatements(t *testing.T) int64 {
+	t.Helper()
+	before := p.statements.Count()
+	if _, err := p.valuations.Today(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.valuations.Trend(t.Context(), valuation.PeriodMonth); err != nil {
+		t.Fatal(err)
+	}
+	return p.statements.Count() - before
+}
+
 // show answers GET /, checks the status 200, and returns the body.
 func (p *dashboardPage) show(t *testing.T) string {
 	t.Helper()
+	return p.showTarget(t, "/")
+}
+
+// showTarget answers GET of target, a path of the dashboard with a query,
+// checks the status 200, and returns the body.
+func (p *dashboardPage) showTarget(t *testing.T, target string) string {
+	t.Helper()
 	rec := httptest.NewRecorder()
-	p.handler.Show(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	p.handler.Show(rec, httptest.NewRequest(http.MethodGet, target, nil))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET / = %d, want %d:\n%s", rec.Code, http.StatusOK, rec.Body)
+		t.Fatalf("GET %s = %d, want %d:\n%s", target, rec.Code, http.StatusOK, rec.Body)
 	}
 	if got, want := rec.Header().Get("Content-Type"), "text/html; charset=utf-8"; got != want {
 		t.Errorf("Content-Type = %q, want %q", got, want)
@@ -269,7 +294,7 @@ func TestDashboard_Empty(t *testing.T) {
 	if !strings.Contains(body, noRecord) {
 		t.Errorf("body = %q, want %q", body, noRecord)
 	}
-	for _, unwanted := range []string{leftOutText, allocationText, "<table"} {
+	for _, unwanted := range []string{leftOutText, allocationText, "<table", trendText, "trend-data", "<script"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("body = %q, want no %q", body, unwanted)
 		}
@@ -450,9 +475,6 @@ func TestDashboard_HoldingsTable(t *testing.T) {
 	if !strings.Contains(table, `<thead role="rowgroup" class="max-sm:sr-only">`) {
 		t.Errorf("holdings = %q, want the header hidden below sm", table)
 	}
-	if strings.Contains(body, "<script") {
-		t.Errorf("body = %q, want no script", body)
-	}
 }
 
 func TestDashboard_TodayInJapanTime(t *testing.T) {
@@ -537,22 +559,196 @@ func TestDashboard_ChangeNotAvailable(t *testing.T) {
 
 func TestDashboard_SameQueriesForAnyNumber(t *testing.T) {
 	p := newDashboardPage(t)
+	// The empty page does not depend on the clock. It runs outside a
+	// synctest bubble, so that the bubble does not open the connections that
+	// the statements below reuse.
 	before := p.statements.Count()
-	p.show(t)
+	if body := p.show(t); strings.Contains(body, "trend-data") {
+		t.Errorf("body = %q, want no data of the trend", body)
+	}
 	empty := p.statements.Count() - before
+	// count answers GET / on the clock of a synctest bubble, which starts at
+	// 2000-01-01 00:00 UTC, 2000-01-01 in Japan time. It returns the number
+	// of statements, and checks that the page has the data of the trend.
+	count := func() int64 {
+		t.Helper()
+		var n int64
+		synctest.Test(t, func(t *testing.T) {
+			before := p.statements.Count()
+			body := p.show(t)
+			n = p.statements.Count() - before
+			if !strings.Contains(body, "trend-data") {
+				t.Errorf("body = %q, want the data of the trend", body)
+			}
+		})
+		return n
+	}
+	// One record of today gives one day of the trend.
+	first := p.insertAccount(t, "Example Bank")
+	firstFund := p.insertAsset(t, "Example Fund", "EXF")
+	p.insertHolding(t, first, firstFund, "2000-01-01", "1")
+	p.insertPrice(t, firstFund, "2000-01-01", "100")
+	one := count()
+	// Without a holding record, the trend reads only the oldest holding
+	// record, and skips the holdings and the two queries of the prices of
+	// the period.
+	if one-empty != 3 {
+		t.Errorf("GET / sent %d statements for 1 account, and %d for none, want 3 more", one, empty)
+	}
+	// Records from 1999-11-01 give the whole month from 1999-12-01, 32 days.
 	for i := range 4 {
 		account := p.insertAccount(t, fmt.Sprintf("Example Bank %d", i))
 		for j := range 2 {
 			fund := p.insertAsset(t, fmt.Sprintf("Example Fund %d-%d", i, j), fmt.Sprintf("EXF%d%d", i, j))
-			p.insertHolding(t, account, fund, "2000-01-01", "1")
-			p.insertPrice(t, fund, "2000-01-01", "100")
+			p.insertHolding(t, account, fund, "1999-11-01", "1")
+			p.insertPrice(t, fund, "1999-11-01", "100")
 		}
 	}
-	before = p.statements.Count()
-	p.show(t)
-	many := p.statements.Count() - before
-	if many != empty {
-		t.Errorf("GET / sent %d statements for 4 accounts and 8 assets, and %d for none, want the same", many, empty)
+	if many := count(); many != one {
+		t.Errorf("GET / sent %d statements for 5 accounts, 9 assets, and 32 days, and %d for 1 of each, want the same", many, one)
+	}
+}
+
+// periodTargets are the targets of the three periods of the trend.
+var periodTargets = []string{"/?period=1m", "/?period=1y", "/?period=all"}
+
+// newPeriodPage returns the dashboard with holding records from 1998-06-01,
+// more than a year before 2000-01-01, the first day of a synctest bubble in
+// Japan time. The total of 2000-01-01 is 2 × 150 = 300.
+func newPeriodPage(t *testing.T) *dashboardPage {
+	t.Helper()
+	p := newDashboardPage(t)
+	account := p.insertAccount(t, "Example Bank")
+	fund := p.insertAsset(t, "Example Fund", "EXF")
+	p.insertHolding(t, account, fund, "1998-06-01", "2")
+	p.insertPrice(t, fund, "1998-06-01", "100")
+	p.insertPrice(t, fund, "1999-12-15", "150")
+	return p
+}
+
+// showTargets answers GET of each target on the first day of a synctest
+// bubble, 2000-01-01 in Japan time, and returns the bodies and the number of
+// statements of each target.
+func (p *dashboardPage) showTargets(t *testing.T, targets []string) ([]string, []int64) {
+	t.Helper()
+	bodies := make([]string, len(targets))
+	statements := make([]int64, len(targets))
+	synctest.Test(t, func(t *testing.T) {
+		for i, target := range targets {
+			before := p.statements.Count()
+			bodies[i] = p.showTarget(t, target)
+			statements[i] = p.statements.Count() - before
+		}
+	})
+	return bodies, statements
+}
+
+// withoutTrend returns body without the trend section.
+func withoutTrend(t *testing.T, body string) string {
+	t.Helper()
+	before, rest, ok := strings.Cut(body, `<section aria-labelledby="trend-heading"`)
+	if !ok {
+		t.Fatalf("body = %q, want the trend section", body)
+	}
+	_, after, _ := strings.Cut(rest, "</section>")
+	return before + after
+}
+
+func TestDashboard_TrendPeriods(t *testing.T) {
+	p := newPeriodPage(t)
+	bodies, _ := p.showTargets(t, periodTargets)
+	// A month before 2000-01-01 is 1999-12-01, and the same day of the year
+	// before is 1999-01-01. The whole period starts on the oldest holding
+	// record.
+	tests := []struct {
+		heading string
+		first   string
+		days    int
+	}{
+		{heading: "1か月の推移", first: "1999-12-01", days: 32},
+		{heading: "1年の推移", first: "1999-01-01", days: 366},
+		{heading: "全期間の推移", first: "1998-06-01", days: 580},
+	}
+	for i, tt := range tests {
+		target, body := periodTargets[i], bodies[i]
+		if got := shown(t, body, "trend-heading"); got != tt.heading {
+			t.Errorf("GET %s: heading of the trend = %q, want %q", target, got, tt.heading)
+		}
+		rows := trendData(t, body)
+		var dates []string
+		for _, r := range rows {
+			if len(dates) == 0 || dates[len(dates)-1] != r.Date {
+				dates = append(dates, r.Date)
+			}
+		}
+		if len(dates) == 0 {
+			t.Fatalf("GET %s: no day in the data of the trend, want %d days from %s to 2000-01-01", target, tt.days, tt.first)
+		}
+		if len(dates) != tt.days || dates[0] != tt.first || dates[len(dates)-1] != "2000-01-01" {
+			t.Errorf("GET %s: %d days from %s to %s, want %d days from %s to 2000-01-01",
+				target, len(dates), dates[0], dates[len(dates)-1], tt.days, tt.first)
+		}
+	}
+}
+
+func TestDashboard_TrendPeriodFallsBackToMonth(t *testing.T) {
+	p := newPeriodPage(t)
+	targets := []string{"/?period=1m", "/", "/?period=", "/?period=x", "/?period=1M"}
+	bodies, _ := p.showTargets(t, targets)
+	for i, body := range bodies[1:] {
+		if body != bodies[0] {
+			t.Errorf("GET %s = %q, want the page of GET %s, %q", targets[i+1], body, targets[0], bodies[0])
+		}
+	}
+}
+
+func TestDashboard_TrendPeriodLinks(t *testing.T) {
+	p := newPeriodPage(t)
+	bodies, _ := p.showTargets(t, periodTargets)
+	link := regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>`)
+	for i, body := range bodies {
+		_, nav, ok := strings.Cut(body, `<nav aria-label="推移の期間"`)
+		if !ok {
+			t.Fatalf("GET %s = %q, want the links of the periods", periodTargets[i], body)
+		}
+		nav, _, _ = strings.Cut(nav, "</nav>")
+		var hrefs, current []string
+		for _, m := range link.FindAllStringSubmatch(nav, -1) {
+			hrefs = append(hrefs, html.UnescapeString(m[1]))
+			if strings.Contains(m[0], ` aria-current="true"`) {
+				current = append(current, html.UnescapeString(m[1]))
+			}
+		}
+		if !slices.Equal(hrefs, periodTargets) {
+			t.Errorf("GET %s: links = %q, want %q", periodTargets[i], hrefs, periodTargets)
+		}
+		if want := []string{periodTargets[i]}; !slices.Equal(current, want) {
+			t.Errorf("GET %s: links with aria-current = %q, want %q", periodTargets[i], current, want)
+		}
+	}
+}
+
+func TestDashboard_TrendPeriodChangesOnlyTrend(t *testing.T) {
+	p := newPeriodPage(t)
+	bodies, statements := p.showTargets(t, periodTargets)
+	for i, body := range bodies {
+		if got := total(t, body); got != "300円" {
+			t.Errorf("GET %s: total = %q, want 300円", periodTargets[i], got)
+		}
+		checkTable(t, body, "holdings", [][]string{
+			{"Example Bank", "Example Fund（EXF）", "2", "150", "300円", heldOnLabel + "1998-06-01", pricedOnLabel + "1999-12-15"},
+		})
+		// The warning on the old holding record, the total, the allocation,
+		// and the holdings table are the same outside the trend section.
+		if got, want := withoutTrend(t, body), withoutTrend(t, bodies[0]); got != want {
+			t.Errorf("GET %s without the trend = %q, want the page of GET %s without the trend, %q", periodTargets[i], got, periodTargets[0], want)
+		}
+		if statements[i] != statements[0] {
+			t.Errorf("GET %s sent %d statements, and GET %s sent %d, want the same", periodTargets[i], statements[i], periodTargets[0], statements[0])
+		}
+	}
+	if !strings.Contains(bodies[0], `id="warnings"`) {
+		t.Errorf("body = %q, want the warning on the old holding record", bodies[0])
 	}
 }
 

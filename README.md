@@ -128,6 +128,8 @@ The chart libraries are committed files: `internal/core/page/static/d3.min.js`
 serves them from `/static/`, also outside the image. A test checks the SHA-256
 of each file. The design document of the valuation names their versions.
 `LICENSE-d3` and `LICENSE-plot` beside them hold their license texts.
+`internal/core/page/static/trend-chart.js` draws the trend chart of the
+dashboard with them. It is a plain script with no build step.
 
 ## Check the production Compose file
 

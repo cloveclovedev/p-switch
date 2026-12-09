@@ -126,6 +126,32 @@ func (s *Store) NewestPrices(ctx context.Context, on time.Time) ([]assetNewest, 
 	return assets, nil
 }
 
+// Coefficients returns every asset definition with the price method
+// estimate, in the order of registration, with the date of the last change of
+// its coefficient. It reads them with one query, whatever the number of
+// assets.
+func (s *Store) Coefficients(ctx context.Context) ([]Coefficient, error) {
+	const action = "list the date of the coefficient of each estimated asset definition"
+	rows, err := s.q.QueryContext(ctx, `SELECT id, name, code, estimate_coefficient_changed_on
+		FROM asset_definitions WHERE price_method = 'estimate' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer rows.Close()
+	var coefficients []Coefficient
+	for rows.Next() {
+		var c Coefficient
+		if err := rows.Scan(&c.AssetID, &c.Name, &c.Code, &c.ChangedOn); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		coefficients = append(coefficients, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	return coefficients, nil
+}
+
 // Asset returns the asset definition with id. It returns ErrNotFound when no
 // asset definition has the id, or when the asset has the price method fixed.
 func (s *Store) Asset(ctx context.Context, id int64) (Asset, error) {

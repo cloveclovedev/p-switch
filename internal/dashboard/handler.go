@@ -4,6 +4,7 @@ package dashboard
 import (
 	"cmp"
 	"embed"
+	"encoding/json"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -53,6 +54,16 @@ type oldPrice struct {
 	AssetCode string
 	// PricedOn is the date of the newest saved price, as YYYY-MM-DD.
 	PricedOn string
+}
+
+// oldCoefficient is a warning on an estimated asset whose coefficient is old,
+// as the dashboard shows it.
+type oldCoefficient struct {
+	AssetName string
+	AssetCode string
+	// ChangedOn is the date of the last change of the coefficient, as
+	// YYYY-MM-DD.
+	ChangedOn string
 }
 
 // leftOut is one asset that is not in the total, as the dashboard shows it.
@@ -119,6 +130,47 @@ type holding struct {
 	PricedOn string
 }
 
+// trendRow is the value of one asset kind on one day of the trend, as the
+// chart reads it from the JSON in the page.
+type trendRow struct {
+	// Date is the day, as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Kind is the word of the glossary for the asset kind.
+	Kind string `json:"kind"`
+	// Value is the value in yen, rounded once to the yen, as a JSON
+	// integer.
+	Value json.Number `json:"value"`
+}
+
+// periodChoice is one period of the trend that the user can choose, as the
+// dashboard shows it in a link.
+type periodChoice struct {
+	// Value is the value of the query parameter period.
+	Value  string
+	Label  string
+	period valuation.Period
+}
+
+// periods are the periods of the trend, in the order of the links. The first
+// one is the period of a missing, empty, or unknown value.
+var periods = []periodChoice{
+	{Value: "1m", Label: "1か月", period: valuation.PeriodMonth},
+	{Value: "1y", Label: "1年", period: valuation.PeriodYear},
+	{Value: "all", Label: "全期間", period: valuation.PeriodAll},
+}
+
+// periodOf returns the period of the trend for the value of the query
+// parameter period: 1m, 1y, or all. Any other value gives the first of
+// periods, one month.
+func periodOf(value string) periodChoice {
+	for _, p := range periods {
+		if p.Value == value {
+			return p
+		}
+	}
+	return periods[0]
+}
+
 // dashboardData is the data of the template of the dashboard.
 type dashboardData struct {
 	// OldHoldingRecords are the warnings on the accounts whose newest holding
@@ -127,6 +179,9 @@ type dashboardData struct {
 	// OldPrices are the warnings on the assets whose newest saved price is
 	// old.
 	OldPrices []oldPrice
+	// OldCoefficients are the warnings on the estimated assets whose
+	// coefficient is old.
+	OldCoefficients []oldCoefficient
 	// On is the day of the valuation, as YYYY-MM-DD.
 	On string
 	// Total is the total of the valuation in yen, as the dashboard shows it.
@@ -141,15 +196,25 @@ type dashboardData struct {
 	// Holdings are the rows of the holdings table, the assets that are not
 	// in the total included.
 	Holdings []holding
+	// Trend holds the rows of the chart of the trend of Period, one for each
+	// day and asset kind. It is empty when the period has no day.
+	Trend []trendRow
+	// Period is the chosen period of the trend, and Periods are all the
+	// periods that the user can choose.
+	Period  periodChoice
+	Periods []periodChoice
 }
 
 // Show answers GET / with the dashboard: the warnings first, when there is
 // one, then the total of today, and the changes from the day before and from
-// a month before, the assets that are not in the total, the allocation of
-// today by asset, by account, and by asset kind, and the holdings table of
-// today. The warnings use the day of the valuation as today, so that the page
-// shows one day, and take the assets held today from the valuation. It reads
-// only the saved data.
+// a month before, the assets that are not in the total, the links of the
+// periods and the data of the chart of the trend of the chosen period, the
+// allocation of today by asset, by account,
+// and by asset kind, and the holdings table of today. The warnings and the
+// trend use the day of the valuation as today, so that the page shows one
+// day. The warnings take the assets held today from the valuation. The query
+// parameter period chooses the period of the trend, as periodOf reads it;
+// only the trend depends on it. It reads only the saved data.
 func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	v, err := h.valuations.Today(r.Context())
 	if err != nil {
@@ -163,7 +228,21 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
-	oldPrices, err := h.warnings.OldPrices(r.Context(), v.On, heldIn(v.Valuation))
+	held := heldIn(v.Valuation)
+	oldPrices, err := h.warnings.OldPrices(r.Context(), v.On, held)
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	oldCoefficients, err := h.warnings.OldCoefficients(r.Context(), v.On, held)
+	if err != nil {
+		slog.Error("serve the dashboard", "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	period := periodOf(r.URL.Query().Get("period"))
+	trend, err := h.valuations.TrendUntil(r.Context(), period.period, v.On)
 	if err != nil {
 		slog.Error("serve the dashboard", "error", err)
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -175,6 +254,8 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 		FromDayBefore:   changeOf(v.FromDayBefore),
 		FromMonthBefore: changeOf(v.FromMonthBefore),
 		HasRecord:       v.HasRecord,
+		Period:          period,
+		Periods:         periods,
 	}
 	if len(v.Allocation.ByAsset) > 0 {
 		data.Allocation = []allocationTable{
@@ -192,7 +273,11 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	for _, o := range oldPrices {
 		data.OldPrices = append(data.OldPrices, oldPrice{AssetName: o.AssetName, AssetCode: o.AssetCode, PricedOn: o.PricedOn.Format(time.DateOnly)})
 	}
+	for _, o := range oldCoefficients {
+		data.OldCoefficients = append(data.OldCoefficients, oldCoefficient{AssetName: o.AssetName, AssetCode: o.AssetCode, ChangedOn: o.ChangedOn.Format(time.DateOnly)})
+	}
 	data.Holdings = holdingsOf(v.Valuation)
+	data.Trend = trendRowsOf(trend)
 	page.Render(w, h.dashboard, data)
 }
 
@@ -246,6 +331,21 @@ func holdingsOf(v valuation.Valuation) []holding {
 			}
 		}
 		rows = append(rows, row)
+	}
+	return rows
+}
+
+// trendRowsOf returns the rows of the chart of the trend days: for each day,
+// the oldest first, one row for each asset kind in the order of asset.Kinds.
+// Each value is rounded once to the yen, so the rows of a day can add up to a
+// sum that differs from the rounded total by a few yen.
+func trendRowsOf(days []valuation.DayTotal) []trendRow {
+	var rows []trendRow
+	for _, d := range days {
+		on := d.On.Format(time.DateOnly)
+		for _, k := range d.ByKind {
+			rows = append(rows, trendRow{Date: on, Kind: k.Kind.Label(), Value: json.Number(k.Value.Round(0).String())})
+		}
 	}
 	return rows
 }

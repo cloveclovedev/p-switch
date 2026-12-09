@@ -790,3 +790,14 @@ func newestPrices(assets []assetNewest) []NewestPrice {
 	}
 	return prices
 }
+
+// Coefficient is an asset definition with the price method estimate, with the
+// date of the last change of its coefficient.
+type Coefficient struct {
+	AssetID int64
+	Name    string
+	Code    string
+	// ChangedOn is the date of the last change of the coefficient, at
+	// midnight in UTC.
+	ChangedOn time.Time
+}

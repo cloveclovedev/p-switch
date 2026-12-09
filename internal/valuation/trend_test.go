@@ -193,6 +193,29 @@ func TestTrend_LastDayInJapanTime(t *testing.T) {
 	})
 }
 
+func TestTrendUntil_EndsOnTheDay(t *testing.T) {
+	v := newValuationDB(t)
+	account := v.insertAccount(t, "Example Bank", true)
+	fund := v.insertKindAsset(t, "Example Fund", "EXF", asset.KindStock)
+	v.insertHolding(t, account, fund, "1999-12-31", "1")
+	v.insertPrice(t, fund, "1999-12-31", "100", "JPY")
+	v.insertPrice(t, fund, "2000-01-02", "200", "JPY")
+
+	synctest.Test(t, func(t *testing.T) {
+		// 15:00 UTC is 00:00 of 2000-01-02 in Japan time, but the trend ends
+		// on the day that the caller gives.
+		time.Sleep(15 * time.Hour)
+		got, err := v.service().TrendUntil(t.Context(), PeriodMonth, parseDate(t, "2000-01-01"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.checkDays(t, got, "1999-12-31", "2000-01-01")
+		if last := got[len(got)-1]; last.Total.String() != "100" {
+			t.Errorf("Total on %v = %s, want 100", last.On, last.Total)
+		}
+	})
+}
+
 func TestTrend_SameQueriesForAnyLength(t *testing.T) {
 	v := newValuationDB(t)
 	account := v.insertAccount(t, "Example Bank", true)
