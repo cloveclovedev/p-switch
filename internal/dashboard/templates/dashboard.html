@@ -18,7 +18,7 @@
 <h2 id="total-heading">今日（{{.On}}）の評価額の合計</h2>
 <div class="my-2 flex flex-col gap-4 md:flex-row md:items-stretch">
 <div class="card min-w-0 md:flex-1"><p id="total" class="text-4xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p></div>
-<dl class="grid min-w-0 gap-4 sm:grid-cols-2 md:flex-1">
+<dl class="grid min-w-0 gap-4 sm:grid-cols-2 md:flex-1 md:grid-cols-1 lg:grid-cols-2">
 <div class="card min-w-0"><dt class="text-sm text-muted">前日（{{.FromDayBefore.From}}）から</dt>
 <dd id="change-day-before" {{template "change-mark" .FromDayBefore}}>{{template "change" .FromDayBefore}}</dd></div>
 <div class="card min-w-0"><dt class="text-sm text-muted">1か月前（{{.FromMonthBefore.From}}）から</dt>
@@ -36,7 +36,7 @@
 {{if .Trend}}<section aria-labelledby="trend-heading" class="my-6">
 <h2 id="trend-heading">{{.Period.Label}}の推移</h2>
 <nav aria-label="推移の期間" class="my-2 flex flex-wrap gap-x-4 gap-y-2">{{range .Periods}}<a class="aria-[current=true]:font-bold" href="/?period={{.Value}}"{{if eq .Value $.Period.Value}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
-<div id="trend-chart" class="card my-2 w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div>
+<div class="card my-2"><div id="trend-chart" class="w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div></div>
 <script type="application/json" id="trend-data">{{.Trend}}</script>
 <script defer src="/static/d3.min.js"></script>
 <script defer src="/static/plot.umd.min.js"></script>
@@ -57,8 +57,9 @@
 {{end}}</div>
 </section>
 {{end}}{{if .Holdings}}<section aria-labelledby="holdings-heading" class="my-6">
-<details>
-<summary class="cursor-pointer"><h2 id="holdings-heading" class="inline">今日の保有資産</h2></summary>
+<h2 id="holdings-heading">今日の保有資産</h2>
+<details class="my-2">
+<summary class="cursor-pointer text-accent">一覧を開く</summary>
 <table id="holdings" role="table" class="data-table my-2 max-sm:block">
 <thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">口座</th><th role="columnheader">資産</th><th role="columnheader" class="text-right">数量</th><th role="columnheader" class="text-right">価格（円）</th><th role="columnheader" class="text-right">評価額</th><th role="columnheader">保有記録の日付</th><th role="columnheader">価格の日付</th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
@@ -71,4 +72,4 @@
 
 {{define "change"}}{{if .Available}}{{.Amount}}{{else}}出せません（その日以前の保有記録がありません）{{end}}{{end}}
 
-{{define "change-mark"}}class="tabular-nums wrap-anywhere{{if .Available}} text-xl font-semibold{{end}}{{if eq .Direction "increase"}} text-increase{{else if eq .Direction "decrease"}} text-decrease{{end}}"{{with .Direction}} data-direction="{{.}}"{{end}}{{end}}
+{{define "change-mark"}}class="tabular-nums wrap-anywhere{{if .Available}} text-xl font-semibold whitespace-nowrap{{end}}{{if eq .Direction "increase"}} text-increase{{else if eq .Direction "decrease"}} text-decrease{{end}}"{{with .Direction}} data-direction="{{.}}"{{end}}{{end}}
