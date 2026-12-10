@@ -141,18 +141,21 @@ Status: Draft
 - 項目が1つもないとき（合計に入る資産がないとき）は、表を出さない。空のデータベースでもエラーにしない。
 - 表は3列で、幅を決めない。長い名前は折り返すので、スマートフォンの幅でも横にスクロールしない（`PSW-VISUALIZATION-010`）。
 
-切り口ごとに、表の上に割合の横棒グラフを出す。表は残す。
+切り口ごとに、表の上に、全体を100%とする1本の横棒（100%積み上げ棒）を出す。円グラフの代わりである。表は残す。
 
-1. ハンドラーが、切り口ごとに、表と同じ項目を同じ順で`<script type="application/json" id="allocation-asset-data">`（口座ごとは`allocation-account-data`、資産の種類ごとは`allocation-kind-data`）に書く。1項目は`name`、`code`（資産ごと以外は空）、`value`（円に丸めた評価額のJSONの整数）、`share`（表と同じく小数第1位に丸めた割合のJSONの数）である。
-2. `allocation-chart.js`が、JSONを読んで、Observable Plotの`Plot.barX`で項目ごとに1本の横棒を描き、棒の先に割合を書く。横軸は0から100%に固定する。割合は計算せず、JSONの`share`をそのまま使う。
-3. 図の幅は、図の欄（`#allocation-asset-chart`など）の幅にする。幅が変わったら描き直す。名前は欄の幅の5分の2までで、長い名前は省略記号で切る。長さは、ページの中の見えない要素で測る。日本語と英字の間の空きなど、ページの規則のまま測るので、日本語の名前も英字の名前も欄の幅を使い切る。表には全部の名前を出す。
-4. 資産の種類ごとの棒は、資産の種類の色で描く。色は`#kind-colors`のJSON（資産の種類の名前と、`input.css`のCSSの変数の名前を`asset.Kinds`の順に並べたもの）から読む。推移の図も同じJSONを読む。色のない資産の種類は、どちらの図でも灰色にする。色の1か所は[画面の見た目の設計](../ui/index.md)の「ダッシュボードの配置」にある。
+1. ハンドラーが、切り口ごとに、表と同じ項目を同じ順で`<script type="application/json" id="allocation-asset-data">`（口座ごとは`allocation-account-data`、資産の種類ごとは`allocation-kind-data`）に書く。1項目は`name`、`code`（資産ごと以外は空）、`value`（円に丸めた評価額のJSONの整数）、`share`（表と同じく小数第1位に丸めた割合のJSONの数）、`color`（色のCSSの変数の名前）である。
+2. `allocation-chart.js`が、JSONを読んで、Observable Plotの`Plot.barX`と`Plot.stackX`で、図の欄の幅いっぱいの1本の棒を描く。棒は項目ごとの区切りに分かれ、表の順に並び、区切りの幅は割合に比例する。区切りの間には白い細い線を残す。文字が入る幅の区切りには、その中に割合を白で書く。割合は計算せず、JSONの`share`をそのまま使う。
+3. 棒の右端は、表に出した割合の和にする。丸めた割合の和が99.9%や100.1%でも、棒は欄の幅いっぱいになる。
+4. 図の幅は、図の欄（`#allocation-asset-chart`など）の幅にする。幅が変わったら描き直す。
+5. 凡例は表である。表の各行の先頭に、その区切りと同じ色の小さな四角（`legend-square`）を置く。四角と区切りは、項目の`color`の同じ変数を使う。棒の下に別の凡例は出さない。
+6. 色: 資産の種類ごとは、資産の種類の色（`--color-kind-*`）を使う。推移の図も同じ色を`#kind-colors`のJSON（資産の種類の名前と変数の名前を`asset.Kinds`の順に並べたもの）から読む。資産ごとと口座ごとは、8色の固定の並び（`--color-series-1`から`--color-series-8`）を表の順に使い、9番目の項目は1番目の色に戻る。値のない変数は、どちらの図でも灰色にする。色の1か所は[画面の見た目の設計](../ui/index.md)の「ダッシュボードの配置」にある。
 
-- 理由: 割合は棒で比べるほうが速い。表と同じ丸めた値を渡すので、図と表の数字が一致する。
+- 理由: Maintainerが、円グラフの代わりに、全体の中の割合を1本で見る棒を選んだ。表と同じ丸めた値を渡すので、図と表の数字が一致する。
 - 図の欄には、図を出すにはJavaScriptが要ることを1文で書いておく。JavaScriptがなくても、表がすべての評価額と割合を出す。
 - 項目がないときは、図の欄も、JSONも、`allocation-chart.js`も出さない。
 - ページは、推移の図と同じD3とPlotを1回だけ読み、その後に`allocation-chart.js`を`<script defer src>`で読む。
-- `Plot.barX`は、`x`の値を0からの棒の長さにし、`y`を順序の帯にする。Observable Plotの公式の文書の「Bar mark」（`https://observablehq.com/plot/marks/bar`）の記述である。2026-12-10には公式のサイトが429を返したので、置いてある`plot.umd.min.js`（0.6.19）を実際に描いて確かめた。
+- `Plot.barX`に`Plot.stackX`を通すと、`x`の値を前の区切りの端から積み上げる。`order: null`で入力の順を保つ。Observable Plotの公式の文書の「Bar mark」（`https://observablehq.com/plot/marks/bar`）と「Stack transform」（`https://observablehq.com/plot/transforms/stack`）の記述である。2026-12-10には公式のサイトが429を返したので、置いてある`plot.umd.min.js`（0.6.19）を実際に描いて確かめた。
+- 採らなかった案: 項目ごとに1本の横棒。Maintainerが、円グラフの代わりになる1本の棒を求めた。
 - 採らなかった案: ドーナツ図や円グラフ。Maintainerが棒を選んだ。
 
 ### 金額の表示

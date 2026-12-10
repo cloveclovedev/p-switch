@@ -154,7 +154,7 @@ of each file. The design document of the valuation names their versions.
 `LICENSE-d3` and `LICENSE-plot` beside them hold their license texts.
 `internal/core/page/static/trend-chart.js` draws the trend chart of the
 dashboard with them, and `internal/core/page/static/allocation-chart.js` draws
-the bar chart beside each table of the allocation. They are plain scripts with
+one 100% stacked bar beside each table of the allocation. They are plain scripts with
 no build step.
 
 ## Check the production Compose file

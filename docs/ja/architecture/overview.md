@@ -124,7 +124,7 @@ gitに入れていないファイルがイメージに入らないように、`.
 | `internal/core/page/static/plot.umd.min.js` | Observable PlotのUMDの公式のファイル。推移の図と配分の棒グラフに使う。変えずに置き、テストがSHA-256を確かめる。バージョンとURLは[評価額の設計](../designs/valuation/index.md)の「図のライブラリ」にある |
 | `internal/core/page/static/LICENSE-d3` | D3のライセンスの全文。npmのパッケージの`LICENSE`のまま |
 | `internal/core/page/static/LICENSE-plot` | Observable Plotのライセンスの全文。npmのパッケージの`LICENSE`のまま |
-| `internal/core/page/static/allocation-chart.js` | ダッシュボードの配分の棒グラフを描くスクリプト。配分の3つの切り口のそれぞれで、ページの中のJSON（`#allocation-asset-data`など）を読み、Observable Plotで項目ごとの割合の横棒を、図の欄の幅で描く。割合は計算しない。ビルドせずにそのまま置く。決まりは[評価額の設計](../designs/valuation/index.md)の「配分の表示」にある |
+| `internal/core/page/static/allocation-chart.js` | ダッシュボードの配分の棒を描くスクリプト。配分の3つの切り口のそれぞれで、ページの中のJSON（`#allocation-asset-data`など）を読み、Observable Plotで、項目ごとの区切りに分かれた100%積み上げの横棒を1本、図の欄の幅で描く。割合は計算しない。ビルドせずにそのまま置く。決まりは[評価額の設計](../designs/valuation/index.md)の「配分の表示」にある |
 | `internal/core/page/static/trend-chart.js` | ダッシュボードの推移の図を描くスクリプト。ページの中のJSON（`#trend-data`）を読み、Observable Plotで資産の種類ごとに積み上げた面グラフを、図の欄の幅で描く。ビルドせずにそのまま置く。データの流れは[評価額の設計](../designs/valuation/index.md)の「推移の図」にある |
 
 ## イメージ
