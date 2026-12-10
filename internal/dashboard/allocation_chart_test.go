@@ -135,7 +135,7 @@ func TestDashboard_AllocationChartLoadsPlotOnce(t *testing.T) {
 }
 
 func TestDashboard_KindColorsForEveryKind(t *testing.T) {
-	// The page has a value only in two asset kinds, and holds the colors of
+	// The page has a value only in three asset kinds, and holds the colors of
 	// every asset kind in the order of asset.Kinds, so that a kind has the
 	// same color whichever kinds have a value.
 	body := showAllocation(t)
