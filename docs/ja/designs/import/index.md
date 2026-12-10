@@ -2,7 +2,7 @@
 
 Status: Draft
 
-過去のプロダクトのデータベースのダンプを読み、p-switchに1回だけ移す手順を決める。今は、`internal/platform/pastproduct`の2つの関数と、`internal/importer`の2つの関数を書く。`ReadCopy`はダンプから3つの表の行を読み、`ToRecords`はその行を型のある記録にする。`internal/importer`の`plan`は、記録に日本時間の日付を付け、口座と資産の定義に結び付けて、保存する行にする。`Service.Import`は、1つのトランザクションで`plan`を呼び、行を保存して、保存した数と保存しなかった行を返す。合計の比較と報告の文は、まだ書かない。これらの関数を呼ぶコマンドもまだない。
+過去のプロダクトのデータベースのダンプを読み、p-switchに1回だけ移す手順を決める。今は、`internal/platform/pastproduct`の2つの関数と、`internal/importer`の2つの関数を書く。`ReadCopy`はダンプから3つの表の行を読み、`ToRecords`はその行を型のある記録にする。`internal/importer`の`plan`は、記録に日本時間の日付を付け、口座と資産の定義に結び付けて、保存する行にする。`Service.Import`は、1つのトランザクションで`plan`を呼び、行を保存して、保存した数と保存しなかった行を返す。`Service.CompareTotals`は、インポートのあとに、過去のプロダクトの週ごとの合計とp-switchの評価額の合計を比べる。報告の文は、まだ書かない。これらの関数を呼ぶコマンドもまだない。
 
 ## 要件
 
@@ -16,6 +16,7 @@ Status: Draft
   - `PSW-IMPORT-005` やり直せる
   - `PSW-IMPORT-006` すでにある記録を優先する
   - `PSW-IMPORT-008` 結果の報告（保存した数、保存しなかった行と理由、最も古い日付と最も新しい日付を返す部分。報告の文はまだない）
+  - `PSW-IMPORT-009` 評価額の合計の比較（日ごとの差を返す部分。報告の文はまだない）
   - `PSW-IMPORT-010` 個人の数字をリポジトリに入れない（テスト用のダンプの部分）
 
 ## 全体像
@@ -26,7 +27,7 @@ Status: Draft
 
 図の元ファイル: [import-flow.puml](import-flow.puml)
 
-赤い箱が、この変更で加えた`internal/importer`の`service.go`と`store.go`で、赤い矢印が保存する行をPostgreSQLに1つのトランザクションで書く流れである。`ToRecords`の記録を`Service.Import`に渡すコマンドと、合計の比較は、まだない。
+赤い箱が、この変更で加えた`internal/importer`の`service.go`の合計の比較で、赤い矢印が`internal/valuation`の評価額の合計を読む流れである。`ToRecords`の記録を`Service.Import`と`Service.CompareTotals`に渡すコマンドと、報告の文は、まだない。
 
 ## 決めたこと
 
@@ -241,6 +242,25 @@ Maintainerが、過去のプロダクト（`mkuri/finance`）のコードと、�
 | `Superseded` | 同じ日付のより遅い記録に負けた記録の数 |
 | `Oldest`、`Newest` | 保存した行の最も古い日付と最も新しい日付。何も保存しなければゼロ値 |
 
+### 週ごとの合計は、インポートのあとに評価額と比べる
+
+`service.go`の`Service.CompareTotals`は、過去のプロダクトの週ごとの合計（`WeeklyTotal`）の一覧を受け取り、それぞれに次の`TotalComparison`を1つ返す（`PSW-IMPORT-009`）。
+
+| 値 | 中身 |
+|---|---|
+| `Date` | 週ごとの合計の日付。協定世界時のその日の始まり |
+| `Past` | 過去のプロダクトの円の合計 |
+| `Total` | その日付のp-switchの評価額の合計。`valuation.Service.On`の`Total` |
+| `Difference` | `Total`から`Past`を引いた円の差。丸めない |
+
+- コマンドは、`Service.Import`のトランザクションがコミットしたあとに、同じ実行で`CompareTotals`を呼ぶ。評価額が、インポートした行を読むようにするためである。
+- 比較は日付の順に並べる。何も保存しない。週ごとの合計は比較にだけ使う。
+- 最も古い保有記録より前の日付は、p-switchの合計が0になり、エラーにしない。
+- `valuation.Service.On`は、協定世界時の0時の時刻をその日として扱うので、`Date`をそのまま渡す。
+- `NewService`は、`cmd/p-switch`の`webRoutes`と同じく、`internal/asset`と`internal/price`の`Service`から`valuation.NewService`を作る。
+- 理由: 評価額の計算を`internal/valuation`の1か所に置き、ダッシュボードと同じ合計と比べる。日付ごとに`On`のクエリを送るので、クエリの数は週ごとの合計の数に比例する。インポートは1回だけ手で実行するので、この数を許す。
+- 配分のJSONの列は比べない。
+
 ### テスト
 
 `internal/platform/pastproduct/testdata/dump.sql`は、過去のプロダクトのダンプと同じ形の、架空のダンプである。口座、コード、値はすべて架空である。チャンクの表と`INHERITS`、親の表とチャンクの両方の`COPY`のブロック、NULL、エスケープしたタブと`\`と改行、読み飛ばすほかの表、`pg_dump`の見出しを持つ。価格の行は、7つの形の`source`と、`USD`と`JPY`の`symbol`と、時差の違う時刻を持つ。`copy_test.go`は、このファイルと、それを変えたファイルを読む。
@@ -277,3 +297,5 @@ Maintainerが、過去のプロダクト（`mkuri/finance`）のコードと、�
 - 同時に動いた4つのインポートの結果が、どれも1回目の結果と同じで、行と値が変わらない
 - 同じ鍵の手動入力の保有記録と価格と、自動取得の為替が残り、過去の行が理由とともに結果に入る
 - 結果の数が、データベースの行の数と同じである
+- インポートのあとの比較で、インポートした記録の合計と同じ過去の合計の日付は差が0、違う日付は符号を持つ差、最も古い保有記録より前の日付はp-switchの合計が0になり、比較は日付の順に並ぶ
+- 比較のあとに、どの表の行の数も変わらない

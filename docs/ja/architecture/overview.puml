@@ -52,6 +52,7 @@ package "internal/valuation/" {
 
 package "internal/importer/" {
   [domain.go\npast records, date in Japan time,\nlatest time wins, match accounts\nand codes, rename table\n(not called yet)] as importerDomain
+  [service.go\nImport: save the rows in one transaction,\nCompareTotals: compare the weekly totals\nwith the valuation (not called yet)] as importerService
 }
 
 package "internal/platform/" {
@@ -151,6 +152,8 @@ valuationService --> valuationDomain
 valuationService --> assetService : reads the quantities\nheld on the day
 valuationService --> priceService : reads the prices\nin yen on the day
 importerDomain --> assetDomain : matches with accounts\nand asset definitions
+importerService --> importerDomain
+importerService --> valuationService : reads the total\non each weekly date
 handler --> page
 page --> css : embeds
 tailwind --> input : reads
