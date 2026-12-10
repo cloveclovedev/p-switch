@@ -118,4 +118,31 @@ compose --profile ops run --rm export || fail "export failed"
 [ "$(dump_magic)" = PGDMP ] || fail "export wrote no dump into the inbox"
 echo "ok: export wrote the dump"
 
+# The user runs import once by hand, as a one-shot container of worker, with
+# the dump mounted read-only. Made-up accounts and asset definitions match
+# the made-up dump, so that import saves its rows.
+psql() {
+  compose exec -T postgres psql --username=p_switch --dbname=p_switch --tuples-only --no-align --quiet --command="$1"
+}
+psql "INSERT INTO accounts (name, update_method) VALUES ('Example Bank', 'manual'), ('Sample Broker', 'manual');
+INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, is_estimate)
+  VALUES ('Example Fund', 'AAA', 'mixed', 'manual', 'JPY', false);
+INSERT INTO asset_definitions (name, code, kind, price_method, is_estimate)
+  VALUES ('Example Coin', 'BBB', 'crypto', 'exchange', false);" >/dev/null \
+  || fail "the made-up accounts and asset definitions were not saved"
+printf '[accounts]\n"Old Sample Broker" = "Sample Broker"\n' >"$tmp/accounts.toml"
+chmod 0644 "$tmp/accounts.toml"
+report="$(compose run --rm --no-deps \
+  --volume "$root/cmd/p-switch/testdata/import.sql:/import/dump.sql:ro" \
+  --volume "$tmp/accounts.toml:/import/accounts.toml:ro" \
+  worker import -accounts /import/accounts.toml /import/dump.sql)" || fail "import failed"
+holdings="$(psql "SELECT count(*) FROM holding_records WHERE record_method = 'import'")" \
+  || fail "holding_records could not be read"
+printf '%s\n' "$report" | grep -qx "  holding records: $holdings" \
+  || fail "the report of import does not show the $holdings saved holding records"
+[ "$holdings" = 3 ] || fail "import saved $holdings holding records, want 3"
+[ "$(psql "SELECT count(*) FROM job_runs WHERE job_name LIKE '%import%'")" = 0 ] \
+  || fail "import wrote a row of job_runs"
+echo "ok: import saved the made-up dump"
+
 echo "PASS: deploy/compose.yaml"
