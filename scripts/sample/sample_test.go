@@ -1,5 +1,7 @@
 // Package sample tests the sample data of the development environment in
-// sample.sql. The file is read from the disk, so that no binary embeds it.
+// sample.sql, and the project name that scripts/lib/stack.sh gives to the
+// local stack. The file sample.sql is read from the disk, so that no binary
+// embeds it.
 package sample
 
 import (
