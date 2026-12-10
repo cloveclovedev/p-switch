@@ -82,6 +82,9 @@ type change struct {
 	// is false.
 	Amount    string
 	Available bool
+	// Direction is "increase" or "decrease" by the sign of Amount. It is
+	// empty when Amount has no sign or Available is false.
+	Direction string
 }
 
 // item is one item of an allocation, as the dashboard shows it.
@@ -367,11 +370,19 @@ func percent(d decimal.Decimal) string {
 	return d.StringFixed(1) + "%"
 }
 
-// changeOf returns the change c as the dashboard shows it.
+// changeOf returns the change c as the dashboard shows it. The direction
+// follows the sign of the amount rounded to the yen, as signedYen shows it, so
+// that an amount shown as 0円 has no direction.
 func changeOf(c valuation.Change) change {
 	shown := change{From: c.From.Format(time.DateOnly), Available: c.Available}
 	if c.Available {
 		shown.Amount = signedYen(c.Amount)
+		switch c.Amount.Round(0).Sign() {
+		case 1:
+			shown.Direction = "increase"
+		case -1:
+			shown.Direction = "decrease"
+		}
 	}
 	return shown
 }
