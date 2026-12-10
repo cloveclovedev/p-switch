@@ -107,9 +107,15 @@ func (e *UnmatchedError) Error() string {
 //
 // When the quantity records hold unmatched names, Import returns an
 // *UnmatchedError. On any error, Import saves nothing and removes nothing.
+// Two imports at the same time run one after the other.
 func (s *Service) Import(ctx context.Context, r Records, renames RenameTable) (Result, error) {
 	var res Result
 	err := s.store.InTx(ctx, func(st *Store) error {
+		// Without the lock, a second import removes nothing after the
+		// first one commits, and reads the new import rows as existing rows.
+		if err := st.LockImport(ctx); err != nil {
+			return err
+		}
 		accounts, err := st.LockAccounts(ctx)
 		if err != nil {
 			return err
@@ -126,7 +132,7 @@ func (s *Service) Import(ctx context.Context, r Records, renames RenameTable) (R
 			return err
 		}
 		// Only automatic and manual rows remain after the removal.
-		saved, err := st.Existing(ctx)
+		saved, err := st.existingRows(ctx)
 		if err != nil {
 			return err
 		}

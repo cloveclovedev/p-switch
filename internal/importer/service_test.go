@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -324,5 +325,39 @@ func TestImportKeepsExistingRows(t *testing.T) {
 	}
 	if want := d.count(t, `SELECT count(*) FROM prices WHERE target_currency = 'USD' AND record_method = 'import'`); res.Rates != want || want != 1 {
 		t.Errorf("Rates = %d, want %d imported rows, and 1", res.Rates, want)
+	}
+}
+
+func TestImportAtTheSameTime(t *testing.T) {
+	d := newImportDB(t)
+	s := NewService(d.db)
+	first, err := s.Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdings, prices := d.rows(t, holdingsQuery), d.rows(t, pricesQuery)
+
+	const runs = 4
+	results := make([]Result, runs)
+	errs := make([]error, runs)
+	var wg sync.WaitGroup
+	for i := range runs {
+		wg.Go(func() { results[i], errs[i] = s.Import(t.Context(), pastRecords(t), nil) })
+	}
+	wg.Wait()
+
+	for i := range runs {
+		if errs[i] != nil {
+			t.Fatalf("run %d: %v", i, errs[i])
+		}
+		if !reflect.DeepEqual(results[i], first) {
+			t.Errorf("run %d: result = %+v, want %+v", i, results[i], first)
+		}
+	}
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, holdings) {
+		t.Errorf("holding records = %q, want %q", got, holdings)
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, prices) {
+		t.Errorf("prices = %q, want %q", got, prices)
 	}
 }

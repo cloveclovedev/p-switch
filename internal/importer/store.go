@@ -54,6 +54,18 @@ func (s *Store) InTx(ctx context.Context, fn func(*Store) error) error {
 	return nil
 }
 
+// importLockKey is the key of the advisory lock of an import. No other code
+// of p-switch takes an advisory lock.
+const importLockKey = 4250
+
+// LockImport makes the other imports wait until the end of the transaction.
+func (s *Store) LockImport(ctx context.Context) error {
+	if _, err := s.q.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, importLockKey); err != nil {
+		return fmt.Errorf("lock the import: %w", err)
+	}
+	return nil
+}
+
 // LockAccounts returns every account with its id and its display name, in
 // the order of registration. It locks the accounts against a change until
 // the end of the transaction.
@@ -138,9 +150,9 @@ type existing struct {
 	Rates    map[string]string
 }
 
-// Existing returns the record method of every saved holding record, price
-// of an asset, and rate of the US dollar.
-func (s *Store) Existing(ctx context.Context) (existing, error) {
+// existingRows returns the record method of every saved holding record,
+// price of an asset, and rate of the US dollar.
+func (s *Store) existingRows(ctx context.Context) (existing, error) {
 	e := existing{Holdings: map[holdingKey]string{}, Prices: map[savedPriceKey]string{}, Rates: map[string]string{}}
 	const holdingsAction = "list the saved holding records"
 	rows, err := s.q.QueryContext(ctx, `SELECT account_id, asset_definition_id, held_on, record_method FROM holding_records`)
