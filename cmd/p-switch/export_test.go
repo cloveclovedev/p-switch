@@ -18,7 +18,7 @@ import (
 // runExportCommand runs the subcommand export with the settings file at path.
 func runExportCommand(t *testing.T, path string) error {
 	t.Helper()
-	return run(t.Context(), []string{"export", "-config", path}, io.Discard, func(string) (net.Listener, error) {
+	return run(t.Context(), []string{"export", "-config", path}, io.Discard, io.Discard, func(string) (net.Listener, error) {
 		return nil, errors.New("listen must not be called")
 	})
 }

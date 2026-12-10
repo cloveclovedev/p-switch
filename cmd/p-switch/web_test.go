@@ -538,7 +538,7 @@ func TestRun_WebClosesDatabase(t *testing.T) {
 	path := writeDatabaseConfig(t, cfg)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
+		done <- run(ctx, []string{"web", "-config", path}, io.Discard, io.Discard, func(string) (net.Listener, error) { return ln, nil })
 	}()
 	checkHealth(t, "http://"+ln.Addr().String(), true)
 	stop()

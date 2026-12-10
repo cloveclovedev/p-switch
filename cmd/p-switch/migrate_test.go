@@ -73,7 +73,7 @@ app_password_file = %q
 
 func runMigrateCommand(t *testing.T, configPath string) error {
 	t.Helper()
-	return run(t.Context(), []string{"migrate", "-config", configPath}, io.Discard, func(string) (net.Listener, error) {
+	return run(t.Context(), []string{"migrate", "-config", configPath}, io.Discard, io.Discard, func(string) (net.Listener, error) {
 		return nil, errors.New("listen must not be called")
 	})
 }

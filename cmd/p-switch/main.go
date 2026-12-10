@@ -35,6 +35,7 @@ import (
 )
 
 const usage = `Usage: p-switch <subcommand> [flags]
+       p-switch import [-config <path>] [-accounts <path>] <dump file>
 
 Subcommands:
   web      serve the dashboard
@@ -42,9 +43,15 @@ Subcommands:
   migrate  apply the migrations with Atlas, then set the password of the
            database user of web and worker
   export   write one dump of the database into backup.inbox_dir
+  import   import the plain SQL dump of the past product once, and print
+           the report on standard output
 
 Flags of each subcommand:
   -config <path>   the settings file (default "` + defaultConfig + `")
+
+Flags of import:
+  -accounts <path> the TOML file whose table [accounts] maps each past name
+                   of an account to the display name of an account
 `
 
 const (
@@ -68,7 +75,7 @@ const (
 var errUsage = errors.New("wrong arguments")
 
 func main() {
-	err := run(context.Background(), os.Args[1:], os.Stderr, listenWeb)
+	err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, listenWeb)
 	if err != nil && !errors.Is(err, errUsage) {
 		slog.Error("p-switch failed", "error", err)
 	}
@@ -90,9 +97,10 @@ func listenWeb(address string) (net.Listener, error) {
 	return net.Listen("tcp", address)
 }
 
-// run starts the subcommand that args name, and returns when it ends.
-func run(ctx context.Context, args []string, stderr io.Writer, listen func(address string) (net.Listener, error)) error {
-	if len(args) == 0 || !slices.Contains([]string{"web", "worker", "migrate", "export"}, args[0]) {
+// run starts the subcommand that args name, and returns when it ends. Only
+// import writes to stdout.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, listen func(address string) (net.Listener, error)) error {
+	if len(args) == 0 || !slices.Contains([]string{"web", "worker", "migrate", "export", "import"}, args[0]) {
 		fmt.Fprint(stderr, usage)
 		return errUsage
 	}
@@ -100,11 +108,18 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprint(stderr, usage) }
 	configPath := flags.String("config", defaultConfig, "")
+	// Only import takes the rename table and one argument, the dump file.
+	var accountsPath *string
+	operands := 0
+	if args[0] == "import" {
+		accountsPath = flags.String("accounts", "", "")
+		operands = 1
+	}
 	// Parse prints the problem and the usage when it fails.
 	if err := flags.Parse(args[1:]); err != nil {
 		return errUsage
 	}
-	if flags.NArg() > 0 {
+	if flags.NArg() != operands {
 		flags.Usage()
 		return errUsage
 	}
@@ -120,6 +135,8 @@ func run(ctx context.Context, args []string, stderr io.Writer, listen func(addre
 		return runMigrate(ctx, cfg, *configPath)
 	case "export":
 		return runExport(ctx, cfg, *configPath)
+	case "import":
+		return runImport(ctx, cfg, *accountsPath, flags.Arg(0), stdout)
 	}
 	ln, err := listen(cfg.HTTP.Address)
 	if err != nil {
