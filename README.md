@@ -166,7 +166,31 @@ scripts/check-deploy.sh    # needs Docker Compose; removes everything that it ma
 
 The script builds both images and runs the file with made-up secrets, a
 temporary backup inbox, and a UID and GID that no image knows. It checks
-`/readyz` on `p-switch-web:8080`, the first run of `dump-database`, and `export`.
+`/readyz` on `p-switch-web:8080`, the first run of `dump-database`, `export`,
+and `import` of the made-up dump `cmd/p-switch/testdata/import.sql`.
+
+## Import the past records
+
+The subcommand `import` reads the plain SQL dump of the past product once, and
+saves its holding records, prices, and rates in one transaction:
+
+```sh
+p-switch import [-config <path>] [-accounts <path>] <dump file>
+```
+
+`-accounts` names a TOML file that maps each past name of an account to the
+display name of an account of p-switch:
+
+```toml
+[accounts]
+"Old Sample Broker" = "Sample Broker"
+```
+
+The report goes to standard output only. A dump, a rename file, and a report
+hold real figures, so keep them out of the repository. An unmatched account or
+code, an invalid row, and a file that is no such dump save nothing, print the
+details, and exit with 1. The log on standard error holds no account name,
+code, or figure.
 
 ## Restore a dump
 

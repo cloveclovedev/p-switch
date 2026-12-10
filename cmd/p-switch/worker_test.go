@@ -267,7 +267,7 @@ func TestWorker_ConnectsAndStopsOnSignal(t *testing.T) {
 			t.Errorf("the output holds the password")
 		}
 
-		err := run(t.Context(), []string{"worker", "-config", writeDatabaseConfig(t, db)}, io.Discard, nil)
+		err := run(t.Context(), []string{"worker", "-config", writeDatabaseConfig(t, db)}, io.Discard, io.Discard, nil)
 		if err == nil {
 			t.Fatal("run = nil, want an error")
 		}
@@ -408,7 +408,7 @@ func TestRun_WorkerReadsDefaultConfig(t *testing.T) {
 	cancel()
 	// The context ends before the ping, so worker stops cleanly after it read
 	// the settings.
-	if err := run(ctx, []string{"worker"}, io.Discard, nil); err != nil {
+	if err := run(ctx, []string{"worker"}, io.Discard, io.Discard, nil); err != nil {
 		t.Errorf("run = %v, want nil", err)
 	}
 }
@@ -458,7 +458,7 @@ times = ["06:00"]
 `)
 	// The database is not reachable and the password file is missing, so the
 	// error comes before worker reads a secret file or connects.
-	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, nil)
+	err := run(t.Context(), []string{"worker", "-config", path}, io.Discard, io.Discard, nil)
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "made-up-job") {
 		t.Errorf("run = %v, want an error that names %s and the job", err, path)
 	}

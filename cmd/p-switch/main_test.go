@@ -58,7 +58,7 @@ func wait[T any](t *testing.T, ch <-chan T, what string) T {
 func TestRun_WrongArgumentsPrintUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"unknown"}, {"web", "extra"}, {"web", "-unknown"}, {"web", "-config"}, {"worker", "extra"}, {"worker", "-unknown"}} {
 		var stderr bytes.Buffer
-		err := run(t.Context(), args, &stderr, func(string) (net.Listener, error) {
+		err := run(t.Context(), args, io.Discard, &stderr, func(string) (net.Listener, error) {
 			return nil, errors.New("listen must not be called")
 		})
 		if !errors.Is(err, errUsage) {
@@ -88,7 +88,7 @@ func TestRun_WebAnswersLivezUntilContextEnds(t *testing.T) {
 	path := writeDatabaseConfig(t, unreachableDatabase(t))
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, []string{"web", "-config", path}, io.Discard, func(string) (net.Listener, error) { return ln, nil })
+		done <- run(ctx, []string{"web", "-config", path}, io.Discard, io.Discard, func(string) (net.Listener, error) { return ln, nil })
 	}()
 
 	client := &http.Client{Timeout: timeout}
@@ -135,7 +135,7 @@ func TestRun_WebListensOnAddressOfConfig(t *testing.T) {
 			t.Chdir(root)
 			errListen := errors.New("stop here")
 			var got string
-			err := run(t.Context(), tt.args, io.Discard, func(address string) (net.Listener, error) {
+			err := run(t.Context(), tt.args, io.Discard, io.Discard, func(address string) (net.Listener, error) {
 				got = address
 				return nil, errListen
 			})
@@ -179,7 +179,7 @@ func TestRun_WrongConfigStopsTheStart(t *testing.T) {
 		{"empty value", writeConfig(t, "[http]\naddress = \"\"\n"+databaseConfig)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := run(t.Context(), []string{"web", "-config", tt.path}, io.Discard, func(string) (net.Listener, error) {
+			err := run(t.Context(), []string{"web", "-config", tt.path}, io.Discard, io.Discard, func(string) (net.Listener, error) {
 				return nil, errors.New("listen must not be called")
 			})
 			if err == nil || !strings.Contains(err.Error(), tt.path) {
