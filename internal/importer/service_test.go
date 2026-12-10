@@ -1,0 +1,363 @@
+package importer
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mkuri/p-switch/internal/core/database"
+	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+)
+
+// importDB is a migrated PostgreSQL with made-up accounts and asset
+// definitions, opened as the database user of web and worker.
+type importDB struct {
+	db *sql.DB
+	// accounts and assets map display names and codes to ids.
+	accounts map[string]int64
+	assets   map[string]int64
+}
+
+func newImportDB(t *testing.T) *importDB {
+	t.Helper()
+	db, err := database.Open(databasetest.StartMigrated(t, rand.Text()), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d := &importDB{db: db, accounts: map[string]int64{}, assets: map[string]int64{}}
+	for _, name := range []string{"Example Bank", "Sample Broker"} {
+		d.accounts[name] = d.id(t, `INSERT INTO accounts (name, update_method) VALUES ($1, 'manual') RETURNING id`, name)
+	}
+	// AAA has the price currency USD, so that a test shows its imported
+	// price in yen.
+	d.assets["AAA"] = d.id(t, `INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, price_source, is_estimate)
+		VALUES ('Example Stock', 'AAA', 'stock', 'source', 'USD', 'yahoo_finance', false) RETURNING id`)
+	d.assets["BBB"] = d.id(t, `INSERT INTO asset_definitions (name, code, kind, price_method, is_estimate)
+		VALUES ('Example Coin', 'BBB', 'crypto', 'exchange', false) RETURNING id`)
+	d.assets["CCC"] = d.id(t, `INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, is_estimate)
+		VALUES ('Example Fund', 'CCC', 'mixed', 'manual', 'JPY', false) RETURNING id`)
+	return d
+}
+
+func (d *importDB) id(t *testing.T, query string, args ...any) int64 {
+	t.Helper()
+	var id int64
+	if err := d.db.QueryRowContext(t.Context(), query, args...).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func (d *importDB) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := d.db.ExecContext(t.Context(), query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (d *importDB) count(t *testing.T, query string) int {
+	t.Helper()
+	var n int
+	if err := d.db.QueryRowContext(t.Context(), query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// rows returns every row of query, each as its columns in text joined by
+// "|". NULL is "NULL".
+func (d *importDB) rows(t *testing.T, query string) []string {
+	t.Helper()
+	rows, err := d.db.QueryContext(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for rows.Next() {
+		values := make([]sql.NullString, len(columns))
+		dest := make([]any, len(columns))
+		for i := range values {
+			dest[i] = &values[i]
+		}
+		if err := rows.Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		parts := make([]string, len(values))
+		for i, v := range values {
+			parts[i] = "NULL"
+			if v.Valid {
+				parts[i] = v.String
+			}
+		}
+		lines = append(lines, strings.Join(parts, "|"))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return lines
+}
+
+const (
+	holdingsQuery = `SELECT a.name, d.code, h.held_on::text, h.quantity::text, h.record_method
+		FROM holding_records h JOIN accounts a ON a.id = h.account_id JOIN asset_definitions d ON d.id = h.asset_definition_id
+		ORDER BY h.held_on, a.name, d.code`
+	pricesQuery = `SELECT coalesce(d.code, p.target_currency), p.priced_on::text, p.value::text, p.currency,
+		p.record_method, p.source, b.code, p.estimate_coefficient::text
+		FROM prices p LEFT JOIN asset_definitions d ON d.id = p.asset_definition_id
+		LEFT JOIN asset_definitions b ON b.id = p.estimate_base_id
+		ORDER BY p.priced_on, 1`
+	// manualQuery reads the automatic and manual rows with their ids and
+	// times, which an import never changes.
+	manualQuery = `SELECT 'holding', id, quantity::text, record_method, recorded_at::text FROM holding_records WHERE record_method <> 'import'
+		UNION ALL SELECT 'price', id, value::text, record_method, recorded_at::text FROM prices WHERE record_method <> 'import'
+		ORDER BY 1, 2`
+)
+
+// pastRecords are made-up records of the past product: quantities, prices
+// in yen with an estimated price and an unmatched code, and rates of the US
+// dollar.
+func pastRecords(t *testing.T) Records {
+	return Records{
+		Quantities: []QuantityRecord{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Account: "Example Bank", Code: "AAA", Quantity: dec(t, "1.5")},
+			{Time: utc(2021, 3, 4, 15, 0, 0), Account: "Example Bank", Code: "BBB", Quantity: dec(t, "0.30000000000000004")},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Account: "Sample Broker", Code: "CCC", Quantity: dec(t, "10")},
+		},
+		Prices: []PriceRecord{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Code: "AAA", Price: dec(t, "12345.6789")},
+			{Time: utc(2021, 3, 4, 15, 0, 0), Code: "BBB", Price: dec(t, "5000000")},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Code: "CCC", Price: dec(t, "1500.25"), BaseAsset: "BBB"},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Code: "ZZZ", Price: dec(t, "42")},
+		},
+		Rates: []Rate{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Rate: dec(t, "110.5")},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Rate: dec(t, "108.25")},
+		},
+	}
+}
+
+func TestImportSavesRecords(t *testing.T) {
+	d := newImportDB(t)
+	res, err := NewService(d.db).Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantHoldings := []string{
+		"Example Bank|AAA|2021-03-04|1.5|import",
+		"Example Bank|BBB|2021-03-05|0.30000000000000004|import",
+		"Sample Broker|CCC|2021-03-11|10|import",
+	}
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, wantHoldings) {
+		t.Errorf("holding records = %q, want %q", got, wantHoldings)
+	}
+	// The price of AAA stays in yen, though AAA has the price currency USD.
+	wantPrices := []string{
+		"AAA|2021-03-04|12345.6789|JPY|import|NULL|NULL|NULL",
+		"USD|2021-03-04|110.5|JPY|import|NULL|NULL|NULL",
+		"BBB|2021-03-05|5000000|JPY|import|NULL|NULL|NULL",
+		"CCC|2021-03-11|1500.25|JPY|import|NULL|BBB|NULL",
+		"USD|2021-03-11|108.25|JPY|import|NULL|NULL|NULL",
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, wantPrices) {
+		t.Errorf("prices = %q, want %q", got, wantPrices)
+	}
+
+	if want := d.count(t, `SELECT count(*) FROM holding_records`); res.Holdings != want {
+		t.Errorf("Holdings = %d, want %d rows", res.Holdings, want)
+	}
+	if want := d.count(t, `SELECT count(*) FROM prices WHERE asset_definition_id IS NOT NULL`); res.Prices != want {
+		t.Errorf("Prices = %d, want %d rows", res.Prices, want)
+	}
+	if want := d.count(t, `SELECT count(*) FROM prices WHERE target_currency = 'USD'`); res.Rates != want {
+		t.Errorf("Rates = %d, want %d rows", res.Rates, want)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].Record.Code != "ZZZ" || res.Skipped[0].Reason != SkipUnmatchedCode {
+		t.Errorf("Skipped = %+v, want the price of ZZZ as an unmatched code", res.Skipped)
+	}
+	if !res.Oldest.Equal(day(2021, 3, 4)) || !res.Newest.Equal(day(2021, 3, 11)) {
+		t.Errorf("Oldest, Newest = %s, %s, want 2021-03-04, 2021-03-11", res.Oldest, res.Newest)
+	}
+}
+
+func TestImportFailureChangesNothing(t *testing.T) {
+	d := newImportDB(t)
+	s := NewService(d.db)
+	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
+		t.Fatal(err)
+	}
+	holdings, prices := d.rows(t, holdingsQuery), d.rows(t, pricesQuery)
+
+	failing := pastRecords(t)
+	// The negative quantity comes after the other rows of the plan.
+	failing.Quantities = append(failing.Quantities,
+		QuantityRecord{Time: utc(2021, 3, 18, 1, 0, 0), Account: "Sample Broker", Code: "CCC", Quantity: dec(t, "-1")})
+	failing.Prices = append(failing.Prices, PriceRecord{Time: utc(2021, 3, 18, 1, 0, 0), Code: "CCC", Price: dec(t, "1600")})
+	if _, err := s.Import(t.Context(), failing, nil); err == nil || !strings.Contains(err.Error(), "holding_records_quantity_not_negative") {
+		t.Fatalf("Import with a negative quantity: error %v, want the violation of holding_records_quantity_not_negative", err)
+	}
+
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, holdings) {
+		t.Errorf("holding records = %q, want %q", got, holdings)
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, prices) {
+		t.Errorf("prices = %q, want %q", got, prices)
+	}
+}
+
+func TestImportUnmatchedChangesNothing(t *testing.T) {
+	d := newImportDB(t)
+	s := NewService(d.db)
+	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
+		t.Fatal(err)
+	}
+	holdings, prices := d.rows(t, holdingsQuery), d.rows(t, pricesQuery)
+
+	unmatched := pastRecords(t)
+	unmatched.Quantities = append(unmatched.Quantities,
+		QuantityRecord{Time: utc(2021, 3, 18, 1, 0, 0), Account: "Unknown Bank", Code: "AAA", Quantity: dec(t, "1")})
+	_, err := s.Import(t.Context(), unmatched, nil)
+	var u *UnmatchedError
+	if !errors.As(err, &u) || !reflect.DeepEqual(u.Unmatched.Accounts, []string{"Unknown Bank"}) {
+		t.Fatalf("Import with an unknown account: error %v, want an UnmatchedError of Unknown Bank", err)
+	}
+
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, holdings) {
+		t.Errorf("holding records = %q, want %q", got, holdings)
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, prices) {
+		t.Errorf("prices = %q, want %q", got, prices)
+	}
+}
+
+func TestImportTwice(t *testing.T) {
+	d := newImportDB(t)
+	// A manual holding record, an automatic price, and a manual rate on
+	// other keys than the past records.
+	d.exec(t, `INSERT INTO holding_records (account_id, asset_definition_id, held_on, quantity, record_method, recorded_at)
+		VALUES ($1, $2, '2026-01-05', 3, 'manual', now())`, d.accounts["Sample Broker"], d.assets["AAA"])
+	d.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, source, recorded_at)
+		VALUES ($1, '2026-01-05', 12.5, 'USD', 'automatic', 'yahoo_finance', now())`, d.assets["AAA"])
+	d.exec(t, `INSERT INTO prices (target_currency, priced_on, value, currency, record_method, recorded_at)
+		VALUES ('USD', '2026-01-05', 150, 'JPY', 'manual', now())`)
+	manual := d.rows(t, manualQuery)
+
+	s := NewService(d.db)
+	first, err := s.Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdings, prices := d.rows(t, holdingsQuery), d.rows(t, pricesQuery)
+	second, err := s.Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, holdings) {
+		t.Errorf("holding records after the second run = %q, want %q", got, holdings)
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, prices) {
+		t.Errorf("prices after the second run = %q, want %q", got, prices)
+	}
+	if !reflect.DeepEqual(second, first) {
+		t.Errorf("second result = %+v, want %+v", second, first)
+	}
+	if got := d.rows(t, manualQuery); !reflect.DeepEqual(got, manual) {
+		t.Errorf("automatic and manual rows = %q, want %q", got, manual)
+	}
+}
+
+func TestImportKeepsExistingRows(t *testing.T) {
+	d := newImportDB(t)
+	// A manual holding record, a manual price, and an automatic rate on the
+	// keys of past records.
+	d.exec(t, `INSERT INTO holding_records (account_id, asset_definition_id, held_on, quantity, record_method, recorded_at)
+		VALUES ($1, $2, '2021-03-04', 7, 'manual', now())`, d.accounts["Example Bank"], d.assets["AAA"])
+	d.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, recorded_at)
+		VALUES ($1, '2021-03-05', 4900000, 'JPY', 'manual', now())`, d.assets["BBB"])
+	d.exec(t, `INSERT INTO prices (target_currency, priced_on, value, currency, record_method, source, recorded_at)
+		VALUES ('USD', '2021-03-11', 109, 'JPY', 'automatic', 'yahoo_finance', now())`)
+	manual := d.rows(t, manualQuery)
+
+	res, err := NewService(d.db).Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := d.rows(t, manualQuery); !reflect.DeepEqual(got, manual) {
+		t.Errorf("automatic and manual rows = %q, want %q", got, manual)
+	}
+	wantHoldings := []ExistingHolding{{
+		Row:    HoldingRow{AccountID: d.accounts["Example Bank"], AssetID: d.assets["AAA"], On: day(2021, 3, 4), Quantity: dec(t, "1.5")},
+		Reason: SkipManualRecord,
+	}}
+	if !reflect.DeepEqual(res.ExistingHoldings, wantHoldings) {
+		t.Errorf("ExistingHoldings = %+v, want %+v", res.ExistingHoldings, wantHoldings)
+	}
+	wantPrices := []ExistingPrice{{
+		Row:    PriceRow{AssetID: d.assets["BBB"], On: day(2021, 3, 5), Price: dec(t, "5000000")},
+		Reason: SkipManualRecord,
+	}}
+	if !reflect.DeepEqual(res.ExistingPrices, wantPrices) {
+		t.Errorf("ExistingPrices = %+v, want %+v", res.ExistingPrices, wantPrices)
+	}
+	wantRates := []ExistingRate{{Row: RateRow{On: day(2021, 3, 11), Rate: dec(t, "108.25")}, Reason: SkipAutomaticRecord}}
+	if !reflect.DeepEqual(res.ExistingRates, wantRates) {
+		t.Errorf("ExistingRates = %+v, want %+v", res.ExistingRates, wantRates)
+	}
+
+	if want := d.count(t, `SELECT count(*) FROM holding_records WHERE record_method = 'import'`); res.Holdings != want || want != 2 {
+		t.Errorf("Holdings = %d, want %d imported rows, and 2", res.Holdings, want)
+	}
+	if want := d.count(t, `SELECT count(*) FROM prices WHERE asset_definition_id IS NOT NULL AND record_method = 'import'`); res.Prices != want || want != 2 {
+		t.Errorf("Prices = %d, want %d imported rows, and 2", res.Prices, want)
+	}
+	if want := d.count(t, `SELECT count(*) FROM prices WHERE target_currency = 'USD' AND record_method = 'import'`); res.Rates != want || want != 1 {
+		t.Errorf("Rates = %d, want %d imported rows, and 1", res.Rates, want)
+	}
+}
+
+func TestImportAtTheSameTime(t *testing.T) {
+	d := newImportDB(t)
+	s := NewService(d.db)
+	first, err := s.Import(t.Context(), pastRecords(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdings, prices := d.rows(t, holdingsQuery), d.rows(t, pricesQuery)
+
+	const runs = 4
+	results := make([]Result, runs)
+	errs := make([]error, runs)
+	var wg sync.WaitGroup
+	for i := range runs {
+		wg.Go(func() { results[i], errs[i] = s.Import(t.Context(), pastRecords(t), nil) })
+	}
+	wg.Wait()
+
+	for i := range runs {
+		if errs[i] != nil {
+			t.Fatalf("run %d: %v", i, errs[i])
+		}
+		if !reflect.DeepEqual(results[i], first) {
+			t.Errorf("run %d: result = %+v, want %+v", i, results[i], first)
+		}
+	}
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, holdings) {
+		t.Errorf("holding records = %q, want %q", got, holdings)
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, prices) {
+		t.Errorf("prices = %q, want %q", got, prices)
+	}
+}
