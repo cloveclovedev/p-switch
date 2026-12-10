@@ -135,11 +135,12 @@ chmod 0644 "$tmp/accounts.toml"
 report="$(compose run --rm --no-deps \
   --volume "$root/cmd/p-switch/testdata/import.sql:/import/dump.sql:ro" \
   --volume "$tmp/accounts.toml:/import/accounts.toml:ro" \
-  worker import -accounts /import/accounts.toml /import/dump.sql)" || fail "import failed"
+  worker import -accounts /import/accounts.toml /import/dump.sql)" \
+  || { printf '%s\n' "$report" >&2; fail "import failed"; }
 holdings="$(psql "SELECT count(*) FROM holding_records WHERE record_method = 'import'")" \
   || fail "holding_records could not be read"
 printf '%s\n' "$report" | grep -qx "  holding records: $holdings" \
-  || fail "the report of import does not show the $holdings saved holding records"
+  || { printf '%s\n' "$report" >&2; fail "the report of import does not show the $holdings saved holding records"; }
 [ "$holdings" = 3 ] || fail "import saved $holdings holding records, want 3"
 [ "$(psql "SELECT count(*) FROM job_runs WHERE job_name LIKE '%import%'")" = 0 ] \
   || fail "import wrote a row of job_runs"
