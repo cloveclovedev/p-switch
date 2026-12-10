@@ -40,3 +40,4 @@
 ## 運用
 
 - [復元の手順](operations/restore.md)
+- [インポートの手順](operations/import.md)
