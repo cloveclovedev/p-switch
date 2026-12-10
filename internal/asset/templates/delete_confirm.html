@@ -7,7 +7,7 @@
 {{range .Items}}<div><dt class="text-sm text-muted">{{.Label}}</dt><dd class="wrap-anywhere">{{if .Code}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}</dd></div>
 {{end}}</dl>
 {{if .Refusals}}{{with .Blockers}}<h2 class="mt-4">{{$.BlockersLabel}}</h2>
-<ul class="card my-2 list-disc pl-10">
+<ul class="card my-2 max-w-md list-disc pl-10">
 {{range .}}<li class="wrap-anywhere">{{.}}</li>
 {{end}}</ul>
 {{end}}<p class="my-4"><a class="link" href="{{.Back}}">{{.BackLabel}}</a></p>
