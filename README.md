@@ -192,6 +192,10 @@ code, an invalid row, and a file that is no such dump save nothing, print the
 details, and exit with 1. The log on standard error holds no account name,
 code, or figure.
 
+[docs/ja/operations/import.md](docs/ja/operations/import.md) is the procedure
+of the run on the home server: where the files go, the command in the running
+stack, the report, a second run, and the removal of the files.
+
 ## Restore a dump
 
 [docs/ja/operations/restore.md](docs/ja/operations/restore.md) restores a dump
