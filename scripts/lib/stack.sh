@@ -13,8 +13,9 @@ if ref="$(git -C "$root" symbolic-ref --quiet HEAD)"; then
   branch="${ref#refs/heads/}"
 else
   # A detached HEAD has no branch. The path tells the worktrees apart. git gives
-  # one form of the path on a file system that ignores letter case.
-  branch="detached-$(printf '%s' "$worktree" | git hash-object --stdin | cut -c1-8)"
+  # one form of the path on a file system that ignores letter case. The hash is
+  # in the object format of the repository of root, whatever the current directory.
+  branch="detached-$(printf '%s' "$worktree" | git -C "$root" hash-object --stdin | cut -c1-8)"
 fi
 project="p-switch-$(printf '%s' "$branch" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -c 'a-z0-9-' '-')"
 
