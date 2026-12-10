@@ -1,18 +1,18 @@
 {{define "content"}}<h1>{{.Title}}</h1>
-{{if .Errors}}<p class="my-4 text-red-700" role="alert">入力に誤りがあります。保存していません。</p>
-{{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
-<div class="flex flex-col gap-1">
-<label for="name">表示用の名前</label>
-<input class="w-full border p-2" id="name" name="name" type="text" value="{{.Name}}" required{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
-{{with .Errors.name}}<p class="text-red-700" id="name-error">{{.}}</p>
+{{if .Errors}}<p class="error my-4" role="alert">入力に誤りがあります。保存していません。</p>
+{{end}}<form class="card my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
+<div>
+<label class="label" for="name">表示用の名前</label>
+<input class="field" id="name" name="name" type="text" value="{{.Name}}" required{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{with .Errors.name}}<p class="mt-1 text-error" id="name-error">{{.}}</p>
 {{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.update_method}} aria-describedby="update_method-error"{{end}}>
-<legend>更新方法</legend>
+<legend class="label">更新方法</legend>
 {{range .Methods}}<label class="flex items-center gap-2"><input type="radio" name="update_method" value="{{.}}"{{if eq (print .) $.Method}} checked{{end}} required>{{.Label}}</label>
-{{end}}{{with .Errors.update_method}}<p class="text-red-700" id="update_method-error">{{.}}</p>
+{{end}}{{with .Errors.update_method}}<p class="text-error" id="update_method-error">{{.}}</p>
 {{end}}</fieldset>
 <div class="flex flex-wrap items-center gap-4">
-<button class="border px-4 py-2" type="submit">保存する</button>
-<a class="underline" href="/accounts">口座の一覧に戻る</a>
+<button class="button button-primary" type="submit">保存する</button>
+<a class="link" href="/accounts">口座の一覧に戻る</a>
 </div>
 </form>{{end}}

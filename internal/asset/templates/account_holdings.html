@@ -1,46 +1,46 @@
 {{define "content"}}<h1>{{.Account.Name}}の保有数量</h1>
 <form class="my-4 flex flex-wrap items-end gap-4" method="get" action="/accounts/{{.Account.ID}}/holdings">
-<div class="flex flex-col gap-1">
-<label for="date">日付</label>
-<input class="border p-2" id="date" name="date" type="date" value="{{.Date}}" max="{{.Today.Format "2006-01-02"}}"{{with .Errors.date}} aria-invalid="true" aria-describedby="date-error"{{end}}>
+<div>
+<label class="label" for="date">日付</label>
+<input class="field w-auto tabular-nums" id="date" name="date" type="date" value="{{.Date}}" max="{{.Today.Format "2006-01-02"}}"{{with .Errors.date}} aria-invalid="true" aria-describedby="date-error"{{end}}>
 </div>
-<button class="border px-4 py-2" type="submit">表示する</button>
+<button class="button" type="submit">表示する</button>
 </form>
-{{with .Errors.date}}<p class="my-4 text-red-700" id="date-error" role="alert">{{.}}</p>
-{{end}}{{if and .Errors.date (not .Posted)}}<p class="my-4">正しい日付を表示してから、保有記録を入力してください。</p>
+{{with .Errors.date}}<p class="error my-4" id="date-error" role="alert">{{.}}</p>
+{{end}}{{if and .Errors.date (not .Posted)}}<p class="message my-4">正しい日付を表示してから、保有記録を入力してください。</p>
 {{else if .Assets}}<p class="my-4">表示している日付の保有数量を保存します。日付を変えるときは、先に上の表示するを押してください。変えた数量と足した資産だけを、まとめて保存します。同じ日付に手動入力した保有記録があれば、その数量を置き換えます。持たなくなった資産は0にします。</p>
-{{if .Posted}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
+{{if .Posted}}<p class="error my-4" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
 {{end}}<form class="my-4 flex flex-col gap-4" method="post" action="/accounts/{{.Account.ID}}/holdings">
 <input type="hidden" name="date" value="{{.Date}}">
-{{if not .Errors.date}}{{if .Rows}}<table class="w-full text-left">
-<thead><tr class="border-b"><th class="py-2 pr-4">資産</th><th class="py-2 text-right">保有数量</th></tr></thead>
+{{if not .Errors.date}}{{if .Rows}}<table class="data-table">
+<thead><tr><th>資産</th><th class="text-right">保有数量</th></tr></thead>
 <tbody>
-{{range .Rows}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}<br><code class="text-sm">{{.Code}}</code></td><td class="py-2 text-right"><input class="w-full border p-2 text-right tabular-nums" id="{{.Field}}" name="{{.Field}}" type="text" inputmode="decimal" value="{{.Value}}" aria-label="{{.Name}}の保有数量"{{if .Error}} aria-invalid="true" aria-describedby="{{.Field}}-error"{{end}}>
+{{range .Rows}}<tr><td class="wrap-anywhere">{{.Name}}<br><code class="text-sm text-muted">{{.Code}}</code></td><td class="text-right"><input class="field text-right tabular-nums" id="{{.Field}}" name="{{.Field}}" type="text" inputmode="decimal" value="{{.Value}}" aria-label="{{.Name}}の保有数量"{{if .Error}} aria-invalid="true" aria-describedby="{{.Field}}-error"{{end}}>
 <input type="hidden" name="{{.ShownField}}" value="{{.Shown}}">
-{{if .Error}}<p class="text-red-700" id="{{.Field}}-error">{{.Error}}</p>
+{{if .Error}}<p class="mt-1 text-left text-error" id="{{.Field}}-error">{{.Error}}</p>
 {{end}}</td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>{{.On.Format "2006-01-02"}}に持っている資産はありません。</p>
-{{end}}{{end}}<h2 class="mt-4 text-xl font-bold">資産を足す</h2>
-<div class="flex max-w-md flex-col gap-4">
-<div class="flex flex-col gap-1">
-<label for="asset">資産</label>
-<select class="w-full border p-2" id="asset" name="asset"{{with .Errors.asset}} aria-invalid="true" aria-describedby="asset-error"{{end}}>
+{{else}}<p class="message">{{.On.Format "2006-01-02"}}に持っている資産はありません。</p>
+{{end}}{{end}}<h2 class="mt-4">資産を足す</h2>
+<div class="card flex max-w-md flex-col gap-4">
+<div>
+<label class="label" for="asset">資産</label>
+<select class="field" id="asset" name="asset"{{with .Errors.asset}} aria-invalid="true" aria-describedby="asset-error"{{end}}>
 <option value="">選んでください</option>
 {{range .Assets}}<option value="{{.ID}}"{{if eq (print .ID) $.Input.Asset}} selected{{end}}>{{.Name}}（{{.Code}}）</option>
 {{end}}</select>
-{{with .Errors.asset}}<p class="text-red-700" id="asset-error">{{.}}</p>
+{{with .Errors.asset}}<p class="mt-1 text-error" id="asset-error">{{.}}</p>
 {{end}}</div>
-<div class="flex flex-col gap-1">
-<label for="quantity">数量</label>
-<input class="w-full border p-2" id="quantity" name="quantity" type="text" inputmode="decimal" value="{{.Input.Quantity}}"{{with .Errors.quantity}} aria-invalid="true" aria-describedby="quantity-error"{{end}}>
-{{with .Errors.quantity}}<p class="text-red-700" id="quantity-error">{{.}}</p>
+<div>
+<label class="label" for="quantity">数量</label>
+<input class="field tabular-nums" id="quantity" name="quantity" type="text" inputmode="decimal" value="{{.Input.Quantity}}"{{with .Errors.quantity}} aria-invalid="true" aria-describedby="quantity-error"{{end}}>
+{{with .Errors.quantity}}<p class="mt-1 text-error" id="quantity-error">{{.}}</p>
 {{end}}</div>
 </div>
-<div><button class="border px-4 py-2" type="submit">{{.Date}}の数量として保存する</button></div>
+<div><button class="button button-primary" type="submit">{{.Date}}の数量として保存する</button></div>
 </form>
-{{else}}{{if not .Errors.date}}<p>{{.On.Format "2006-01-02"}}に持っている資産はありません。</p>
-{{end}}<p class="my-4">資産の定義がありません。先に<a class="underline" href="/assets/new">資産の定義を登録</a>してください。</p>
-{{end}}<p class="my-4"><a class="underline" href="/accounts/{{.Account.ID}}/records">この口座の保有記録を1件ずつ見る</a></p>
-<p class="my-4"><a class="underline" href="/holdings">手動入力の口座の一覧に戻る</a></p>{{end}}
+{{else}}{{if not .Errors.date}}<p class="message">{{.On.Format "2006-01-02"}}に持っている資産はありません。</p>
+{{end}}<p class="my-4">資産の定義がありません。先に<a class="link" href="/assets/new">資産の定義を登録</a>してください。</p>
+{{end}}<p class="my-4"><a class="link" href="/accounts/{{.Account.ID}}/records">この口座の保有記録を1件ずつ見る</a></p>
+<p class="my-4"><a class="link" href="/holdings">手動入力の口座の一覧に戻る</a></p>{{end}}
