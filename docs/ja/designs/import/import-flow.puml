@@ -11,8 +11,12 @@ node "internal/platform/pastproduct" {
 }
 node "internal/importer" {
   [domain.go: plan\ndate in Japan time, latest time wins,\naccounts by name or rename table,\ncodes, base assets; rows to save,\nskipped prices, unmatched names] as rules
-  [service.go, store.go: Import\none transaction: remove the import rows,\nkeep automatic and manual rows,\ninsert holding records, prices in yen,\nrates; counts, skipped rows, dates] as importer #FFCCCC
-  [report, comparison of totals\n(not written yet)] as report
+  [service.go, store.go: Import\none transaction: remove the import rows,\nkeep automatic and manual rows,\ninsert holding records, prices in yen,\nrates; counts, skipped rows, dates] as importer
+  [service.go: CompareTotals\nafter the commit: each weekly total,\nthe total of p-switch on the date,\np-switch minus past in yen,\nby date, saves nothing] as compare #FFCCCC
+  [report\n(not written yet)] as report
+}
+node "internal/valuation" {
+  [service.go: On\ntotal of the valuation of a day] as valuation
 }
 database "PostgreSQL" as db
 
@@ -20,6 +24,10 @@ dump --> copy : io.Reader
 copy --> values : rows by table,\nvalues as text
 values --> rules : typed records\n(command not written yet)
 rules --> importer : rows to save
-importer -[#red]-> db : holding records,\nprices, rates
+importer --> db : holding records,\nprices, rates
+values --> compare : weekly totals\n(command not written yet)
+compare -[#red]-> valuation : total on each date
+valuation --> db : reads holding records\nand prices
 importer --> report : result
+compare --> report : comparisons
 @enduml

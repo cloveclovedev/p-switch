@@ -46,6 +46,19 @@ type WeeklyTotal struct {
 	Total decimal.Decimal
 }
 
+// TotalComparison compares a weekly total of the past product with the total
+// of p-switch on the same date.
+type TotalComparison struct {
+	// Date is the date of the weekly total, at midnight in UTC.
+	Date time.Time
+	// Past is the total in yen of the past product.
+	Past decimal.Decimal
+	// Total is the total in yen of the valuation of p-switch on Date.
+	Total decimal.Decimal
+	// Difference is Total minus Past, without rounding.
+	Difference decimal.Decimal
+}
+
 // Records holds the records of the past product.
 type Records struct {
 	Quantities   []QuantityRecord
