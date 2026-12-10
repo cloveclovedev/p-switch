@@ -1,16 +1,16 @@
 {{define "content"}}<h1>資産の定義</h1>
-{{with .Errors}}<div class="my-4 text-red-700" role="alert">
+{{with .Errors}}<div class="error my-4" role="alert">
 {{range .}}<p>{{.}}</p>
 {{end}}</div>
-{{end}}<p class="my-4"><a class="underline" href="/assets/new">資産の定義を登録する</a></p>
-{{if .Assets}}<table role="table" class="w-full text-left max-sm:block">
-<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">表示用の名前</th><th role="columnheader" class="py-2 pr-4">コード</th><th role="columnheader" class="py-2 pr-4">種類</th><th role="columnheader" class="py-2 pr-4">価格の取得方法</th><th role="columnheader" class="py-2"><span class="sr-only">操作</span></th></tr></thead>
+{{end}}<p class="my-4"><a class="button button-primary" href="/assets/new">資産の定義を登録する</a></p>
+{{if .Assets}}<table role="table" class="data-table max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">表示用の名前</th><th role="columnheader">コード</th><th role="columnheader">種類</th><th role="columnheader">価格の取得方法</th><th role="columnheader"><span class="sr-only">操作</span></th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
-{{range .Assets}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:basis-full max-sm:p-0">{{.Name}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0"><code>{{.Code}}</code></td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{.Kind.Label}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{.PriceMethod.Label}}{{if .Source}}<br>{{.Source.Label}}{{end}}{{if .Currency}}<br>{{.Currency.Label}}{{end}}{{if .BaseID}}{{with index $.ByID .BaseID}}<br>{{.Name}}（<code>{{.Code}}</code>）{{end}}<br>係数 {{.Coefficient}}{{end}}<br>価格の単位数 {{.PriceUnitSize}}</td><td role="cell" class="py-2 max-sm:block max-sm:p-0"><div class="flex flex-wrap items-center gap-2">
-<a class="underline" href="/assets/{{.ID}}/edit">編集</a>
-<a class="ml-4 border border-red-700 px-2 py-1 text-red-700 no-underline" href="/assets/{{.ID}}/delete">削除</a>
+{{range .Assets}}<tr role="row" class="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-2 max-sm:border-b max-sm:px-3 max-sm:py-3"><td role="cell" class="wrap-anywhere max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0">{{.Name}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0"><code>{{.Code}}</code></td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{.Kind.Label}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0">{{.PriceMethod.Label}}{{if .Source}}<br>{{.Source.Label}}{{end}}{{if .Currency}}<br>{{.Currency.Label}}{{end}}{{if .BaseID}}{{with index $.ByID .BaseID}}<br>{{.Name}}（<code>{{.Code}}</code>）{{end}}<br>係数 {{.Coefficient}}{{end}}<br>価格の単位数 {{.PriceUnitSize}}</td><td role="cell" class="max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0"><div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+<a class="link" href="/assets/{{.ID}}/edit">編集</a>
+<a class="button button-danger" href="/assets/{{.ID}}/delete">削除</a>
 </div></td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>まだ資産の定義がありません。</p>
+{{else}}<p class="message">まだ資産の定義がありません。</p>
 {{end}}{{end}}

@@ -1,65 +1,65 @@
 {{define "content"}}<h1>{{.Title}}</h1>
-{{if .Errors}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
-{{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
-<div class="flex flex-col gap-1">
-<label for="name">表示用の名前</label>
-<input class="w-full border p-2" id="name" name="name" type="text" value="{{.Input.Name}}" required{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
-{{with .Errors.name}}<p class="text-red-700" id="name-error">{{.}}</p>
+{{if .Errors}}<p class="error my-4" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
+{{end}}<form class="card my-4 flex max-w-md flex-col gap-4" method="post" action="{{.Action}}">
+<div>
+<label class="label" for="name">表示用の名前</label>
+<input class="field" id="name" name="name" type="text" value="{{.Input.Name}}" required{{with .Errors.name}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{with .Errors.name}}<p class="mt-1 text-error" id="name-error">{{.}}</p>
 {{end}}</div>
-<div class="flex flex-col gap-1">
-<label for="code">コード</label>
-<input class="w-full border p-2" id="code" name="code" type="text" value="{{.Input.Code}}" required{{with .Errors.code}} aria-invalid="true" aria-describedby="code-error"{{end}}>
-{{with .Errors.code}}<p class="text-red-700" id="code-error">{{.}}</p>
+<div>
+<label class="label" for="code">コード</label>
+<input class="field" id="code" name="code" type="text" value="{{.Input.Code}}" required{{with .Errors.code}} aria-invalid="true" aria-describedby="code-error"{{end}}>
+{{with .Errors.code}}<p class="mt-1 text-error" id="code-error">{{.}}</p>
 {{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.kind}} aria-describedby="kind-error"{{end}}>
-<legend>資産の種類</legend>
-<p class="text-sm">現金は、価格の取得方法を固定にし、コードを価格の通貨（JPYかUSD）と同じにします。</p>
+<legend class="label">資産の種類</legend>
+<p class="text-sm text-muted">現金は、価格の取得方法を固定にし、コードを価格の通貨（JPYかUSD）と同じにします。</p>
 {{range .Kinds}}<label class="flex items-center gap-2"><input type="radio" name="kind" value="{{.}}"{{if eq (print .) $.Input.Kind}} checked{{end}} required>{{.Label}}</label>
-{{end}}{{with .Errors.kind}}<p class="text-red-700" id="kind-error">{{.}}</p>
+{{end}}{{with .Errors.kind}}<p class="text-error" id="kind-error">{{.}}</p>
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_method}} aria-describedby="price_method-error"{{end}}>
-<legend>価格の取得方法</legend>
-<p class="text-sm">推定は、別の資産の価格に係数を掛けて価格を出します。固定は現金にだけ使います。</p>
+<legend class="label">価格の取得方法</legend>
+<p class="text-sm text-muted">推定は、別の資産の価格に係数を掛けて価格を出します。固定は現金にだけ使います。</p>
 {{range .PriceMethods}}<label class="flex items-center gap-2"><input type="radio" name="price_method" value="{{.}}"{{if eq (print .) $.Input.PriceMethod}} checked{{end}} required>{{.Label}}</label>
-{{end}}{{with .Errors.price_method}}<p class="text-red-700" id="price_method-error">{{.}}</p>
+{{end}}{{with .Errors.price_method}}<p class="text-error" id="price_method-error">{{.}}</p>
 {{end}}</fieldset>
-<div class="flex flex-col gap-1">
-<label for="price_unit_size">価格の単位数</label>
-<p class="text-sm" id="price_unit_size-hint">1つの価格が何単位分の値段かを、1以上の整数で入力します。日本の投資信託は10000です。固定は1です。</p>
-<input class="w-full border p-2" id="price_unit_size" name="price_unit_size" type="text" inputmode="numeric" value="{{.Input.UnitSize}}" required{{with .Errors.price_unit_size}} aria-invalid="true" aria-describedby="price_unit_size-hint price_unit_size-error"{{else}} aria-describedby="price_unit_size-hint"{{end}}>
-{{with .Errors.price_unit_size}}<p class="text-red-700" id="price_unit_size-error">{{.}}</p>
+<div>
+<label class="label" for="price_unit_size">価格の単位数</label>
+<p class="mb-1 text-sm text-muted" id="price_unit_size-hint">1つの価格が何単位分の値段かを、1以上の整数で入力します。日本の投資信託は10000です。固定は1です。</p>
+<input class="field" id="price_unit_size" name="price_unit_size" type="text" inputmode="numeric" value="{{.Input.UnitSize}}" required{{with .Errors.price_unit_size}} aria-invalid="true" aria-describedby="price_unit_size-hint price_unit_size-error"{{else}} aria-describedby="price_unit_size-hint"{{end}}>
+{{with .Errors.price_unit_size}}<p class="mt-1 text-error" id="price_unit_size-error">{{.}}</p>
 {{end}}</div>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_currency}} aria-describedby="price_currency-error"{{end}}>
-<legend>価格の通貨</legend>
-<p class="text-sm">価格の情報源、固定、手動入力で選びます。</p>
+<legend class="label">価格の通貨</legend>
+<p class="text-sm text-muted">価格の情報源、固定、手動入力で選びます。</p>
 {{range .Currencies}}<label class="flex items-center gap-2"><input type="radio" name="price_currency" value="{{.}}"{{if eq (print .) $.Input.Currency}} checked{{end}}>{{.Label}}</label>
-{{end}}{{with .Errors.price_currency}}<p class="text-red-700" id="price_currency-error">{{.}}</p>
+{{end}}{{with .Errors.price_currency}}<p class="text-error" id="price_currency-error">{{.}}</p>
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-1"{{with .Errors.price_source}} aria-describedby="price_source-error"{{end}}>
-<legend>価格の情報源</legend>
-<p class="text-sm">価格の情報源で選びます。</p>
+<legend class="label">価格の情報源</legend>
+<p class="text-sm text-muted">価格の情報源で選びます。</p>
 {{range .Sources}}<label class="flex items-center gap-2"><input type="radio" name="price_source" value="{{.}}"{{if eq (print .) $.Input.Source}} checked{{end}}>{{.Label}}</label>
-{{end}}{{with .Errors.price_source}}<p class="text-red-700" id="price_source-error">{{.}}</p>
+{{end}}{{with .Errors.price_source}}<p class="text-error" id="price_source-error">{{.}}</p>
 {{end}}</fieldset>
 <fieldset class="flex flex-col gap-2">
-<legend>推定</legend>
-<p class="text-sm">推定で入力します。</p>
-<div class="flex flex-col gap-1">
-<label for="estimate_base">推定に使う資産</label>
-<select class="w-full border p-2" id="estimate_base" name="estimate_base"{{with .Errors.estimate_base}} aria-invalid="true" aria-describedby="estimate_base-error"{{end}}>
+<legend class="label">推定</legend>
+<p class="text-sm text-muted">推定で入力します。</p>
+<div>
+<label class="label" for="estimate_base">推定に使う資産</label>
+<select class="field" id="estimate_base" name="estimate_base"{{with .Errors.estimate_base}} aria-invalid="true" aria-describedby="estimate_base-error"{{end}}>
 <option value="">選んでください</option>
 {{range .Bases}}<option value="{{.ID}}"{{if eq (print .ID) $.Input.Base}} selected{{end}}>{{.Name}}（{{.Code}}）</option>
 {{end}}</select>
-{{with .Errors.estimate_base}}<p class="text-red-700" id="estimate_base-error">{{.}}</p>
+{{with .Errors.estimate_base}}<p class="mt-1 text-error" id="estimate_base-error">{{.}}</p>
 {{end}}</div>
-<div class="flex flex-col gap-1">
-<label for="estimate_coefficient">係数</label>
-<input class="w-full border p-2" id="estimate_coefficient" name="estimate_coefficient" type="text" inputmode="decimal" value="{{.Input.Coefficient}}"{{with .Errors.estimate_coefficient}} aria-invalid="true" aria-describedby="estimate_coefficient-error"{{end}}>
-{{with .Errors.estimate_coefficient}}<p class="text-red-700" id="estimate_coefficient-error">{{.}}</p>
+<div>
+<label class="label" for="estimate_coefficient">係数</label>
+<input class="field" id="estimate_coefficient" name="estimate_coefficient" type="text" inputmode="decimal" value="{{.Input.Coefficient}}"{{with .Errors.estimate_coefficient}} aria-invalid="true" aria-describedby="estimate_coefficient-error"{{end}}>
+{{with .Errors.estimate_coefficient}}<p class="mt-1 text-error" id="estimate_coefficient-error">{{.}}</p>
 {{end}}</div>
 </fieldset>
 <div class="flex flex-wrap items-center gap-4">
-<button class="border px-4 py-2" type="submit">保存する</button>
-<a class="underline" href="/assets">資産の定義の一覧に戻る</a>
+<button class="button button-primary" type="submit">保存する</button>
+<a class="link" href="/assets">資産の定義の一覧に戻る</a>
 </div>
 </form>{{end}}
