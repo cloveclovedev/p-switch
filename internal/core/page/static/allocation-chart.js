@@ -13,16 +13,42 @@
   }
 
   // The view by asset kind draws each kind in its color: the CSS variable of
-  // @theme that #kind-colors names for the kind. The other views draw every
-  // bar in the accent color.
+  // @theme that #kind-colors names for the kind. A kind without a color is
+  // gray, as in trend-chart.js. The other views draw every bar in the accent
+  // color.
   var style = getComputedStyle(document.documentElement);
   var accent = style.getPropertyValue("--color-accent").trim() || "currentColor";
+  var noKindColor = "gray";
   var kindColor = {};
   var colors = document.getElementById("kind-colors");
   if (colors) {
     JSON.parse(colors.textContent).forEach(function (c) {
       kindColor[c.kind] = style.getPropertyValue(c.variable).trim();
     });
+  }
+
+  // shorten returns the label, cut with an ellipsis at the end so that it
+  // fits in width px in the 10 px system-ui font of Plot. A hidden span in
+  // area measures the text with the rules of the page, such as the space
+  // between Japanese and Latin text, so every label uses the full width.
+  function shorten(area, label, width) {
+    var probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:10px system-ui,sans-serif";
+    area.appendChild(probe);
+    function fits(text) {
+      probe.textContent = text;
+      return probe.getBoundingClientRect().width <= width;
+    }
+    var shown = label;
+    if (!fits(label)) {
+      var chars = Array.from(label);
+      while (chars.length > 0 && !fits(chars.join("") + "…")) {
+        chars.pop();
+      }
+      shown = chars.join("") + "…";
+    }
+    probe.remove();
+    return shown;
   }
 
   function chartOf(area) {
@@ -35,7 +61,7 @@
       return {
         label: it.code ? it.name + "（" + it.code + "）" : it.name,
         share: it.share,
-        color: (byKind && kindColor[it.name]) || accent
+        color: byKind ? kindColor[it.name] || noKindColor : accent
       };
     });
     if (items.length === 0) {
@@ -50,9 +76,9 @@
       }
       drawnWidth = width;
       // The labels take at most two fifths of the width, and a longer label
-      // ends with an ellipsis. Plot measures a Japanese character narrower
-      // than its 10 px, so the line width in ems is smaller than the margin.
+      // ends with an ellipsis. The table shows the full label.
       var marginLeft = Math.min(Math.round(width * 0.4), 160);
+      var labelWidth = marginLeft - 8;
       var chart = Plot.plot({
         width: width,
         height: items.length * 28 + 8,
@@ -70,7 +96,10 @@
             textAnchor: "start",
             dx: 4
           }),
-          Plot.axisY({ tickSize: 0, lineWidth: (marginLeft - 8) / 16, textOverflow: "ellipsis-end" })
+          Plot.axisY({
+            tickSize: 0,
+            tickFormat: function (label) { return shorten(area, label, labelWidth); }
+          })
         ]
       });
       area.replaceChildren(chart);

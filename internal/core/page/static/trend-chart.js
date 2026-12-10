@@ -48,7 +48,7 @@
 
   // Each asset kind has the color of the CSS variable of @theme that
   // #kind-colors names for it, the same color as in the allocation by asset
-  // kind. Without a color for each kind, Plot chooses the colors.
+  // kind. A kind without a color is gray, as in allocation-chart.js.
   var style = getComputedStyle(document.documentElement);
   var kindColor = {};
   var colors = document.getElementById("kind-colors");
@@ -57,13 +57,13 @@
       kindColor[c.kind] = style.getPropertyValue(c.variable).trim();
     });
   }
-  var color = { legend: true, domain: kinds };
-  var range = kinds.map(function (kind) {
-    return kindColor[kind];
-  });
-  if (range.every(Boolean)) {
-    color.range = range;
-  }
+  var color = {
+    legend: true,
+    domain: kinds,
+    range: kinds.map(function (kind) {
+      return kindColor[kind] || "gray";
+    })
+  };
 
   var drawnWidth = 0;
 
