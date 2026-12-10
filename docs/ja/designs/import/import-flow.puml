@@ -17,7 +17,7 @@ node "internal/importer" {
   [domain.go: plan\ndate in Japan time, latest time wins,\naccounts by name or rename table,\ncodes, base assets; rows to save,\nskipped prices, unmatched names] as rules
   [service.go, store.go: Import\none transaction: remove the import rows,\nkeep automatic and manual rows,\ninsert holding records, prices in yen,\nrates; counts, skipped rows, dates] as importer
   [service.go: CompareTotals\nafter the commit: each weekly total,\nthe total of p-switch on the date,\np-switch minus past in yen,\nby date, saves nothing] as compare
-  [report.go: WriteReport, WriteUnmatched\nplain English text: counts,\nskipped rows with reasons, dates,\ndifference of each weekly total] as report #FFCCCC
+  [report.go: WriteReport,\nWriteComparisons, WriteUnmatched\nplain English text: counts,\nskipped rows with reasons, dates,\ndifference of each weekly total] as report #FFCCCC
 }
 node "internal/valuation" {
   [service.go: On\ntotal of the valuation of a day] as valuation
