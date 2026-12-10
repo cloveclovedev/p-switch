@@ -20,6 +20,7 @@ type rawChartItem struct {
 	Code  string          `json:"code"`
 	Value json.RawMessage `json:"value"`
 	Share json.RawMessage `json:"share"`
+	Color string          `json:"color"`
 }
 
 // chartData returns the items of the JSON of the allocation chart of the
@@ -155,8 +156,58 @@ func TestDashboard_KindColorsForEveryKind(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("colors of the asset kinds = %v, want %v", got, want)
 	}
-	if strings.Count(body, `data-by-kind="true"`) != 1 || !strings.Contains(body, `id="allocation-kind-chart" class="my-2 w-full" data-by-kind="true"`) {
-		t.Errorf("body = %q, want only the chart by asset kind marked by kind", body)
+}
+
+// rowSquares returns the CSS variables of the squares of the rows of the
+// table id in body, in the order of the rows.
+func rowSquares(t *testing.T, body, id string) []string {
+	t.Helper()
+	_, table, ok := strings.Cut(body, ` id="`+id+`"`)
+	if !ok {
+		t.Fatalf("body = %q, want the table %s", body, id)
+	}
+	table, _, _ = strings.Cut(table, "</table>")
+	var squares []string
+	for _, tr := range strings.Split(table, "<tr>")[2:] {
+		m := regexp.MustCompile(`^<td[^>]*><span class="legend-square" style="background-color: var\((--[a-z0-9-]+)\)" aria-hidden="true"></span>`).FindStringSubmatch(tr)
+		if m == nil {
+			t.Errorf("%s: row %q, want a square at its start", id, tr)
+			continue
+		}
+		squares = append(squares, m[1])
+	}
+	return squares
+}
+
+func TestDashboard_AllocationRowSquaresMatchChartColors(t *testing.T) {
+	body := showAllocation(t)
+	want := map[string][]string{
+		// The views by asset and by account take the colors in the order of
+		// the table.
+		"allocation-asset":   {"--color-series-1", "--color-series-2", "--color-series-3", "--color-series-4"},
+		"allocation-account": {"--color-series-1", "--color-series-2"},
+		// The view by asset kind takes the color of each kind.
+		"allocation-kind": {"--color-kind-stock", "--color-kind-bond", "--color-kind-crypto"},
+	}
+	for _, id := range []string{"allocation-asset", "allocation-account", "allocation-kind"} {
+		var colors []string
+		for _, it := range chartData(t, body, id) {
+			colors = append(colors, it.Color)
+		}
+		if got := rowSquares(t, body, id); !slices.Equal(got, colors) {
+			t.Errorf("%s: squares of the rows = %q, want the colors of the JSON %q", id, got, colors)
+		}
+		if !slices.Equal(colors, want[id]) {
+			t.Errorf("%s: colors of the JSON = %q, want %q", id, colors, want[id])
+		}
+	}
+}
+
+func TestSeriesVariable_StartsAgainAfterEight(t *testing.T) {
+	for i, want := range map[int]string{0: "--color-series-1", 7: "--color-series-8", 8: "--color-series-1", 9: "--color-series-2"} {
+		if got := seriesVariable(i); got != want {
+			t.Errorf("seriesVariable(%d) = %q, want %q", i, got, want)
+		}
 	}
 }
 
@@ -179,6 +230,13 @@ func TestInputCSS_HasColorOfEachKind(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("colors of the asset kinds in input.css = %q, want %q in the order of asset.Kinds", got, want)
+	}
+	var series []string
+	for _, m := range regexp.MustCompile(`--color-series-([0-9]+):\s*#[0-9a-f]{6};`).FindAllStringSubmatch(block[1], -1) {
+		series = append(series, m[1])
+	}
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8"}; !slices.Equal(series, want) {
+		t.Errorf("colors of the items in input.css = %q, want %q", series, want)
 	}
 }
 

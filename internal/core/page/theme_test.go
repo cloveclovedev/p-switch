@@ -123,18 +123,19 @@ func TestTheme_MeetsContrastOfWCAGAA(t *testing.T) {
 	}
 }
 
-// A bar or an area of a chart is a graphical object, which needs 3:1 against
-// the page and the card.
-func TestTheme_KindColorsMeetNonTextContrast(t *testing.T) {
+// A segment of a bar or an area of a chart is a graphical object, which
+// needs 3:1 against the page and the card. A segment holds its share in the
+// color of the card, which needs 4.5:1.
+func TestTheme_ChartColorsMeetContrast(t *testing.T) {
 	colors := themeColors(t)
 	var kinds []string
 	for name := range colors {
-		if strings.HasPrefix(name, "kind-") {
+		if strings.HasPrefix(name, "kind-") || strings.HasPrefix(name, "series-") {
 			kinds = append(kinds, name)
 		}
 	}
 	if len(kinds) == 0 {
-		t.Fatal("@theme has no color kind-*")
+		t.Fatal("@theme has no color kind-* or series-*")
 	}
 	slices.Sort(kinds)
 	for _, kind := range kinds {
@@ -142,6 +143,9 @@ func TestTheme_KindColorsMeetNonTextContrast(t *testing.T) {
 			if got := contrast(colors[kind], colors[back]); got < 3 {
 				t.Errorf("contrast of %s (%s) on %s (%s) = %.2f, want 3 or more", kind, colors[kind], back, colors[back], got)
 			}
+		}
+		if got := contrast(colors["surface"], colors[kind]); got < 4.5 {
+			t.Errorf("contrast of surface on %s (%s) = %.2f, want 4.5 or more", kind, colors[kind], got)
 		}
 	}
 }
