@@ -120,7 +120,7 @@
 
 ### 自動取得
 
-暗号資産取引所のAPIキーの権限は[セキュリティ](../security/index.md)のページで定める（PSW-SECURITY-004）。
+暗号資産取引所のAPIキーの権限と鍵の種類は[セキュリティ](../security/index.md)のページで定める（PSW-SECURITY-004、PSW-SECURITY-013）。
 
 #### `PSW-ASSET-009` 暗号資産取引所の保有資産の自動取得
 
