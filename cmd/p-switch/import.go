@@ -24,7 +24,7 @@ import (
 // errImportDetails means that import printed the details of its failure on
 // standard output. The details can hold account names, codes, and figures,
 // so the log on standard error gets only this error.
-var errImportDetails = errors.New("import saved nothing; the details are on standard output")
+var errImportDetails = errors.New("import failed; the details are on standard output")
 
 // renameFile is the form of the file of -accounts: the table [accounts] maps
 // each past name of an account to the display name of an account of
@@ -34,7 +34,8 @@ type renameFile struct {
 }
 
 // runImport imports the dump of the past product at dumpPath once, as the
-// user of [database], and writes the report to stdout. accountsPath names
+// user of [database], and writes the report to stdout: first the saved and
+// skipped rows, then the comparison of the weekly totals. accountsPath names
 // the rename table, or is empty. A file that is no such dump, an invalid
 // row, and unmatched names save nothing; their details go to stdout, and
 // runImport returns errImportDetails. The signal SIGTERM or SIGINT stops the
@@ -45,11 +46,11 @@ func runImport(ctx context.Context, cfg config.Config, accountsPath, dumpPath st
 
 	renames, err := readRenames(accountsPath)
 	if err != nil {
-		return printDetails(stdout, err)
+		return printDetails(stdout, "Import saved nothing", err)
 	}
 	records, notImported, err := readDump(dumpPath)
 	if err != nil {
-		return printDetails(stdout, err)
+		return printDetails(stdout, "Import saved nothing", err)
 	}
 	db, err := database.Open(cfg.Database, pingLimit)
 	if err != nil {
@@ -65,28 +66,37 @@ func runImport(ctx context.Context, cfg config.Config, accountsPath, dumpPath st
 	res, err := service.Import(ctx, records, renames)
 	if unmatched, ok := errors.AsType[*importer.UnmatchedError](err); ok {
 		if err := importer.WriteUnmatched(stdout, unmatched.Unmatched); err != nil {
-			return fmt.Errorf("write the unmatched names: %w", err)
+			return errors.Join(errImportDetails, fmt.Errorf("write the unmatched names: %w", err))
 		}
 		return errImportDetails
 	}
 	if err != nil {
-		return printDetails(stdout, err)
+		// An error of the commit can come after the server saved the rows,
+		// so the text does not say that nothing is saved. A second run
+		// removes the import rows first, so it repairs either state.
+		return printDetails(stdout, "Import failed; run it again. The details", err)
+	}
+	if err := importer.WriteReport(stdout, res, notImported); err != nil {
+		return fmt.Errorf("write the report: %w", err)
 	}
 	comparisons, err := service.CompareTotals(ctx, records.WeeklyTotals)
 	if err != nil {
-		fmt.Fprintf(stdout, "Import saved the records, but the comparison of the weekly totals failed: %v\n", err)
-		return errors.New("import saved the records, but the comparison of the weekly totals failed; the details are on standard output")
+		return printDetails(stdout, "\nImport saved the records above, but the comparison of the weekly totals failed", err)
 	}
-	if err := importer.WriteReport(stdout, res, notImported, comparisons); err != nil {
-		return fmt.Errorf("write the report: %w", err)
+	if err := importer.WriteComparisons(stdout, comparisons); err != nil {
+		return fmt.Errorf("write the comparison of the weekly totals: %w", err)
 	}
 	slog.Info("import finished")
 	return nil
 }
 
-// printDetails writes err to stdout and returns errImportDetails.
-func printDetails(stdout io.Writer, err error) error {
-	fmt.Fprintf(stdout, "Import saved nothing: %v\n", err)
+// printDetails writes the heading and err to stdout, and returns
+// errImportDetails. When the write fails, it also returns the error of the
+// write, which holds no name or figure.
+func printDetails(stdout io.Writer, heading string, err error) error {
+	if _, werr := fmt.Fprintf(stdout, "%s: %v\n", heading, err); werr != nil {
+		return errors.Join(errImportDetails, fmt.Errorf("write the details: %w", werr))
+	}
 	return errImportDetails
 }
 

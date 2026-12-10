@@ -149,7 +149,7 @@ func TestRun_Import(t *testing.T) {
 			"  oldest date: 2024-01-05\n",
 			"  newest date: 2024-01-12\n",
 			"  price rows with a fixed source: 1\n",
-			"  skipped price records: 1\n    2024-01-05T03:00:00Z ZZZ: unmatched code\n",
+			"  skipped price records: 1\n    2024-01-05T12:00:00+09:00 ZZZ: unmatched code\n",
 			"Weekly totals (difference = total of p-switch - past total, in yen): 2\n  2024-01-05 past 1010000, p-switch 1010000, difference 0\n",
 		} {
 			if !strings.Contains(stdout, want) {
@@ -207,5 +207,17 @@ func TestJobList_HoldsNoImport(t *testing.T) {
 		if strings.Contains(j.Name, "import") {
 			t.Errorf("worker has the job %s, want no job of the import", j.Name)
 		}
+	}
+}
+
+// failingWriter fails every write, as a closed pipe does.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed pipe") }
+
+func TestPrintDetails_ReturnsTheErrorOfTheWrite(t *testing.T) {
+	err := printDetails(failingWriter{}, "Import saved nothing", errors.New("made-up problem"))
+	if !errors.Is(err, errImportDetails) || !strings.Contains(err.Error(), "write the details: closed pipe") {
+		t.Errorf("printDetails = %v, want errImportDetails and the error of the write", err)
 	}
 }

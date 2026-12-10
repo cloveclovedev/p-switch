@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/mkuri/p-switch/internal/core/japantime"
 )
 
 // NotImported counts the price records that the adapter of the dump does not
@@ -17,10 +19,11 @@ type NotImported struct {
 }
 
 // WriteReport writes the report of an import to w as plain English text: the
-// saved counts, the oldest and the newest date, each row that was not saved
-// with its reason, and the difference of each weekly total. A holding or a
-// price that an existing row keeps out names its account and asset by id.
-func WriteReport(w io.Writer, res Result, notImported NotImported, comparisons []TotalComparison) error {
+// saved counts, the oldest and the newest date, and each row that was not
+// saved with its reason. A holding or a price that an existing row keeps out
+// names its account and asset by id. The time of a skipped price record is
+// in Japan time, the time zone of the dates.
+func WriteReport(w io.Writer, res Result, notImported NotImported) error {
 	var b strings.Builder
 	b.WriteString("Import finished.\n\nSaved:\n")
 	fmt.Fprintf(&b, "  holding records: %d\n", res.Holdings)
@@ -43,9 +46,9 @@ func WriteReport(w io.Writer, res Result, notImported NotImported, comparisons [
 	for _, s := range res.Skipped {
 		r := s.Record
 		if r.BaseAsset == "" {
-			fmt.Fprintf(&b, "    %s %s: %s\n", r.Time.UTC().Format(time.RFC3339), r.Code, s.Reason)
+			fmt.Fprintf(&b, "    %s %s: %s\n", r.Time.In(japantime.Zone()).Format(time.RFC3339), r.Code, s.Reason)
 		} else {
-			fmt.Fprintf(&b, "    %s %s (base asset %s): %s\n", r.Time.UTC().Format(time.RFC3339), r.Code, r.BaseAsset, s.Reason)
+			fmt.Fprintf(&b, "    %s %s (base asset %s): %s\n", r.Time.In(japantime.Zone()).Format(time.RFC3339), r.Code, r.BaseAsset, s.Reason)
 		}
 	}
 	fmt.Fprintf(&b, "  holding records that an existing row keeps out: %d\n", len(res.ExistingHoldings))
@@ -60,7 +63,15 @@ func WriteReport(w io.Writer, res Result, notImported NotImported, comparisons [
 	for _, e := range res.ExistingRates {
 		fmt.Fprintf(&b, "    %s: %s\n", reportDate(e.Row.On), e.Reason)
 	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
 
+// WriteComparisons writes the comparison of each weekly total to w as plain
+// English text: the date, the past total, the total of p-switch, and the
+// difference in yen.
+func WriteComparisons(w io.Writer, comparisons []TotalComparison) error {
+	var b strings.Builder
 	fmt.Fprintf(&b, "\nWeekly totals (difference = total of p-switch - past total, in yen): %d\n", len(comparisons))
 	for _, c := range comparisons {
 		fmt.Fprintf(&b, "  %s past %s, p-switch %s, difference %s\n", reportDate(c.Date), c.Past, c.Total, c.Difference)

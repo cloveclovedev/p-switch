@@ -20,9 +20,8 @@ func TestWriteReport(t *testing.T) {
 		Oldest:           day(2024, 1, 5),
 		Newest:           day(2024, 1, 9),
 	}
-	comparisons := []TotalComparison{{Date: day(2024, 1, 7), Past: dec(t, "100.5"), Total: dec(t, "90"), Difference: dec(t, "-10.5")}}
 	var b strings.Builder
-	if err := WriteReport(&b, res, NotImported{Fixed: 8, Yen: 9}, comparisons); err != nil {
+	if err := WriteReport(&b, res, NotImported{Fixed: 8, Yen: 9}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
@@ -30,11 +29,10 @@ func TestWriteReport(t *testing.T) {
 		"  oldest date: 2024-01-05\n  newest date: 2024-01-09\n",
 		"  price rows with a fixed source: 8\n  other price rows of the yen: 9\n",
 		"same date replaced: 5\n", "same date replaced: 6\n", "same date replaced: 7\n",
-		"    2024-01-05T03:00:00Z AAA (base asset ZZZ): unmatched base asset\n",
+		"    2024-01-05T12:00:00+09:00 AAA (base asset ZZZ): unmatched base asset\n",
 		"  holding records that an existing row keeps out: 1\n    2024-01-06 account id 3, asset id 4: manual record exists\n",
 		"  prices that an existing row keeps out: 1\n    2024-01-07 asset id 4: automatic record exists\n",
 		"  rates that an existing row keeps out: 1\n    2024-01-08: automatic record exists\n",
-		"  2024-01-07 past 100.5, p-switch 90, difference -10.5\n",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("report = %q, want %q", b.String(), want)
@@ -42,9 +40,34 @@ func TestWriteReport(t *testing.T) {
 	}
 }
 
+func TestWriteReport_SkippedTimeInJapanTime(t *testing.T) {
+	res := Result{Skipped: []SkippedPrice{{
+		Record: PriceRecord{Time: time.Date(2024, 1, 5, 16, 0, 0, 0, time.UTC), Code: "AAA"},
+		Reason: SkipUnmatchedCode,
+	}}}
+	var b strings.Builder
+	if err := WriteReport(&b, res, NotImported{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "    2024-01-06T01:00:00+09:00 AAA: unmatched code\n"; !strings.Contains(b.String(), want) {
+		t.Errorf("report = %q, want %q", b.String(), want)
+	}
+}
+
+func TestWriteComparisons(t *testing.T) {
+	comparisons := []TotalComparison{{Date: day(2024, 1, 7), Past: dec(t, "100.5"), Total: dec(t, "90"), Difference: dec(t, "-10.5")}}
+	var b strings.Builder
+	if err := WriteComparisons(&b, comparisons); err != nil {
+		t.Fatal(err)
+	}
+	if want := ": 1\n  2024-01-07 past 100.5, p-switch 90, difference -10.5\n"; !strings.Contains(b.String(), want) {
+		t.Errorf("comparisons = %q, want %q", b.String(), want)
+	}
+}
+
 func TestWriteReport_NothingSaved(t *testing.T) {
 	var b strings.Builder
-	if err := WriteReport(&b, Result{}, NotImported{}, nil); err != nil {
+	if err := WriteReport(&b, Result{}, NotImported{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "  dates: none\n") {
