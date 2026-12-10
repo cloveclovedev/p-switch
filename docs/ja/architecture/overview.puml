@@ -6,6 +6,7 @@ skinparam componentStyle rectangle
 package "cmd/p-switch: one binary, main.go" {
   [subcommand web] as web
   [subcommand worker] as worker
+  [subcommand import\nrun once by hand,\nprints the report] as importCmd
 }
 
 package "internal/<feature>/" {
@@ -51,8 +52,8 @@ package "internal/valuation/" {
 }
 
 package "internal/importer/" {
-  [domain.go\npast records, date in Japan time,\nlatest time wins, match accounts\nand codes, rename table\n(not called yet)] as importerDomain
-  [service.go\nImport: save the rows in one transaction,\nCompareTotals: compare the weekly totals\nwith the valuation (not called yet)] as importerService
+  [domain.go\npast records, date in Japan time,\nlatest time wins, match accounts\nand codes, rename table] as importerDomain
+  [service.go\nImport: save the rows in one transaction,\nCompareTotals: compare the weekly totals\nwith the valuation\nreport.go: the text of the report] as importerService
 }
 
 package "internal/platform/" {
@@ -116,6 +117,8 @@ yahoofinance ..|> priceService : implements Source
 yahoofinance ..|> priceService : implements RateSource
 yahoofinance --> ext : reads the close and the rate\nfrom Yahoo Finance
 pastproduct --> pastDump : reads the COPY blocks
+importCmd --> pastproduct : reads the dump
+importCmd --> importerService : imports, compares,\nand writes the report
 
 handler --> service
 service --> domain
