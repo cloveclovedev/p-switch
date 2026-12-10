@@ -69,20 +69,22 @@ home-infraのデプロイの手順と同じ変数とディレクトリで、`dep
 ```sh
 dir=/srv/example/import
 
-# ファイルがあることを確かめる。なければ、Dockerがそのパスにrootのディレクトリを作る
-test -f "$dir/dump.sql" && test -f "$dir/accounts.toml"
-
-compose run --rm --no-deps \
-  --volume "$dir/dump.sql:/import/dump.sql:ro" \
-  --volume "$dir/accounts.toml:/import/accounts.toml:ro" \
-  worker import -accounts /import/accounts.toml /import/dump.sql
+# 2つのファイルがあるときにだけ動かす。なければ、Dockerがそのパスにrootのディレクトリを作る
+if test -f "$dir/dump.sql" && test -f "$dir/accounts.toml"; then
+  compose run --rm --no-deps \
+    --volume "$dir/dump.sql:/import/dump.sql:ro" \
+    --volume "$dir/accounts.toml:/import/accounts.toml:ro" \
+    worker import -accounts /import/accounts.toml /import/dump.sql
+else
+  echo "error: copy the files of step 2 first" >&2
+fi
 ```
 
 - `worker`のイメージ、ユーザー、設定で、1回きりのコンテナを作る。`worker`と同じく`p_switch_app`で接続し、読み取り専用のルートファイルシステムで動く。
 - `--no-deps`は、動いている`postgres`をそのまま使う。
 - 2つのファイルは、末尾の`:ro`で読み取り専用でマウントする。
 - `--rm`は、終わったコンテナを消す。
-- `test -f`は、ファイルがなければ失敗する。そのときは`compose run`を動かさず、2のコピーを確かめる。`docker compose run`の`--volume`は、ないファイルの代わりにホストにディレクトリを作るからである。
+- ファイルがなければ、`compose run`を動かさずに`error: copy the files of step 2 first`と出す。2のコピーを確かめる。`docker compose run`の`--volume`は、ないファイルの代わりにホストにディレクトリを作るからである。
 - 読み替えの表がなければ、`test -f "$dir/accounts.toml"`と、2つ目の`--volume`と、`-accounts /import/accounts.toml`を除く。
 - このコマンドは、`scripts/check-deploy.sh`が架空のダンプで動かすものと同じ形である。
 
