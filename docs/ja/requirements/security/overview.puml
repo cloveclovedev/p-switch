@@ -26,6 +26,6 @@ secrets --> web : files
 secrets --> worker : files
 web --> db : only p-switch containers,\nno right to change tables
 worker --> db
-worker --> prod
+worker --> prod : read-only key,\nEd25519 signature
 local ..> prod : never
 @enduml
