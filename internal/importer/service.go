@@ -4,18 +4,26 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/mkuri/p-switch/internal/asset"
+	"github.com/mkuri/p-switch/internal/price"
+	"github.com/mkuri/p-switch/internal/valuation"
 )
 
-// Service saves the records of the past product in PostgreSQL.
+// Service saves the records of the past product in PostgreSQL, and compares
+// the weekly totals of the past product with the valuation of p-switch.
 type Service struct {
-	store *Store
+	store      *Store
+	valuations *valuation.Service
 }
 
 // NewService returns a service on db.
 func NewService(db *sql.DB) *Service {
-	return &Service{store: NewStore(db)}
+	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
+	return &Service{store: NewStore(db), valuations: valuations}
 }
 
 // The reasons why a row of the plan is not saved, beside the reasons of the
@@ -183,6 +191,34 @@ func (s *Service) Import(ctx context.Context, r Records, renames RenameTable) (R
 		return Result{}, fmt.Errorf("import the records of the past product: %w", err)
 	}
 	return res, nil
+}
+
+// CompareTotals compares each weekly total of the past product with the
+// total of the valuation of p-switch on the same date, as
+// valuation.Service.On gives it. Call it after Import, so that the
+// valuation reads the imported rows. The difference is the total of p-switch
+// minus the past total, without rounding. A date before the oldest holding
+// record has the total 0. The comparisons are in the order of the date, and
+// CompareTotals saves nothing. It sends the queries of On once for each
+// weekly total.
+func (s *Service) CompareTotals(ctx context.Context, totals []WeeklyTotal) ([]TotalComparison, error) {
+	sorted := slices.SortedStableFunc(slices.Values(totals), func(a, b WeeklyTotal) int {
+		return a.Date.Compare(b.Date)
+	})
+	comparisons := make([]TotalComparison, 0, len(sorted))
+	for _, w := range sorted {
+		v, err := s.valuations.On(ctx, w.Date)
+		if err != nil {
+			return nil, fmt.Errorf("compare the weekly total of %s: %w", w.Date.Format(time.DateOnly), err)
+		}
+		comparisons = append(comparisons, TotalComparison{
+			Date:       w.Date,
+			Past:       w.Total,
+			Total:      v.Total,
+			Difference: v.Total.Sub(w.Total),
+		})
+	}
+	return comparisons, nil
 }
 
 // span widens the oldest and the newest date of r to on.

@@ -361,3 +361,63 @@ func TestImportAtTheSameTime(t *testing.T) {
 		t.Errorf("prices = %q, want %q", got, prices)
 	}
 }
+
+// tableCounts returns the number of rows of each table that the database
+// user can read, by the name of the table.
+func (d *importDB) tableCounts(t *testing.T) map[string]int {
+	t.Helper()
+	tables := d.rows(t, `SELECT quote_ident(table_schema) || '.' || quote_ident(table_name)
+		FROM information_schema.tables
+		WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')
+			AND has_table_privilege(quote_ident(table_schema) || '.' || quote_ident(table_name), 'SELECT')
+		ORDER BY 1`)
+	if len(tables) == 0 {
+		t.Fatal("no table to count")
+	}
+	counts := make(map[string]int, len(tables))
+	for _, table := range tables {
+		counts[table] = d.count(t, `SELECT count(*) FROM `+table)
+	}
+	return counts
+}
+
+func TestCompareTotals(t *testing.T) {
+	d := newImportDB(t)
+	s := NewService(d.db)
+	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
+		t.Fatal(err)
+	}
+	before := d.tableCounts(t)
+
+	// On 2021-03-04, Example Bank holds 1.5 AAA at 12345.6789 yen. On
+	// 2021-03-05, it also holds 0.30000000000000004 BBB at 5000000 yen.
+	// 2021-02-25 is before the oldest holding record.
+	totals := []WeeklyTotal{
+		{Date: day(2021, 3, 5), Total: dec(t, "1519000")},
+		{Date: day(2021, 2, 25), Total: dec(t, "1000")},
+		{Date: day(2021, 3, 4), Total: dec(t, "18518.51835")},
+	}
+	got, err := s.CompareTotals(t.Context(), totals)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []TotalComparison{
+		{Date: day(2021, 2, 25), Past: dec(t, "1000"), Total: dec(t, "0"), Difference: dec(t, "-1000")},
+		{Date: day(2021, 3, 4), Past: dec(t, "18518.51835"), Total: dec(t, "18518.51835"), Difference: dec(t, "0")},
+		{Date: day(2021, 3, 5), Past: dec(t, "1519000"), Total: dec(t, "1518518.5183500002"), Difference: dec(t, "-481.4816499998")},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("CompareTotals = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if !g.Date.Equal(w.Date) || !g.Past.Equal(w.Past) || !g.Total.Equal(w.Total) || !g.Difference.Equal(w.Difference) {
+			t.Errorf("comparison %d = %+v, want %+v", i, g, w)
+		}
+	}
+
+	if after := d.tableCounts(t); !reflect.DeepEqual(after, before) {
+		t.Errorf("rows of each table after the comparison = %v, want %v", after, before)
+	}
+}
