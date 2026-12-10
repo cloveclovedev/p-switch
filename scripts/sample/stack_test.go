@@ -11,11 +11,18 @@ import (
 	"testing"
 )
 
-// gitEnv is the environment of git in these tests, without the global and
-// the system configuration, so that no setting of the machine changes the
-// object format or the names.
+// gitEnv is the environment of git in these tests. It has no GIT_ variable
+// of the caller, such as the GIT_DIR of a hook, and no global or system
+// configuration, so that no setting of the machine changes the repository,
+// the object format, or the names.
 func gitEnv(ceiling string) []string {
-	return append(os.Environ(),
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+	return append(env,
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CEILING_DIRECTORIES="+ceiling,
