@@ -1,19 +1,19 @@
 {{define "content"}}<h1>口座</h1>
-{{with .Errors}}<div class="my-4 text-red-700" role="alert">
+{{with .Errors}}<div class="error my-4" role="alert">
 {{range .}}<p>{{.}}</p>
 {{end}}</div>
-{{end}}<p class="my-4"><a class="underline" href="/accounts/new">口座を登録する</a></p>
-{{if .Accounts}}<table role="table" class="w-full text-left max-sm:block">
-<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">表示用の名前</th><th role="columnheader" class="py-2 pr-4">更新方法</th><th role="columnheader" class="py-2 pr-4">状態</th><th role="columnheader" class="py-2"><span class="sr-only">操作</span></th></tr></thead>
+{{end}}<p class="my-4"><a class="button button-primary" href="/accounts/new">口座を登録する</a></p>
+{{if .Accounts}}<table role="table" class="data-table max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">表示用の名前</th><th role="columnheader">更新方法</th><th role="columnheader">状態</th><th role="columnheader"><span class="sr-only">操作</span></th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
-{{range .Accounts}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:basis-full max-sm:p-0">{{.Name}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{.UpdateMethod.Label}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{if .InUse}}使っている{{else}}使っていない{{end}}</td><td role="cell" class="py-2 max-sm:block max-sm:p-0"><div class="flex flex-wrap items-center gap-2">
-<a class="underline" href="/accounts/{{.ID}}/edit">編集</a>
-<a class="underline" href="/accounts/{{.ID}}/records">保有記録</a>
-{{if .InUse}}<form method="post" action="/accounts/{{.ID}}/not-in-use"><button class="border px-2 py-1" type="submit">使っていない状態にする</button></form>
-{{else}}<form method="post" action="/accounts/{{.ID}}/in-use"><button class="border px-2 py-1" type="submit">使っている状態に戻す</button></form>
-{{end}}<a class="ml-4 border border-red-700 px-2 py-1 text-red-700 no-underline" href="/accounts/{{.ID}}/delete">削除</a>
+{{range .Accounts}}<tr role="row" class="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-2 max-sm:border-b max-sm:px-3 max-sm:py-3"><td role="cell" class="wrap-anywhere max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0">{{.Name}}</td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{.UpdateMethod.Label}}</td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{if .InUse}}使っている{{else}}使っていない{{end}}</td><td role="cell" class="max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0"><div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+<a class="link" href="/accounts/{{.ID}}/edit">編集</a>
+<a class="link" href="/accounts/{{.ID}}/records">保有記録</a>
+{{if .InUse}}<form method="post" action="/accounts/{{.ID}}/not-in-use"><button class="button" type="submit">使っていない状態にする</button></form>
+{{else}}<form method="post" action="/accounts/{{.ID}}/in-use"><button class="button" type="submit">使っている状態に戻す</button></form>
+{{end}}<a class="button button-danger" href="/accounts/{{.ID}}/delete">削除</a>
 </div></td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>まだ口座がありません。</p>
+{{else}}<p class="message">まだ口座がありません。</p>
 {{end}}{{end}}
