@@ -33,6 +33,18 @@
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* The color of each asset kind in the charts, in the order of asset.Kinds.
+   The name after --color-kind- is the value of the kind. The charts read the
+   variables, so static keeps them in app.css although no class uses them. */
+@theme static {
+  --color-kind-stock: #1d4ed8;
+  --color-kind-bond: #0f766e;
+  --color-kind-mixed: #7c3aed;
+  --color-kind-crypto: #b45309;
+  --color-kind-cash: #4d7c0f;
+  --color-kind-other: #6b7280;
+}
+
 /* Tailwind removes the default style of the headings. */
 @layer base {
   h1 {

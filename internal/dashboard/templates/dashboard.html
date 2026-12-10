@@ -47,6 +47,8 @@
 <div class="my-2 grid gap-4 lg:grid-cols-3">
 {{range .Allocation}}<div class="card min-w-0">
 <h3>{{.Heading}}</h3>
+<div id="{{.ID}}-chart" class="my-2 w-full"{{if .ByKind}} data-by-kind="true"{{end}}><p class="text-sm text-muted">配分の図を出すには、JavaScriptが要ります。</p></div>
+<script type="application/json" id="{{.ID}}-data">{{.Chart}}</script>
 <table id="{{.ID}}" class="data-table my-2">
 <thead><tr><th>{{.Column}}</th><th class="text-right">評価額</th><th class="text-right">割合</th></tr></thead>
 <tbody>
@@ -55,7 +57,11 @@
 </table>
 </div>
 {{end}}</div>
+{{if not .Trend}}<script defer src="/static/d3.min.js"></script>
+<script defer src="/static/plot.umd.min.js"></script>
+{{end}}<script defer src="/static/allocation-chart.js"></script>
 </section>
+{{end}}{{if .KindColors}}<script type="application/json" id="kind-colors">{{.KindColors}}</script>
 {{end}}{{if .Holdings}}<section aria-labelledby="holdings-heading" class="my-6">
 <h2 id="holdings-heading">今日の保有資産</h2>
 <details class="my-2">
