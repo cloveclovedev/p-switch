@@ -1,10 +1,10 @@
 {{define "content"}}<h1>価格</h1>
 <p class="my-4">価格の取得方法が固定でない資産の定義を、登録した順に並べます。</p>
-{{if .Assets}}<table role="table" class="w-full text-left max-sm:block">
-<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">表示用の名前</th><th role="columnheader" class="py-2 pr-4">コード</th><th role="columnheader" class="py-2 pr-4">価格の取得方法</th><th role="columnheader" class="py-2"><span class="sr-only">操作</span></th></tr></thead>
+{{if .Assets}}<table role="table" class="data-table max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">表示用の名前</th><th role="columnheader">コード</th><th role="columnheader">価格の取得方法</th><th role="columnheader"><span class="sr-only">操作</span></th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
-{{range .Assets}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:basis-full max-sm:p-0">{{.Name}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0"><code>{{.Code}}</code></td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{.PriceMethod.Label}}</td><td role="cell" class="py-2 max-sm:block max-sm:p-0"><a class="underline" href="/assets/{{.ID}}/prices">価格の一覧</a></td></tr>
+{{range .Assets}}<tr role="row" class="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:border-b max-sm:px-3 max-sm:py-3"><td role="cell" class="wrap-anywhere max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0">{{.Name}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0"><code>{{.Code}}</code></td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{.PriceMethod.Label}}</td><td role="cell" class="max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0"><a class="link" href="/assets/{{.ID}}/prices">価格の一覧</a></td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>まだ価格を持つ資産の定義がありません。</p>
+{{else}}<p class="message">まだ価格を持つ資産の定義がありません。</p>
 {{end}}{{end}}
