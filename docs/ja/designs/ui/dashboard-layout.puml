@@ -1,0 +1,34 @@
+@startuml dashboard-layout
+title The order of the dashboard (dashboard.html) at both widths
+skinparam shadowing false
+skinparam rectangleRoundCorner 8
+skinparam defaultTextAlignment center
+
+rectangle "Computer width (lg, 1024 px and wider)" as wide {
+  rectangle "1. Warnings: warning-band, only when there is a warning\nid: warnings" as w_warn #FFCCCC
+  rectangle "2. Total and changes\n[ total, large ] [ day before ] [ month before ]\nchanges in cards beside the total (md and wider)\n+ green / - red, the sign stays" as w_total #FFCCCC
+  rectangle "Assets left out of the total: message box\nid: left-out" as w_left #FFCCCC
+  rectangle "3. Trend chart at full width, with the periods\nid: trend-chart" as w_trend #FFCCCC
+  rectangle "4. Allocation in three columns\n[ by asset ] [ by account ] [ by asset kind ]" as w_alloc #FFCCCC
+  rectangle "5. Holdings: <details>, closed at first\nid: holdings" as w_hold #FFCCCC
+  w_warn -down-> w_total
+  w_total -down-> w_left
+  w_left -down-> w_trend
+  w_trend -down-> w_alloc
+  w_alloc -down-> w_hold
+}
+
+rectangle "Phone width (390 px)" as phone {
+  rectangle "1. Warnings\nid: warnings" as p_warn
+  rectangle "2. id: total\nday before\nmonth before\n(stacked)" as p_total
+  rectangle "Assets left out\nid: left-out" as p_left
+  rectangle "3. Trend chart\nid: trend-chart" as p_trend
+  rectangle "4. by asset\nby account\nby asset kind\n(stacked)" as p_alloc
+  rectangle "5. Holdings, closed\nid: holdings" as p_hold
+  p_warn -down-> p_total
+  p_total -down-> p_left
+  p_left -down-> p_trend
+  p_trend -down-> p_alloc
+  p_alloc -down-> p_hold
+}
+@enduml

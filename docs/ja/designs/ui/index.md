@@ -2,13 +2,14 @@
 
 Status: Draft
 
-すべての画面に共通の見た目を決める。テーマ（色、文字、余白、角の丸み）、共通の部品のクラス、ヘッダーとナビゲーションを、`internal/core/page/input.css`と`internal/core/page/layout.html`に置く。
+すべての画面に共通の見た目を決める。テーマ（色、文字、余白、角の丸み）、共通の部品のクラス、ヘッダーとナビゲーションを、`internal/core/page/input.css`と`internal/core/page/layout.html`に置く。ダッシュボードの部分の並びも決める（「ダッシュボードの配置」）。
 
 ## 要件
 
 - [資産状況の可視化](../../requirements/visualization/index.md)
   - `PSW-VISUALIZATION-009` 保存してあるデータだけで表示する
   - `PSW-VISUALIZATION-010` スマートフォンでの表示
+  - `PSW-VISUALIZATION-002` 評価額の合計と差、`PSW-VISUALIZATION-005` 保有資産の一覧、`PSW-VISUALIZATION-006`、`007`、`011` 警告、`PSW-VISUALIZATION-008` 合計に入らない資産（並びだけ。内容は[評価額の設計](../valuation/index.md)）
 
 ## 全体像
 
@@ -78,6 +79,32 @@ Status: Draft
 `layout.html`のヘッダーは、`p-switch`へのリンクと5つのリンク（口座、資産の定義、手動入力、価格、実行の記録）を`flex-wrap`で並べる。スマートフォンの幅では、リンクが次の行に折り返し、横にスクロールしない（`PSW-VISUALIZATION-010`）。本文は`max-w-6xl`で中央に置く。
 
 - 採らなかった案: `<details>`のメニュー。リンクが5つで、折り返せば2行に収まる。
+
+### ダッシュボードの配置
+
+ダッシュボード（`internal/dashboard/templates/dashboard.html`）は、警告、合計と差、推移、配分、保有資産の一覧の順に並べる。Maintainerが読む順である。内容、要素のid、URL、文言は変えない。
+
+![ダッシュボードの並び（コンピューターの幅とスマートフォンの幅）](dashboard-layout.svg)
+
+図の元ファイル: [dashboard-layout.puml](dashboard-layout.puml)
+
+赤い箱が、コンピューターの幅での`dashboard.html`の各部分である。右はスマートフォンの幅で、同じ順に縦に積む。
+
+| 順 | 部分 | コンピューターの幅 | スマートフォンの幅 |
+|---|---|---|---|
+| 1 | 警告（`#warnings`） | `warning-band`の帯。警告があるときだけ | 同じ |
+| 2 | 合計（`#total`）と2つの差 | 大きな数字のカードの横に、差の小さなカードを2つ（`md`以上） | 合計の下に差のカードを積む（`sm`以上では差が2列） |
+| - | 合計に入らない資産（`#left-out`） | 合計のすぐ下の`message`の箱 | 同じ |
+| 3 | 推移の図（`#trend-chart`） | 全幅のカード。期間のリンクはその上 | 同じ |
+| 4 | 配分の3つの表 | 1つずつカードに入れ、3列に並べる（`lg`以上） | 縦に積む |
+| 5 | 保有資産の一覧（`#holdings`） | `<details>`の中。最初は閉じる | 同じ |
+
+- 差は、増えたら`increase`の色、減ったら`decrease`の色で出す。数字の符号（`+`、`-`）も残すので、色だけで区別しない。`change`の`Direction`が向きを持ち、`changeOf`が円に丸めた差の符号から決める。丸めて`0円`になる差と、出せない差には、向きの色を付けない。テストは`data-direction`の属性で向きを確かめる。
+- 配分の表の評価額は折り返さない（`whitespace-nowrap`）。3列のときは列が狭く、`円`だけが次の行に落ちるためである。
+- 理由: 警告は、どの数字を信じないかを先に伝える。毎日見る合計と差は、その次に大きく出す。保有資産の一覧は長く、毎日は読まないので、開いたときだけ出す。
+- 採らなかった案: 保有資産の一覧を最初から開く。スマートフォンでは配分の後に長い一覧が続き、ページが長くなる。
+
+スクリーンショット（`scripts/sample.sh`の作った値）は、`screenshots/dashboard-wide.png`（1280px）と`screenshots/dashboard-phone.png`（390px）である。あとの変更は、同じ名前のファイルを置き換える。
 
 ### ダークモードは今は持たない
 

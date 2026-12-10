@@ -1,64 +1,74 @@
 {{define "content"}}<h1>ダッシュボード</h1>
-{{if or .OldHoldingRecords .OldPrices .OldCoefficients}}<section id="warnings" aria-labelledby="warnings-heading" class="my-4 border-2 p-3">
-<h2 id="warnings-heading">警告</h2>
+{{if or .OldHoldingRecords .OldPrices .OldCoefficients}}<section id="warnings" aria-labelledby="warnings-heading" class="warning-band my-4">
+<h2 id="warnings-heading" class="text-base">警告</h2>
 {{if .OldHoldingRecords}}<p>次の口座は、最も新しい保有記録が古くなっています。</p>
-<ul class="my-2 list-disc pl-5">
+<ul class="mb-1 list-disc pl-5">
 {{range .OldHoldingRecords}}<li class="wrap-anywhere">{{.AccountName}}（最も新しい保有記録 <span class="tabular-nums">{{.HeldOn}}</span>）</li>
 {{end}}</ul>
 {{end}}{{if .OldPrices}}<p>次の資産は、最も新しい価格が古くなっています。</p>
-<ul class="my-2 list-disc pl-5">
+<ul class="mb-1 list-disc pl-5">
 {{range .OldPrices}}<li class="wrap-anywhere">{{.AssetName}}（<code>{{.AssetCode}}</code>、最も新しい価格 <span class="tabular-nums">{{.PricedOn}}</span>）</li>
 {{end}}</ul>
 {{end}}{{if .OldCoefficients}}<p>次の推定の資産は、係数が長く更新されていません。</p>
-<ul class="my-2 list-disc pl-5">
+<ul class="mb-1 list-disc pl-5">
 {{range .OldCoefficients}}<li class="wrap-anywhere">{{.AssetName}}（<code>{{.AssetCode}}</code>、係数を最後に更新した日 <span class="tabular-nums">{{.ChangedOn}}</span>）</li>
 {{end}}</ul>
 {{end}}</section>
-{{end}}<section aria-labelledby="total-heading" class="my-4">
+{{end}}<section aria-labelledby="total-heading" class="my-6">
 <h2 id="total-heading">今日（{{.On}}）の評価額の合計</h2>
-<p id="total" class="my-2 text-3xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p>
-<dl class="my-2">
-<div class="flex flex-wrap gap-x-2"><dt>前日（{{.FromDayBefore.From}}）から</dt>
-<dd id="change-day-before" class="tabular-nums wrap-anywhere">{{template "change" .FromDayBefore}}</dd></div>
-<div class="flex flex-wrap gap-x-2"><dt>1か月前（{{.FromMonthBefore.From}}）から</dt>
-<dd id="change-month-before" class="tabular-nums wrap-anywhere">{{template "change" .FromMonthBefore}}</dd></div>
+<div class="my-2 flex flex-col gap-4 md:flex-row md:items-stretch">
+<div class="card min-w-0 md:flex-1"><p id="total" class="text-4xl font-bold tabular-nums wrap-anywhere">{{.Total}}</p></div>
+<dl class="grid min-w-0 gap-4 sm:grid-cols-2 md:flex-1">
+<div class="card min-w-0"><dt class="text-sm text-muted">前日（{{.FromDayBefore.From}}）から</dt>
+<dd id="change-day-before" {{template "change-mark" .FromDayBefore}}>{{template "change" .FromDayBefore}}</dd></div>
+<div class="card min-w-0"><dt class="text-sm text-muted">1か月前（{{.FromMonthBefore.From}}）から</dt>
+<dd id="change-month-before" {{template "change-mark" .FromMonthBefore}}>{{template "change" .FromMonthBefore}}</dd></div>
 </dl>
-{{if not .HasRecord}}<p>まだ保有記録がありません。</p>
-{{end}}{{if .LeftOut}}<div id="left-out" class="my-4">
+</div>
+{{if not .HasRecord}}<p class="message my-4">まだ保有記録がありません。</p>
+{{end}}{{if .LeftOut}}<div id="left-out" class="message my-4">
 <p>次の資産は、価格か為替がないため合計に入っていません。</p>
-<ul class="my-2 list-disc pl-5">
+<ul class="mt-1 list-disc pl-5">
 {{range .LeftOut}}<li class="wrap-anywhere">{{.AccountName}}: {{.AssetName}}（<code>{{.AssetCode}}</code>）</li>
 {{end}}</ul>
 </div>
 {{end}}</section>
-{{if .Trend}}<section aria-labelledby="trend-heading" class="my-4">
+{{if .Trend}}<section aria-labelledby="trend-heading" class="my-6">
 <h2 id="trend-heading">{{.Period.Label}}の推移</h2>
-<nav aria-label="推移の期間" class="my-2 flex flex-wrap gap-x-4 gap-y-2">{{range .Periods}}<a class="underline aria-[current=true]:font-bold" href="/?period={{.Value}}"{{if eq .Value $.Period.Value}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
-<div id="trend-chart" class="my-2 w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div>
+<nav aria-label="推移の期間" class="my-2 flex flex-wrap gap-x-4 gap-y-2">{{range .Periods}}<a class="aria-[current=true]:font-bold" href="/?period={{.Value}}"{{if eq .Value $.Period.Value}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+<div id="trend-chart" class="card my-2 w-full"><p>推移の図を出すには、JavaScriptが要ります。</p></div>
 <script type="application/json" id="trend-data">{{.Trend}}</script>
 <script defer src="/static/d3.min.js"></script>
 <script defer src="/static/plot.umd.min.js"></script>
 <script defer src="/static/trend-chart.js"></script>
 </section>
-{{end}}{{if .Allocation}}<section aria-labelledby="allocation-heading" class="my-4">
+{{end}}{{if .Allocation}}<section aria-labelledby="allocation-heading" class="my-6">
 <h2 id="allocation-heading">今日の配分</h2>
-{{range .Allocation}}<h3 class="mt-4 font-bold">{{.Heading}}</h3>
-<table id="{{.ID}}" class="my-2 w-full text-left">
-<thead><tr class="border-b"><th class="py-2 pr-4">{{.Column}}</th><th class="py-2 pr-4 text-right">評価額</th><th class="py-2 text-right">割合</th></tr></thead>
+<div class="my-2 grid gap-4 lg:grid-cols-3">
+{{range .Allocation}}<div class="card min-w-0">
+<h3>{{.Heading}}</h3>
+<table id="{{.ID}}" class="data-table my-2">
+<thead><tr><th>{{.Column}}</th><th class="text-right">評価額</th><th class="text-right">割合</th></tr></thead>
 <tbody>
-{{range .Items}}<tr class="border-b"><td class="py-2 pr-4 wrap-anywhere">{{.Name}}{{if .Code}}（<code>{{.Code}}</code>）{{end}}</td><td class="py-2 pr-4 text-right tabular-nums">{{.Value}}</td><td class="py-2 text-right whitespace-nowrap tabular-nums">{{.Share}}</td></tr>
+{{range .Items}}<tr><td class="wrap-anywhere">{{.Name}}{{if .Code}}（<code>{{.Code}}</code>）{{end}}</td><td class="text-right whitespace-nowrap tabular-nums">{{.Value}}</td><td class="text-right whitespace-nowrap tabular-nums">{{.Share}}</td></tr>
 {{end}}</tbody>
 </table>
-{{end}}</section>
-{{end}}{{if .Holdings}}<section aria-labelledby="holdings-heading" class="my-4">
-<h2 id="holdings-heading">今日の保有資産</h2>
-<table id="holdings" role="table" class="my-2 w-full text-left max-sm:block">
-<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">口座</th><th role="columnheader" class="py-2 pr-4">資産</th><th role="columnheader" class="py-2 pr-4 text-right">数量</th><th role="columnheader" class="py-2 pr-4 text-right">価格（円）</th><th role="columnheader" class="py-2 pr-4 text-right">評価額</th><th role="columnheader" class="py-2 pr-4">保有記録の日付</th><th role="columnheader" class="py-2">価格の日付</th></tr></thead>
+</div>
+{{end}}</div>
+</section>
+{{end}}{{if .Holdings}}<section aria-labelledby="holdings-heading" class="my-6">
+<details>
+<summary class="cursor-pointer"><h2 id="holdings-heading" class="inline">今日の保有資産</h2></summary>
+<table id="holdings" role="table" class="data-table my-2 max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">口座</th><th role="columnheader">資産</th><th role="columnheader" class="text-right">数量</th><th role="columnheader" class="text-right">価格（円）</th><th role="columnheader" class="text-right">評価額</th><th role="columnheader">保有記録の日付</th><th role="columnheader">価格の日付</th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
-{{range .Holdings}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{.AccountName}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{.AssetName}}（<code>{{.AssetCode}}</code>）</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:basis-full max-sm:p-0 max-sm:text-left">{{.Quantity}}</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:p-0 max-sm:text-left">{{.Price}}{{if .Estimated}} <span class="border px-1 text-sm whitespace-nowrap">推定</span>{{end}}</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:p-0 max-sm:text-left">{{.Value}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0"><span class="sm:hidden" aria-hidden="true">保有記録の日付 </span>{{.HeldOn}}</td><td role="cell" class="py-2 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0">{{with .PricedOn}}<span class="sm:hidden" aria-hidden="true">価格の日付 </span>{{.}}{{end}}</td></tr>
+{{range .Holdings}}<tr role="row" class="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:border-b max-sm:px-3 max-sm:py-2"><td role="cell" class="wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0">{{.AccountName}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0">{{.AssetName}}（<code>{{.AssetCode}}</code>）</td><td role="cell" class="text-right wrap-anywhere tabular-nums max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0 max-sm:text-left">{{.Quantity}}</td><td role="cell" class="text-right wrap-anywhere tabular-nums max-sm:block max-sm:border-0 max-sm:p-0 max-sm:text-left">{{.Price}}{{if .Estimated}} <span class="rounded-control border border-control px-1 text-sm whitespace-nowrap">推定</span>{{end}}</td><td role="cell" class="text-right wrap-anywhere tabular-nums max-sm:block max-sm:border-0 max-sm:p-0 max-sm:text-left">{{.Value}}</td><td role="cell" class="whitespace-nowrap tabular-nums max-sm:block max-sm:border-0 max-sm:p-0"><span class="sm:hidden" aria-hidden="true">保有記録の日付 </span>{{.HeldOn}}</td><td role="cell" class="whitespace-nowrap tabular-nums max-sm:block max-sm:border-0 max-sm:p-0">{{with .PricedOn}}<span class="sm:hidden" aria-hidden="true">価格の日付 </span>{{.}}{{end}}</td></tr>
 {{end}}</tbody>
 </table>
+</details>
 </section>
 {{end}}{{end}}
 
 {{define "change"}}{{if .Available}}{{.Amount}}{{else}}出せません（その日以前の保有記録がありません）{{end}}{{end}}
+
+{{define "change-mark"}}class="tabular-nums wrap-anywhere{{if .Available}} text-xl font-semibold{{end}}{{if eq .Direction "increase"}} text-increase{{else if eq .Direction "decrease"}} text-decrease{{end}}"{{with .Direction}} data-direction="{{.}}"{{end}}{{end}}
