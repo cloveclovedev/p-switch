@@ -257,7 +257,7 @@ Maintainerが、過去のプロダクト（`mkuri/finance`）のコードと、�
 - 比較は日付の順に並べる。何も保存しない。週ごとの合計は比較にだけ使う。
 - 最も古い保有記録より前の日付は、p-switchの合計が0になり、エラーにしない。
 - `valuation.Service.On`は、協定世界時の0時の時刻をその日として扱うので、`Date`をそのまま渡す。
-- `NewService`は、`cmd/p-switch`の`webRoutes`と同じく、`internal/asset`と`internal/price`の`Service`から`valuation.NewService`を作る。
+- `NewService`は、`*valuation.Service`を引数で受け取る。依存は`cmd/p-switch`の`main.go`で組み立てる。`webRoutes`と同じく、`internal/asset`と`internal/price`の`Service`から`valuation.NewService`を作って渡す。テストも同じように作る。
 - 理由: 評価額の計算を`internal/valuation`の1か所に置き、ダッシュボードと同じ合計と比べる。日付ごとに`On`のクエリを送るので、クエリの数は週ごとの合計の数に比例する。インポートは1回だけ手で実行するので、この数を許す。
 - 配分のJSONの列は比べない。
 
@@ -298,4 +298,4 @@ Maintainerが、過去のプロダクト（`mkuri/finance`）のコードと、�
 - 同じ鍵の手動入力の保有記録と価格と、自動取得の為替が残り、過去の行が理由とともに結果に入る
 - 結果の数が、データベースの行の数と同じである
 - インポートのあとの比較で、インポートした記録の合計と同じ過去の合計の日付は差が0、違う日付は符号を持つ差、最も古い保有記録より前の日付はp-switchの合計が0になり、比較は日付の順に並ぶ
-- 比較のあとに、どの表の行の数も変わらない
+- 比較のあとに、どの表の行も、値も含めて変わらない

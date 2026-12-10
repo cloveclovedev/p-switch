@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mkuri/p-switch/internal/asset"
-	"github.com/mkuri/p-switch/internal/price"
 	"github.com/mkuri/p-switch/internal/valuation"
 )
 
@@ -20,9 +18,9 @@ type Service struct {
 	valuations *valuation.Service
 }
 
-// NewService returns a service on db.
-func NewService(db *sql.DB) *Service {
-	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
+// NewService returns a service that saves the records in db, and reads the
+// totals of p-switch from valuations.
+func NewService(db *sql.DB, valuations *valuation.Service) *Service {
 	return &Service{store: NewStore(db), valuations: valuations}
 }
 

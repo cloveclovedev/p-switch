@@ -10,9 +10,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mkuri/p-switch/internal/asset"
 	"github.com/mkuri/p-switch/internal/core/database"
 	"github.com/mkuri/p-switch/internal/core/database/databasetest"
+	"github.com/mkuri/p-switch/internal/price"
+	"github.com/mkuri/p-switch/internal/valuation"
 )
+
+// newService returns a service on db, with the valuation built as
+// cmd/p-switch builds it.
+func newService(db *sql.DB) *Service {
+	valuations := valuation.NewService(asset.NewService(asset.NewStore(db)), price.NewService(price.NewStore(db)))
+	return NewService(db, valuations)
+}
 
 // importDB is a migrated PostgreSQL with made-up accounts and asset
 // definitions, opened as the database user of web and worker.
@@ -149,7 +159,7 @@ func pastRecords(t *testing.T) Records {
 
 func TestImportSavesRecords(t *testing.T) {
 	d := newImportDB(t)
-	res, err := NewService(d.db).Import(t.Context(), pastRecords(t), nil)
+	res, err := newService(d.db).Import(t.Context(), pastRecords(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +203,7 @@ func TestImportSavesRecords(t *testing.T) {
 
 func TestImportFailureChangesNothing(t *testing.T) {
 	d := newImportDB(t)
-	s := NewService(d.db)
+	s := newService(d.db)
 	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +228,7 @@ func TestImportFailureChangesNothing(t *testing.T) {
 
 func TestImportUnmatchedChangesNothing(t *testing.T) {
 	d := newImportDB(t)
-	s := NewService(d.db)
+	s := newService(d.db)
 	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +263,7 @@ func TestImportTwice(t *testing.T) {
 		VALUES ('USD', '2026-01-05', 150, 'JPY', 'manual', now())`)
 	manual := d.rows(t, manualQuery)
 
-	s := NewService(d.db)
+	s := newService(d.db)
 	first, err := s.Import(t.Context(), pastRecords(t), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +300,7 @@ func TestImportKeepsExistingRows(t *testing.T) {
 		VALUES ('USD', '2021-03-11', 109, 'JPY', 'automatic', 'yahoo_finance', now())`)
 	manual := d.rows(t, manualQuery)
 
-	res, err := NewService(d.db).Import(t.Context(), pastRecords(t), nil)
+	res, err := newService(d.db).Import(t.Context(), pastRecords(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +340,7 @@ func TestImportKeepsExistingRows(t *testing.T) {
 
 func TestImportAtTheSameTime(t *testing.T) {
 	d := newImportDB(t)
-	s := NewService(d.db)
+	s := newService(d.db)
 	first, err := s.Import(t.Context(), pastRecords(t), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -362,9 +372,9 @@ func TestImportAtTheSameTime(t *testing.T) {
 	}
 }
 
-// tableCounts returns the number of rows of each table that the database
-// user can read, by the name of the table.
-func (d *importDB) tableCounts(t *testing.T) map[string]int {
+// tableRows returns every row of each table that the database user can
+// read, each row as its text, by the name of the table.
+func (d *importDB) tableRows(t *testing.T) map[string][]string {
 	t.Helper()
 	tables := d.rows(t, `SELECT quote_ident(table_schema) || '.' || quote_ident(table_name)
 		FROM information_schema.tables
@@ -372,22 +382,22 @@ func (d *importDB) tableCounts(t *testing.T) map[string]int {
 			AND has_table_privilege(quote_ident(table_schema) || '.' || quote_ident(table_name), 'SELECT')
 		ORDER BY 1`)
 	if len(tables) == 0 {
-		t.Fatal("no table to count")
+		t.Fatal("no table to read")
 	}
-	counts := make(map[string]int, len(tables))
+	rows := make(map[string][]string, len(tables))
 	for _, table := range tables {
-		counts[table] = d.count(t, `SELECT count(*) FROM `+table)
+		rows[table] = d.rows(t, `SELECT r::text FROM `+table+` r ORDER BY 1`)
 	}
-	return counts
+	return rows
 }
 
 func TestCompareTotals(t *testing.T) {
 	d := newImportDB(t)
-	s := NewService(d.db)
+	s := newService(d.db)
 	if _, err := s.Import(t.Context(), pastRecords(t), nil); err != nil {
 		t.Fatal(err)
 	}
-	before := d.tableCounts(t)
+	before := d.tableRows(t)
 
 	// On 2021-03-04, Example Bank holds 1.5 AAA at 12345.6789 yen. On
 	// 2021-03-05, it also holds 0.30000000000000004 BBB at 5000000 yen.
@@ -417,7 +427,7 @@ func TestCompareTotals(t *testing.T) {
 		}
 	}
 
-	if after := d.tableCounts(t); !reflect.DeepEqual(after, before) {
-		t.Errorf("rows of each table after the comparison = %v, want %v", after, before)
+	if after := d.tableRows(t); !reflect.DeepEqual(after, before) {
+		t.Errorf("rows of each table after the comparison = %q, want %q", after, before)
 	}
 }
