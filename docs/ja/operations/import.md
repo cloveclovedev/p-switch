@@ -27,7 +27,8 @@
 - 名前とコードは、大文字と小文字を区別して、そのまま比べる。
 - 保有数量の記録に結び付かない口座かコードが1つでもあれば、何も保存しない。
 - 価格の記録にだけあるコードが結び付かないときは、その価格だけを保存しない。
-- 過去の口座の名前とコードが分からなければ、表なしで一度3を動かす。何も保存せずに、結び付かない名前の一覧を出す。
+- 過去の口座の名前とコードが分からなければ、表なしで一度3を動かす。結び付かない名前が1つでもあれば、何も保存せずに、その一覧を出す。
+- `import`には、保存せずに確かめるだけの動かし方がない。すべての名前が結び付けば、表なしの1回目でもすべての記録を保存する。
 
 ### 読み替えの表を書く
 
@@ -40,7 +41,7 @@ p-switchの口座の表示用の名前が、過去の口座の名前と違うと
 ```
 
 - ほかのキーと空の表示用の名前は断られる。
-- 2つの過去の口座の名前を、1つの口座に結び付けることはできない。どちらも結び付かないものとして一覧に出る。
+- 2つの過去の口座の名前を、1つの口座に結び付けることはできない。どちらも見出し`Accounts that match an account that another past name also matches`の一覧に出る。
 - 読み替えの表は実際の口座の名前を持つ。リポジトリに置かず、ホームサーバにだけ置く。
 
 ## 2. ファイルを置く場所
@@ -68,6 +69,9 @@ home-infraのデプロイの手順と同じ変数とディレクトリで、`dep
 ```sh
 dir=/srv/example/import
 
+# ファイルがあることを確かめる。なければ、Dockerがそのパスにrootのディレクトリを作る
+test -f "$dir/dump.sql" && test -f "$dir/accounts.toml"
+
 compose run --rm --no-deps \
   --volume "$dir/dump.sql:/import/dump.sql:ro" \
   --volume "$dir/accounts.toml:/import/accounts.toml:ro" \
@@ -78,7 +82,8 @@ compose run --rm --no-deps \
 - `--no-deps`は、動いている`postgres`をそのまま使う。
 - 2つのファイルは、末尾の`:ro`で読み取り専用でマウントする。
 - `--rm`は、終わったコンテナを消す。
-- 読み替えの表がなければ、2つ目の`--volume`と`-accounts /import/accounts.toml`を除く。
+- `test -f`は、ファイルがなければ失敗する。そのときは`compose run`を動かさず、2のコピーを確かめる。`docker compose run`の`--volume`は、ないファイルの代わりにホストにディレクトリを作るからである。
+- 読み替えの表がなければ、`test -f "$dir/accounts.toml"`と、2つ目の`--volume`と、`-accounts /import/accounts.toml`を除く。
 - このコマンドは、`scripts/check-deploy.sh`が架空のダンプで動かすものと同じ形である。
 
 ## 4. 報告を読む
@@ -151,7 +156,7 @@ Codes that match no asset definition (add the asset definition):
 ### ほかのエラーのとき
 
 - ダンプでないファイル、正しくない行、読み替えの表の誤りは、詳しい内容を標準出力に出し、何も保存せず、終了コード1で終わる。内容を直して、3をもう一度動かす。
-- 保存のエラーでは`Import failed; run it again.`と出る。そのまま3をもう一度動かす。`worker`が同じ日の価格を同時に保存したときも、このエラーになる。
+- 保存のエラーでは`Import failed; run it again. The details: ...`と出て、`...`のところに詳しい内容が続く。そのまま3をもう一度動かす。`worker`が同じ日の価格を同時に保存したときも、このエラーになる。
 - 週ごとの合計の比較が失敗すると、`Saved`と`Not saved`のあとに`the comparison of the weekly totals failed`と出て、終了コード1で終わる。記録は保存してある。3をもう一度動かすと、同じ記録を入れ直してから比べる。
 - データベースにつながらないときは、標準エラーにだけエラーが出る。スタックが動いていることを確かめて、3をもう一度動かす。
 
@@ -161,7 +166,8 @@ Codes that match no asset definition (add the asset definition):
 
 3のコマンドを、そのままもう一度動かす。たとえば、資産の定義を足したあとである。
 
-- 2回目は、記録方法が`import`の保有記録と価格を消してから、入れ直す。同じダンプなら、結果は1回目と同じになる。
+- 2回目は、記録方法が`import`の保有記録と価格を消してから、入れ直す。ダンプ、口座、資産の定義、ほかの行が1回目と同じなら、結果も1回目と同じになる。
+- 資産の定義を足したり、間に`worker`が価格を保存したりすると、報告の数は変わる。たとえば、`unmatched code`だった価格が保存され、`worker`が保存した日の価格は`prices that an existing row keeps out`に移る。
 - 自動取得と手動入力の行は変わらない。
 
 ### ファイルを消す
@@ -170,9 +176,10 @@ Codes that match no asset definition (add the asset definition):
 
 ```sh
 dir=/srv/example/import
-rm "$dir/dump.sql" "$dir/accounts.toml"
+rm -f "$dir/dump.sql" "$dir/accounts.toml"
 rmdir "$dir"
 ```
 
+- `rm -f`は、読み替えの表を書かなかったときにも失敗しない。
 - ダンプを写したほかの場所（開発の機械、ダウンロードのディレクトリ）からも消す。
 - 報告を写したものがあれば、それも消す。
