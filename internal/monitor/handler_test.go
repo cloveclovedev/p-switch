@@ -62,7 +62,7 @@ func (p *jobRunsPage) show(t *testing.T) string {
 	return rec.Body.String()
 }
 
-var rowPattern = regexp.MustCompile(`(?s)<tr role="row" class="border-b max-sm:flex.*?</tr>`)
+var rowPattern = regexp.MustCompile(`(?s)<tr role="row" class="max-sm:flex.*?</tr>`)
 var tagPattern = regexp.MustCompile(`<[^>]*>`)
 
 // rows returns the cells of each row of the table on body, without the tags.

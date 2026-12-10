@@ -1,23 +1,23 @@
 {{define "content"}}<h1 class="wrap-anywhere">{{.Asset.Name}}の新しい係数</h1>
-{{if .Errors}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}{{.Errors.coefficient}}係数を変えていません。{{end}}</p>
+{{if .Errors}}<p class="error my-4" role="alert">{{with .Errors.form}}{{.}}{{else}}{{.Errors.coefficient}}係数を変えていません。{{end}}</p>
 {{end}}<p class="my-4">手動入力した価格と、推定に使う資産の円での価格から、新しい係数を計算しました。適用するまで、資産の定義の係数は変わりません。保存した推定した価格も変わりません。</p>
-<dl class="my-4 flex flex-col gap-2">
-<div><dt class="text-sm">手動入力した価格</dt><dd class="wrap-anywhere tabular-nums">{{.Price.PricedOn.Format "2006-01-02"}}　{{.Price.Value.String}} {{.Price.Currency}}</dd></div>
-<div><dt class="text-sm">推定に使う資産</dt><dd class="wrap-anywhere">{{.BaseName}}（<code>{{.BaseCode}}</code>）</dd></div>
-<div><dt class="text-sm">推定に使う資産の価格</dt><dd class="wrap-anywhere tabular-nums">{{with .BasePrice}}{{if .On.IsZero}}固定{{else}}{{.On.Format "2006-01-02"}}{{end}}　{{.Value.String}} {{.Currency}}{{else}}なし{{end}}</dd></div>
-{{with .Rate}}<div><dt class="text-sm">為替</dt><dd class="wrap-anywhere tabular-nums">{{.On.Format "2006-01-02"}}　{{.Value.String}} {{.Currency}}</dd></div>
-{{end}}{{if or .OK .OutOfRange}}<div><dt class="text-sm">推定に使う資産の1単位の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
-{{end}}<div><dt class="text-sm">今の係数</dt><dd class="wrap-anywhere tabular-nums">{{.Coefficient.String}}（{{.ChangedOn.Format "2006-01-02"}}に更新）</dd></div>
-{{if .OK}}<div><dt class="text-sm">新しい係数</dt><dd class="wrap-anywhere tabular-nums">{{.New.String}}</dd></div>
+<dl class="card my-4 flex max-w-md flex-col gap-2">
+<div><dt class="text-sm text-muted">手動入力した価格</dt><dd class="wrap-anywhere tabular-nums">{{.Price.PricedOn.Format "2006-01-02"}}　{{.Price.Value.String}} {{.Price.Currency}}</dd></div>
+<div><dt class="text-sm text-muted">推定に使う資産</dt><dd class="wrap-anywhere">{{.BaseName}}（<code>{{.BaseCode}}</code>）</dd></div>
+<div><dt class="text-sm text-muted">推定に使う資産の価格</dt><dd class="wrap-anywhere tabular-nums">{{with .BasePrice}}{{if .On.IsZero}}固定{{else}}{{.On.Format "2006-01-02"}}{{end}}　{{.Value.String}} {{.Currency}}{{else}}なし{{end}}</dd></div>
+{{with .Rate}}<div><dt class="text-sm text-muted">為替</dt><dd class="wrap-anywhere tabular-nums">{{.On.Format "2006-01-02"}}　{{.Value.String}} {{.Currency}}</dd></div>
+{{end}}{{if or .OK .OutOfRange}}<div><dt class="text-sm text-muted">推定に使う資産の1単位の円での価格</dt><dd class="wrap-anywhere tabular-nums">{{.BaseYen.String}} JPY</dd></div>
+{{end}}<div><dt class="text-sm text-muted">今の係数</dt><dd class="wrap-anywhere tabular-nums">{{.Coefficient.String}}（{{.ChangedOn.Format "2006-01-02"}}に更新）</dd></div>
+{{if .OK}}<div><dt class="text-sm text-muted">新しい係数</dt><dd class="wrap-anywhere tabular-nums">{{.New.String}}</dd></div>
 {{end}}</dl>
 <p class="my-4">推定に使う資産の価格は、日本の市場の資産では手動入力した価格の日以前で、海外の市場の資産ではその日より前で、最も新しい価格です。為替は、その日以前で最も新しい為替です。</p>
 {{if .OK}}<form class="my-4 flex flex-wrap items-center gap-4" method="post" action="/prices/{{.Price.ID}}/coefficient">
 <input type="hidden" name="coefficient" value="{{.New.String}}">
-<button class="border px-4 py-2" type="submit">新しい係数を適用する</button>
-<a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a>
+<button class="button button-primary" type="submit">新しい係数を適用する</button>
+<a class="link" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a>
 </form>
-{{else if .OutOfRange}}<p class="my-4" role="status">新しい係数が小数点以下16桁で0に丸められるか、100文字より長いので、適用できません。手動入力した価格と推定に使う資産の価格を確かめてください。</p>
-<p class="my-4"><a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
-{{else}}<p class="my-4" role="status">推定に使う資産の円での価格がないので、新しい係数を計算できません。{{if not .BasePrice}}推定に使う資産の価格がありません。{{else if or .Rate (eq .BasePrice.Currency "JPY")}}1単位の円での価格が小数点以下16桁で0に丸められます。{{else}}為替がありません。{{end}}</p>
-<p class="my-4"><a class="underline" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
+{{else if .OutOfRange}}<p class="message my-4" role="status">新しい係数が小数点以下16桁で0に丸められるか、100文字より長いので、適用できません。手動入力した価格と推定に使う資産の価格を確かめてください。</p>
+<p class="my-4"><a class="link" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
+{{else}}<p class="message my-4" role="status">推定に使う資産の円での価格がないので、新しい係数を計算できません。{{if not .BasePrice}}推定に使う資産の価格がありません。{{else if or .Rate (eq .BasePrice.Currency "JPY")}}1単位の円での価格が小数点以下16桁で0に丸められます。{{else}}為替がありません。{{end}}</p>
+<p class="my-4"><a class="link" href="/assets/{{.Asset.ID}}/prices">価格の一覧に戻る</a></p>
 {{end}}{{end}}

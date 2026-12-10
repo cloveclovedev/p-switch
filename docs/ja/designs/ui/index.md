@@ -39,7 +39,7 @@ Status: Draft
 | `warning` / `warning-soft` | `#92400e` / `#fffbeb` | 警告の帯の文字と背景 |
 | `increase` / `decrease` | `#15803d` / `#be123c` | 増えた額と減った額 |
 
-余白の単位は`--spacing: 0.25rem`、角の丸みは欄とボタンが`--radius-control`、カードと帯が`--radius-card`である。Tailwindの既定の色も残す。今のテンプレートが`text-red-700`などを使うためである。
+余白の単位は`--spacing: 0.25rem`、角の丸みは欄とボタンが`--radius-control`、カードと帯が`--radius-card`である。Tailwindの既定の色は`input.css`に残るが、今はどのテンプレートも使わない。
 
 - 理由: 見た目の変更を1つのファイルで済ませる。16進数なら、テストが色の組のコントラストを計算できる。
 - 採らなかった案: Tailwindの既定の色だけを使う案。値が`oklch()`で、テストで読みにくく、変えるときに全テンプレートを直すことになる。

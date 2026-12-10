@@ -1,28 +1,28 @@
 {{define "content"}}<h1 class="wrap-anywhere">{{.Asset.Name}}の価格</h1>
 <p class="my-4"><code class="wrap-anywhere">{{.Asset.Code}}</code>のすべての価格を、新しい日付から並べます。保存した時刻は日本時間です。</p>
-<h2 class="mt-4 text-xl font-bold">価格を入力する</h2>
+<h2 class="mt-4">価格を入力する</h2>
 <p class="my-4">値の通貨は{{.Asset.Currency}}です。同じ日付に価格があれば、その価格を置き換えます。</p>
-{{if .Posted}}<p class="my-4 text-red-700" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
-{{end}}<form class="my-4 flex max-w-md flex-col gap-4" method="post" action="/assets/{{.Asset.ID}}/prices">
-<div class="flex flex-col gap-1">
-<label for="date">日付</label>
-<input class="w-full border p-2" id="date" name="date" type="date" value="{{.Input.Date}}" max="{{.Today.Format "2006-01-02"}}"{{with .Errors.date}} aria-invalid="true" aria-describedby="date-error"{{end}}>
-{{with .Errors.date}}<p class="text-red-700" id="date-error">{{.}}</p>
+{{if .Posted}}<p class="error my-4" role="alert">{{with .Errors.form}}{{.}}{{else}}入力に誤りがあります。保存していません。{{end}}</p>
+{{end}}<form class="card my-4 flex max-w-md flex-col gap-4" method="post" action="/assets/{{.Asset.ID}}/prices">
+<div>
+<label class="label" for="date">日付</label>
+<input class="field" id="date" name="date" type="date" value="{{.Input.Date}}" max="{{.Today.Format "2006-01-02"}}"{{with .Errors.date}} aria-invalid="true" aria-describedby="date-error"{{end}}>
+{{with .Errors.date}}<p class="mt-1 text-error" id="date-error">{{.}}</p>
 {{end}}</div>
-<div class="flex flex-col gap-1">
-<label for="value">値（{{.Asset.Currency}}）</label>
-<input class="w-full border p-2 tabular-nums" id="value" name="value" type="text" inputmode="decimal" value="{{.Input.Value}}"{{with .Errors.value}} aria-invalid="true" aria-describedby="value-error"{{end}}>
-{{with .Errors.value}}<p class="text-red-700" id="value-error">{{.}}</p>
+<div>
+<label class="label" for="value">値（{{.Asset.Currency}}）</label>
+<input class="field tabular-nums" id="value" name="value" type="text" inputmode="decimal" value="{{.Input.Value}}"{{with .Errors.value}} aria-invalid="true" aria-describedby="value-error"{{end}}>
+{{with .Errors.value}}<p class="mt-1 text-error" id="value-error">{{.}}</p>
 {{end}}</div>
-<div><button class="border px-4 py-2" type="submit">保存する</button></div>
+<div><button class="button button-primary" type="submit">保存する</button></div>
 </form>
-<h2 class="mt-4 text-xl font-bold">保存した価格</h2>
+<h2 class="mt-4">保存した価格</h2>
 <p class="my-4">手動入力の価格だけを編集し、削除できます。</p>
-{{if .Prices}}<table role="table" class="w-full text-left max-sm:block">
-<thead role="rowgroup" class="max-sm:sr-only"><tr role="row" class="border-b"><th role="columnheader" class="py-2 pr-4">日付</th><th role="columnheader" class="py-2 pr-4 text-right">値</th><th role="columnheader" class="py-2 pr-4">通貨</th><th role="columnheader" class="py-2 pr-4">記録方法</th><th role="columnheader" class="py-2 pr-4">情報源</th><th role="columnheader" class="py-2 pr-4">推定</th><th role="columnheader" class="py-2 pr-4">保存した時刻</th><th role="columnheader" class="py-2"><span class="sr-only">操作</span></th></tr></thead>
+{{if .Prices}}<table role="table" class="data-table max-sm:block">
+<thead role="rowgroup" class="max-sm:sr-only"><tr role="row"><th role="columnheader">日付</th><th role="columnheader" class="text-right">値</th><th role="columnheader">通貨</th><th role="columnheader">記録方法</th><th role="columnheader">情報源</th><th role="columnheader">推定</th><th role="columnheader">保存した時刻</th><th role="columnheader"><span class="sr-only">操作</span></th></tr></thead>
 <tbody role="rowgroup" class="max-sm:block">
-{{range .Prices}}<tr role="row" class="border-b max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-2"><td role="cell" class="py-2 pr-4 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0">{{.PricedOn.Format "2006-01-02"}}</td><td role="cell" class="py-2 pr-4 text-right wrap-anywhere tabular-nums max-sm:block max-sm:basis-full max-sm:p-0 max-sm:text-left">{{.Value.String}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{.Currency}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap max-sm:block max-sm:p-0">{{.Method.Label}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:p-0">{{with .Source}}<code>{{.}}</code>{{end}}</td><td role="cell" class="py-2 pr-4 wrap-anywhere max-sm:block max-sm:basis-full max-sm:p-0">{{if .Estimated}}{{.BaseName}}（<code>{{.BaseCode}}</code>）<br>係数 <span class="tabular-nums">{{.Coefficient.String}}</span>{{end}}</td><td role="cell" class="py-2 pr-4 whitespace-nowrap tabular-nums max-sm:block max-sm:p-0">{{.RecordedAtJapan}}</td><td role="cell" class="py-2 max-sm:block max-sm:p-0">{{if .Editable}}<div class="flex flex-wrap items-center gap-2"><a class="underline" href="/prices/{{.ID}}/edit">編集</a>{{if eq $.Asset.PriceMethod "estimate"}}<a class="underline" href="/prices/{{.ID}}/coefficient">係数</a>{{end}}<a class="ml-4 border border-red-700 px-2 py-1 text-red-700 no-underline" href="/prices/{{.ID}}/delete">削除</a></div>{{end}}</td></tr>
+{{range .Prices}}<tr role="row" class="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-4 max-sm:gap-y-1 max-sm:border-b max-sm:px-3 max-sm:py-3"><td role="cell" class="whitespace-nowrap tabular-nums max-sm:block max-sm:border-0 max-sm:p-0">{{.PricedOn.Format "2006-01-02"}}</td><td role="cell" class="text-right wrap-anywhere tabular-nums max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0 max-sm:text-left">{{.Value.String}}</td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{.Currency}}</td><td role="cell" class="whitespace-nowrap max-sm:block max-sm:border-0 max-sm:p-0">{{.Method.Label}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:border-0 max-sm:p-0">{{with .Source}}<code>{{.}}</code>{{end}}</td><td role="cell" class="wrap-anywhere max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0">{{if .Estimated}}{{.BaseName}}（<code>{{.BaseCode}}</code>）<br>係数 <span class="tabular-nums">{{.Coefficient.String}}</span>{{end}}</td><td role="cell" class="whitespace-nowrap tabular-nums max-sm:block max-sm:border-0 max-sm:p-0">{{.RecordedAtJapan}}</td><td role="cell" class="max-sm:block max-sm:basis-full max-sm:border-0 max-sm:p-0 max-sm:empty:hidden">{{if .Editable}}<div class="flex flex-wrap items-center gap-x-4 gap-y-2"><a class="link" href="/prices/{{.ID}}/edit">編集</a>{{if eq $.Asset.PriceMethod "estimate"}}<a class="link" href="/prices/{{.ID}}/coefficient">係数</a>{{end}}<a class="button button-danger" href="/prices/{{.ID}}/delete">削除</a></div>{{end}}</td></tr>
 {{end}}</tbody>
 </table>
-{{else}}<p>まだ価格がありません。</p>
-{{end}}<p class="my-4"><a class="underline" href="/prices">価格の一覧に戻る</a></p>{{end}}
+{{else}}<p class="message">まだ価格がありません。</p>
+{{end}}<p class="my-4"><a class="link" href="/prices">価格の一覧に戻る</a></p>{{end}}
