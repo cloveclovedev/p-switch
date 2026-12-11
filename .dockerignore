@@ -6,6 +6,7 @@ internal/core/page/static/*
 !internal/core/page/static/plot.umd.min.js
 !internal/core/page/static/LICENSE-d3
 !internal/core/page/static/LICENSE-plot
+!internal/core/page/static/allocation-chart.js
 !internal/core/page/static/trend-chart.js
 
 .git

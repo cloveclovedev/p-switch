@@ -106,17 +106,17 @@ func TestDashboard_TrendChartLoadsOnlyStaticScripts(t *testing.T) {
 	var sources []string
 	for _, m := range regexp.MustCompile(`(?s)(<script[^>]*>)(.*?)</script>`).FindAllStringSubmatch(body, -1) {
 		tag, content := m[1], m[2]
-		if tag == `<script type="application/json" id="trend-data">` {
+		if regexp.MustCompile(`^<script type="application/json" id="(trend-data|kind-colors|allocation-(asset|account|kind)-data)">$`).MatchString(tag) {
 			continue
 		}
 		src := regexp.MustCompile(`^<script defer src="([^"]*)">$`).FindStringSubmatch(tag)
 		if src == nil || content != "" {
-			t.Errorf("script %q with %q, want the data of the trend or an empty script with defer and src only", tag, content)
+			t.Errorf("script %q with %q, want the data of a chart or an empty script with defer and src only", tag, content)
 			continue
 		}
 		sources = append(sources, src[1])
 	}
-	if want := []string{"/static/d3.min.js", "/static/plot.umd.min.js", "/static/trend-chart.js"}; !slices.Equal(sources, want) {
+	if want := []string{"/static/d3.min.js", "/static/plot.umd.min.js", "/static/trend-chart.js", "/static/allocation-chart.js"}; !slices.Equal(sources, want) {
 		t.Errorf("sources of the scripts = %q, want %q", sources, want)
 	}
 	for _, unwanted := range []string{"http://", "https://"} {

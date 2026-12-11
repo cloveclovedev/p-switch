@@ -2,7 +2,8 @@
 // area of the value of each asset kind on each day, so that the top edge is
 // the total. It reads the rows from the JSON in #trend-data and replaces the
 // text in #trend-chart with the chart. The chart takes the width of
-// #trend-chart, and draws again when that width changes.
+// #trend-chart, and draws again when that width changes. It reads the color
+// of each asset kind from #kind-colors.
 (function () {
   "use strict";
 
@@ -45,6 +46,25 @@
     return;
   }
 
+  // Each asset kind has the color of the CSS variable of @theme that
+  // #kind-colors names for it, the same color as in the allocation by asset
+  // kind. A kind without a color is gray, as in allocation-chart.js.
+  var style = getComputedStyle(document.documentElement);
+  var kindColor = {};
+  var colors = document.getElementById("kind-colors");
+  if (colors) {
+    JSON.parse(colors.textContent).forEach(function (c) {
+      kindColor[c.kind] = style.getPropertyValue(c.variable).trim();
+    });
+  }
+  var color = {
+    legend: true,
+    domain: kinds,
+    range: kinds.map(function (kind) {
+      return kindColor[kind] || "gray";
+    })
+  };
+
   var drawnWidth = 0;
 
   function draw() {
@@ -59,7 +79,7 @@
       marginLeft: 80,
       x: { type: "utc", label: null },
       y: { grid: true, label: "評価額（円）" },
-      color: { legend: true, domain: kinds },
+      color: color,
       marks: [
         Plot.areaY(rows, { x: "date", y: "value", fill: "kind", tip: true }),
         Plot.ruleY([0])

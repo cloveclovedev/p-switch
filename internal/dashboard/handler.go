@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
 
+	"github.com/mkuri/p-switch/internal/asset"
 	"github.com/mkuri/p-switch/internal/core/page"
 	"github.com/mkuri/p-switch/internal/valuation"
 )
@@ -97,18 +99,97 @@ type item struct {
 	Value string
 	// Share is the share of the total, with one decimal place and %.
 	Share string
+	// Color is the name of the CSS variable of the color of the item, which
+	// the square of the row and the segment of the bar share. The template
+	// writes it in a style attribute, which html/template filters out for a
+	// string. The name comes only from kindVariable and seriesVariable.
+	Color template.CSS
+}
+
+// chartItem is one item of an allocation, as the bar chart reads it from the
+// JSON in the page.
+type chartItem struct {
+	Name string `json:"name"`
+	Code string `json:"code"`
+	// Value is the value in yen, rounded to the yen, as a JSON integer.
+	Value json.Number `json:"value"`
+	// Share is the share of the total with one decimal place, the number
+	// that the table shows, as a JSON number.
+	Share json.Number `json:"share"`
+	// Color is the name of the CSS variable of the color of the segment, the
+	// same as the square of the row of the item in the table.
+	Color string `json:"color"`
 }
 
 // allocationTable is one view of the allocation of today, as the dashboard
-// shows it in a table.
+// shows it in a table and in a bar of 100%.
 type allocationTable struct {
-	// ID is the id of the table element.
+	// ID is the id of the table element. The chart area has the id ID-chart
+	// and the JSON of the chart has the id ID-data.
 	ID string
 	// Heading is the heading of the table, and Column is the heading of the
 	// column of the items.
 	Heading string
 	Column  string
 	Items   []item
+	// Chart holds the items of the table for the bar, in the same order.
+	Chart []chartItem
+}
+
+// kindColor is the color of one asset kind in the trend chart, as the trend
+// chart reads it from the JSON in the page.
+type kindColor struct {
+	// Kind is the word of the glossary for the asset kind, as the trend
+	// chart names it.
+	Kind string `json:"kind"`
+	// Variable is the name of the CSS variable of @theme in input.css that
+	// holds the color.
+	Variable string `json:"variable"`
+}
+
+// kindColors returns the colors of the asset kinds, in the order of
+// asset.Kinds.
+func kindColors() []kindColor {
+	var colors []kindColor
+	for _, k := range asset.Kinds {
+		colors = append(colors, kindColor{Kind: k.Label(), Variable: kindVariable(k)})
+	}
+	return colors
+}
+
+// kindVariable returns the name of the CSS variable of the color of the
+// asset kind k.
+func kindVariable(k asset.Kind) string {
+	return "--color-kind-" + string(k)
+}
+
+// seriesColors is the number of the colors of the items in the views by
+// asset and by account: the CSS variables --color-series-1 to
+// --color-series-8 of @theme.
+const seriesColors = 8
+
+// seriesVariable returns the name of the CSS variable of the color of the
+// item at index i, from 0, of a view by asset or by account. The 9th item
+// starts the list of colors again.
+func seriesVariable(i int) string {
+	return "--color-series-" + strconv.Itoa(i%seriesColors+1)
+}
+
+// kindColorOf returns the color of the item at index i of the view by asset
+// kind: the color of the asset kind whose label is the name of the item.
+func kindColorOf(it valuation.Item, i int) string {
+	for _, k := range asset.Kinds {
+		if k.Label() == it.Name {
+			return kindVariable(k)
+		}
+	}
+	return seriesVariable(i)
+}
+
+// seriesColorOf returns the color of the item at index i of a view by asset
+// or by account.
+func seriesColorOf(_ valuation.Item, i int) string {
+	return seriesVariable(i)
 }
 
 // holding is one row of the holdings table, as the dashboard shows it: one
@@ -206,6 +287,9 @@ type dashboardData struct {
 	// periods that the user can choose.
 	Period  periodChoice
 	Periods []periodChoice
+	// KindColors are the colors of the asset kinds that the trend chart
+	// uses. The page holds them when it holds the trend chart.
+	KindColors []kindColor
 }
 
 // Show answers GET / with the dashboard: the warnings first, when there is
@@ -262,9 +346,9 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(v.Allocation.ByAsset) > 0 {
 		data.Allocation = []allocationTable{
-			{ID: "allocation-asset", Heading: "資産ごと", Column: "資産", Items: itemsOf(v.Allocation.ByAsset)},
-			{ID: "allocation-account", Heading: "口座ごと", Column: "口座", Items: itemsOf(v.Allocation.ByAccount)},
-			{ID: "allocation-kind", Heading: "資産の種類ごと", Column: "資産の種類", Items: itemsOf(v.Allocation.ByKind)},
+			{ID: "allocation-asset", Heading: "資産ごと", Column: "資産", Items: itemsOf(v.Allocation.ByAsset, seriesColorOf), Chart: chartItemsOf(v.Allocation.ByAsset, seriesColorOf)},
+			{ID: "allocation-account", Heading: "口座ごと", Column: "口座", Items: itemsOf(v.Allocation.ByAccount, seriesColorOf), Chart: chartItemsOf(v.Allocation.ByAccount, seriesColorOf)},
+			{ID: "allocation-kind", Heading: "資産の種類ごと", Column: "資産の種類", Items: itemsOf(v.Allocation.ByKind, kindColorOf), Chart: chartItemsOf(v.Allocation.ByKind, kindColorOf)},
 		}
 	}
 	for _, p := range v.LeftOut {
@@ -281,6 +365,9 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Holdings = holdingsOf(v.Valuation)
 	data.Trend = trendRowsOf(trend)
+	if len(data.Trend) > 0 {
+		data.KindColors = kindColors()
+	}
 	page.Render(w, h.dashboard, data)
 }
 
@@ -354,11 +441,23 @@ func trendRowsOf(days []valuation.DayTotal) []trendRow {
 }
 
 // itemsOf returns the items of an allocation as the dashboard shows them, in
-// the same order.
-func itemsOf(items []valuation.Item) []item {
+// the same order, each with the color that colorOf gives for it and its index.
+func itemsOf(items []valuation.Item, colorOf func(valuation.Item, int) string) []item {
 	var shown []item
-	for _, it := range items {
-		shown = append(shown, item{Name: it.Name, Code: it.Code, Value: yen(it.Value), Share: percent(it.Share)})
+	for i, it := range items {
+		shown = append(shown, item{Name: it.Name, Code: it.Code, Value: yen(it.Value), Share: percent(it.Share), Color: template.CSS(colorOf(it, i))})
+	}
+	return shown
+}
+
+// chartItemsOf returns the items of an allocation as the bar reads them, in
+// the same order, each with the color that colorOf gives for it and its
+// index. The value and the share are rounded as the table shows them, so
+// that the bar and the table give the same numbers.
+func chartItemsOf(items []valuation.Item, colorOf func(valuation.Item, int) string) []chartItem {
+	var shown []chartItem
+	for i, it := range items {
+		shown = append(shown, chartItem{Name: it.Name, Code: it.Code, Value: json.Number(it.Value.Round(0).String()), Share: json.Number(it.Share.StringFixed(1)), Color: colorOf(it, i)})
 	}
 	return shown
 }

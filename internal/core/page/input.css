@@ -33,6 +33,31 @@
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* The colors of the charts. Each asset kind has one color, in the order of
+   asset.Kinds; the name after --color-kind- is the value of the kind. The
+   charts and the squares of the allocation tables name the variables at run
+   time, so static keeps them in app.css although no class uses them. */
+@theme static {
+  --color-kind-stock: #1d4ed8;
+  --color-kind-bond: #0f766e;
+  --color-kind-mixed: #7c3aed;
+  --color-kind-crypto: #b45309;
+  --color-kind-cash: #4d7c0f;
+  --color-kind-other: #6b7280;
+
+  /* The colors of the items of the views by asset and by account, in the
+     order of the table. The 9th item starts again at 1. No series color is
+     a kind color, so that an asset never seems to be of another kind. */
+  --color-series-1: #0e7490;
+  --color-series-2: #be185d;
+  --color-series-3: #854d0e;
+  --color-series-4: #a21caf;
+  --color-series-5: #b91c1c;
+  --color-series-6: #1e293b;
+  --color-series-7: #4338ca;
+  --color-series-8: #065f46;
+}
+
 /* Tailwind removes the default style of the headings. */
 @layer base {
   h1 {
@@ -175,6 +200,12 @@
 
   .warning-band {
     @apply rounded-card border border-warning bg-warning-soft px-4 py-2 text-warning;
+  }
+
+  /* The square at the start of a row of an allocation table: the legend of
+     the segment of the bar. */
+  .legend-square {
+    @apply mr-2 inline-block size-3 rounded-sm align-[-0.0625rem];
   }
 
   .card {

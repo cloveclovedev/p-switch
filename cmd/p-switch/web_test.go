@@ -168,6 +168,17 @@ func TestWebRoutes_ServesTrendChart(t *testing.T) {
 	}
 }
 
+func TestWebRoutes_ServesAllocationChart(t *testing.T) {
+	rec := httptest.NewRecorder()
+	webRoutes(nil, config.Dashboard{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/static/allocation-chart.js", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if !strings.Contains(rec.Body.String(), "Plot.barX") {
+		t.Errorf("body = %q, want the script of the chart", rec.Body)
+	}
+}
+
 func TestWebRoutes_AccountPages(t *testing.T) {
 	mux := webRoutes(nil, config.Dashboard{})
 	for _, route := range []struct{ method, path, want string }{

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,20 +22,23 @@ func readInputCSS(t *testing.T) string {
 }
 
 var (
-	themeBlock = regexp.MustCompile(`(?s)@theme\s*\{(.*?)\n\}`)
-	themeColor = regexp.MustCompile(`--color-([a-z-]+):\s*(#[0-9a-f]{6});`)
+	themeBlock = regexp.MustCompile(`(?s)@theme(?:\s+static)?\s*\{(.*?)\n\}`)
+	themeColor = regexp.MustCompile(`--color-([a-z0-9-]+):\s*(#[0-9a-f]{6});`)
 )
 
-// themeColors returns the colors of @theme by their names, such as "ink".
+// themeColors returns the colors of the @theme blocks, @theme static
+// included, by their names, such as "ink".
 func themeColors(t *testing.T) map[string]string {
 	t.Helper()
-	block := themeBlock.FindStringSubmatch(readInputCSS(t))
-	if block == nil {
+	blocks := themeBlock.FindAllStringSubmatch(readInputCSS(t), -1)
+	if blocks == nil {
 		t.Fatal("input.css has no @theme block")
 	}
 	colors := map[string]string{}
-	for _, m := range themeColor.FindAllStringSubmatch(block[1], -1) {
-		colors[m[1]] = m[2]
+	for _, block := range blocks {
+		for _, m := range themeColor.FindAllStringSubmatch(block[1], -1) {
+			colors[m[1]] = m[2]
+		}
 	}
 	return colors
 }
@@ -116,6 +120,69 @@ func TestTheme_MeetsContrastOfWCAGAA(t *testing.T) {
 		if got := contrast(fore, back); got < tt.min {
 			t.Errorf("contrast of %s (%s) on %s (%s) = %.2f, want %v or more", tt.fore, fore, tt.back, back, got, tt.min)
 		}
+	}
+}
+
+// A segment of a bar or an area of a chart is a graphical object, which
+// needs 3:1 against the page and the card. A segment holds its share in the
+// color of the card, which needs 4.5:1; allocation-chart.js reads that color
+// from --color-surface.
+func TestTheme_ChartColorsMeetContrast(t *testing.T) {
+	colors := themeColors(t)
+	var kinds []string
+	for name := range colors {
+		if strings.HasPrefix(name, "kind-") || strings.HasPrefix(name, "series-") {
+			kinds = append(kinds, name)
+		}
+	}
+	if len(kinds) == 0 {
+		t.Fatal("@theme has no color kind-* or series-*")
+	}
+	slices.Sort(kinds)
+	for _, kind := range kinds {
+		for _, back := range []string{"canvas", "surface"} {
+			if got := contrast(colors[kind], colors[back]); got < 3 {
+				t.Errorf("contrast of %s (%s) on %s (%s) = %.2f, want 3 or more", kind, colors[kind], back, colors[back], got)
+			}
+		}
+		if got := contrast(colors["surface"], colors[kind]); got < 4.5 {
+			t.Errorf("contrast of surface on %s (%s) = %.2f, want 4.5 or more", kind, colors[kind], got)
+		}
+	}
+}
+
+func TestAllocationChart_DrawsShareInSurfaceColor(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("static", "allocation-chart.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), `style.getPropertyValue("--color-surface")`) {
+		t.Error("allocation-chart.js does not read --color-surface for the share text")
+	}
+}
+
+// The bar by asset and the bar by asset kind stand side by side. A series
+// color that is also a kind color makes an asset seem to be of that kind.
+func TestTheme_SeriesColorsDifferFromKindColors(t *testing.T) {
+	colors := themeColors(t)
+	kinds := map[string]string{}
+	for name, hex := range colors {
+		if strings.HasPrefix(name, "kind-") {
+			kinds[hex] = name
+		}
+	}
+	series := 0
+	for name, hex := range colors {
+		if !strings.HasPrefix(name, "series-") {
+			continue
+		}
+		series++
+		if kind, ok := kinds[hex]; ok {
+			t.Errorf("%s (%s) is also the color of %s", name, hex, kind)
+		}
+	}
+	if len(kinds) == 0 || series == 0 {
+		t.Fatalf("@theme has %d kind-* and %d series-* colors, want both", len(kinds), series)
 	}
 }
 
