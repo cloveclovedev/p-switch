@@ -136,11 +136,11 @@ type allocationTable struct {
 	Chart []chartItem
 }
 
-// kindColor is the color of one asset kind in the charts, as the charts read
-// it from the JSON in the page.
+// kindColor is the color of one asset kind in the trend chart, as the trend
+// chart reads it from the JSON in the page.
 type kindColor struct {
-	// Kind is the word of the glossary for the asset kind, as the charts
-	// name it.
+	// Kind is the word of the glossary for the asset kind, as the trend
+	// chart names it.
 	Kind string `json:"kind"`
 	// Variable is the name of the CSS variable of @theme in input.css that
 	// holds the color.
@@ -287,8 +287,8 @@ type dashboardData struct {
 	// periods that the user can choose.
 	Period  periodChoice
 	Periods []periodChoice
-	// KindColors are the colors of the asset kinds that both charts use. The
-	// page holds them when it holds a chart.
+	// KindColors are the colors of the asset kinds that the trend chart
+	// uses. The page holds them when it holds the trend chart.
 	KindColors []kindColor
 }
 
@@ -365,7 +365,7 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Holdings = holdingsOf(v.Valuation)
 	data.Trend = trendRowsOf(trend)
-	if len(data.Trend) > 0 || len(data.Allocation) > 0 {
+	if len(data.Trend) > 0 {
 		data.KindColors = kindColors()
 	}
 	page.Render(w, h.dashboard, data)

@@ -20,6 +20,8 @@
   function colorOf(variable) {
     return style.getPropertyValue(variable).trim() || "gray";
   }
+  // The share in a segment has the color of the card.
+  var textColor = style.getPropertyValue("--color-surface").trim() || "white";
 
   // textWidth returns the width in px of text in the 10 px system-ui font of
   // Plot. A hidden span in area measures the text with the rules of the page.
@@ -76,7 +78,7 @@
         marks: [
           // The insets leave a thin line of the white card between segments.
           Plot.barX(items, Plot.stackX({ x: "share", fill: "color", order: null, insetLeft: 0.5, insetRight: 0.5, title: function (it) { return it.label + " " + it.text; } })),
-          Plot.text(items, Plot.stackX({ x: "share", order: null, text: "shown", fill: "white" }))
+          Plot.text(items, Plot.stackX({ x: "share", order: null, text: "shown", fill: textColor }))
         ]
       });
       area.replaceChildren(chart);
