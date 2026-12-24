@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="sans-serif" font-size="15">
+<title>Before and after: the price of a fund in the import</title>
+<rect width="1000" height="560" fill="#FFFFFF"/>
+<defs><marker id="k" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker><marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D62728"/></marker></defs>
+<line x1="500" y1="20" x2="500" y2="540" stroke="#BBBBBB" stroke-dasharray="6 4"/>
+<text x="250" y="36" text-anchor="middle" font-size="19" font-weight="bold" fill="#000000">Before</text>
+<rect x="40" y="60" width="420" height="84" rx="5" fill="#F4F4F4" stroke="#333333" stroke-width="1"/>
+<text x="250" y="96" text-anchor="middle" fill="#333333" font-weight="bold">Past price of a fund</text>
+<text x="250" y="120" text-anchor="middle" fill="#333333">1.2345 yen per one unit</text>
+<line x1="250" y1="144" x2="250" y2="178" stroke="#333333" stroke-width="1" marker-end="url(#k)"/>
+<rect x="40" y="180" width="420" height="84" rx="5" fill="#F4F4F4" stroke="#333333" stroke-width="1"/>
+<text x="250" y="216" text-anchor="middle" fill="#333333" font-weight="bold">plan</text>
+<text x="250" y="240" text-anchor="middle" fill="#333333">keeps the past price</text>
+<line x1="250" y1="264" x2="250" y2="298" stroke="#333333" stroke-width="1" marker-end="url(#k)"/>
+<rect x="40" y="300" width="420" height="84" rx="5" fill="#F4F4F4" stroke="#333333" stroke-width="1"/>
+<text x="250" y="336" text-anchor="middle" fill="#333333" font-weight="bold">Saved price</text>
+<text x="250" y="360" text-anchor="middle" fill="#333333">1.2345 (read as yen per 10000 units)</text>
+<line x1="250" y1="384" x2="250" y2="418" stroke="#333333" stroke-width="1" marker-end="url(#k)"/>
+<rect x="40" y="420" width="420" height="84" rx="5" fill="#F4F4F4" stroke="#333333" stroke-width="1"/>
+<text x="250" y="456" text-anchor="middle" fill="#333333" font-weight="bold">Price in yen per unit</text>
+<text x="250" y="480" text-anchor="middle" fill="#333333">1.2345 / 10000 = 0.00012345 (wrong)</text>
+<text x="750" y="36" text-anchor="middle" font-size="19" font-weight="bold" fill="#000000">After</text>
+<rect x="540" y="60" width="420" height="84" rx="5" fill="#F4F4F4" stroke="#333333" stroke-width="1"/>
+<text x="750" y="96" text-anchor="middle" fill="#333333" font-weight="bold">Past price of a fund</text>
+<text x="750" y="120" text-anchor="middle" fill="#333333">1.2345 yen per one unit</text>
+<line x1="750" y1="144" x2="750" y2="178" stroke="#333333" stroke-width="1" marker-end="url(#k)"/>
+<rect x="540" y="180" width="420" height="84" rx="5" fill="#FDECEC" stroke="#D62728" stroke-width="2"/>
+<text x="750" y="216" text-anchor="middle" fill="#D62728" font-weight="bold">plan</text>
+<text x="750" y="240" text-anchor="middle" fill="#D62728">multiplies by the price unit size, 10000</text>
+<line x1="750" y1="264" x2="750" y2="298" stroke="#D62728" stroke-width="2" marker-end="url(#r)"/>
+<rect x="540" y="300" width="420" height="84" rx="5" fill="#FDECEC" stroke="#D62728" stroke-width="2"/>
+<text x="750" y="336" text-anchor="middle" fill="#D62728" font-weight="bold">Saved price</text>
+<text x="750" y="360" text-anchor="middle" fill="#D62728">12345 yen per 10000 units</text>
+<line x1="750" y1="384" x2="750" y2="418" stroke="#D62728" stroke-width="2" marker-end="url(#r)"/>
+<rect x="540" y="420" width="420" height="84" rx="5" fill="#FDECEC" stroke="#D62728" stroke-width="2"/>
+<text x="750" y="456" text-anchor="middle" fill="#D62728" font-weight="bold">Price in yen per unit</text>
+<text x="750" y="480" text-anchor="middle" fill="#D62728">12345 / 10000 = 1.2345 (the past price)</text>
+</svg>
