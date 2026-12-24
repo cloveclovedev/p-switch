@@ -90,12 +90,12 @@ func (s *Store) LockAccounts(ctx context.Context) ([]asset.Account, error) {
 	return accounts, nil
 }
 
-// LockDefinitions returns every asset definition with its id and its code,
-// in the order of registration. It locks the asset definitions against a
-// change until the end of the transaction.
+// LockDefinitions returns every asset definition with its id, its code, and
+// its price unit size, in the order of registration. It locks the asset
+// definitions against a change until the end of the transaction.
 func (s *Store) LockDefinitions(ctx context.Context) ([]asset.AssetDefinition, error) {
 	const action = "list the asset definitions"
-	rows, err := s.q.QueryContext(ctx, `SELECT id, code FROM asset_definitions ORDER BY id FOR SHARE`)
+	rows, err := s.q.QueryContext(ctx, `SELECT id, code, price_unit_size FROM asset_definitions ORDER BY id FOR SHARE`)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", action, err)
 	}
@@ -103,7 +103,7 @@ func (s *Store) LockDefinitions(ctx context.Context) ([]asset.AssetDefinition, e
 	var definitions []asset.AssetDefinition
 	for rows.Next() {
 		var d asset.AssetDefinition
-		if err := rows.Scan(&d.ID, &d.Code); err != nil {
+		if err := rows.Scan(&d.ID, &d.Code, &d.PriceUnitSize); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		definitions = append(definitions, d)

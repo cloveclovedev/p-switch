@@ -23,9 +23,9 @@ type QuantityRecord struct {
 	Quantity decimal.Decimal
 }
 
-// PriceRecord is one price in yen of an asset at a time. BaseAsset is the
-// code of the asset that the past product estimated the price from, or empty
-// when the price was not estimated.
+// PriceRecord is one price in yen of one unit of an asset at a time.
+// BaseAsset is the code of the asset that the past product estimated the
+// price from, or empty when the price was not estimated.
 type PriceRecord struct {
 	Time      time.Time
 	Code      string
@@ -81,9 +81,9 @@ type HoldingRow struct {
 	Quantity decimal.Decimal
 }
 
-// PriceRow is a price in yen to save. BaseID is the asset definition that the
-// past product estimated the price from, or 0 when the price was not
-// estimated.
+// PriceRow is a price in yen to save, for the price unit size of the asset
+// definition. BaseID is the asset definition that the past product estimated
+// the price from, or 0 when the price was not estimated.
 type PriceRow struct {
 	AssetID int64
 	// On is the date in Japan time, at midnight in UTC.
@@ -169,6 +169,10 @@ type Plan struct {
 // display name. Accounts not in use match too. A code matches the asset
 // definition with exactly the same code.
 //
+// The price of a row is the past price times the price unit size of the asset
+// definition of the price, without rounding, also when the price is
+// estimated. Quantities and rates stay as they are.
+//
 // A quantity record with an unmatched account or code, or with an account
 // that another past name also matches, gives a plan with only the unmatched
 // names. A price record whose code or base asset matches nothing, or whose
@@ -187,14 +191,14 @@ func plan(r Records, accounts []asset.Account, definitions []asset.AssetDefiniti
 	}, func(rt Rate) time.Time { return rt.Time }, &p.Superseded.Rates)
 
 	accountIDs := matchAccounts(quantities, accounts, renames, &p.Unmatched)
-	assetIDs := make(map[string]int64, len(definitions))
+	byCode := make(map[string]asset.AssetDefinition, len(definitions))
 	for _, d := range definitions {
-		assetIDs[d.Code] = d.ID
+		byCode[d.Code] = d
 	}
 
 	unmatchedCodes := map[string]bool{}
 	for _, q := range quantities {
-		id, ok := assetIDs[q.Code]
+		d, ok := byCode[q.Code]
 		if !ok {
 			unmatchedCodes[q.Code] = true
 			continue
@@ -203,7 +207,7 @@ func plan(r Records, accounts []asset.Account, definitions []asset.AssetDefiniti
 		if !ok {
 			continue
 		}
-		p.Holdings = append(p.Holdings, HoldingRow{AccountID: accountID, AssetID: id, On: japantime.Day(q.Time), Quantity: q.Quantity})
+		p.Holdings = append(p.Holdings, HoldingRow{AccountID: accountID, AssetID: d.ID, On: japantime.Day(q.Time), Quantity: q.Quantity})
 	}
 	p.Unmatched.Codes = sortedKeys(unmatchedCodes)
 	if !p.Unmatched.Empty() {
@@ -211,24 +215,26 @@ func plan(r Records, accounts []asset.Account, definitions []asset.AssetDefiniti
 	}
 
 	for _, pr := range prices {
-		id, ok := assetIDs[pr.Code]
+		d, ok := byCode[pr.Code]
 		if !ok {
 			p.Skipped = append(p.Skipped, SkippedPrice{Record: pr, Reason: SkipUnmatchedCode})
 			continue
 		}
 		var baseID int64
 		if pr.BaseAsset != "" {
-			baseID, ok = assetIDs[pr.BaseAsset]
+			base, ok := byCode[pr.BaseAsset]
 			if !ok {
 				p.Skipped = append(p.Skipped, SkippedPrice{Record: pr, Reason: SkipUnmatchedBaseAsset})
 				continue
 			}
-			if baseID == id {
+			if base.ID == d.ID {
 				p.Skipped = append(p.Skipped, SkippedPrice{Record: pr, Reason: SkipBaseAssetItself})
 				continue
 			}
+			baseID = base.ID
 		}
-		p.Prices = append(p.Prices, PriceRow{AssetID: id, On: japantime.Day(pr.Time), Price: pr.Price, BaseID: baseID})
+		value := pr.Price.Mul(decimal.NewFromInt(d.PriceUnitSize))
+		p.Prices = append(p.Prices, PriceRow{AssetID: d.ID, On: japantime.Day(pr.Time), Price: value, BaseID: baseID})
 	}
 	for _, rt := range rates {
 		p.Rates = append(p.Rates, RateRow{On: japantime.Day(rt.Time), Rate: rt.Rate})
