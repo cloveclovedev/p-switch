@@ -55,12 +55,21 @@ func TestWriteReport_SkippedTimeInJapanTime(t *testing.T) {
 }
 
 func TestWriteComparisons(t *testing.T) {
-	comparisons := []TotalComparison{{Date: day(2024, 1, 7), Past: dec(t, "100.5"), Total: dec(t, "90"), Difference: dec(t, "-10.5")}}
+	comparisons := []TotalComparison{
+		{Date: day(2024, 1, 7), Past: dec(t, "100.5"), Total: dec(t, "90"), Difference: dec(t, "-10.5")},
+		// The difference is rounded itself: 90 - 101 would give -11.
+		{Date: day(2024, 1, 14), Past: dec(t, "100.5"), Total: dec(t, "90.4999999999999999999999999999"), Difference: dec(t, "-10.0000000000000000000000000001")},
+		{Date: day(2024, 1, 21), Past: dec(t, "90.4"), Total: dec(t, "90"), Difference: dec(t, "-0.4")},
+	}
 	var b strings.Builder
 	if err := WriteComparisons(&b, comparisons); err != nil {
 		t.Fatal(err)
 	}
-	if want := ": 1\n  2024-01-07 past 100.5, p-switch 90, difference -10.5\n"; !strings.Contains(b.String(), want) {
+	want := ": 3\n" +
+		"  2024-01-07 past 101, p-switch 90, difference -11\n" +
+		"  2024-01-14 past 101, p-switch 90, difference -10\n" +
+		"  2024-01-21 past 90, p-switch 90, difference 0\n"
+	if !strings.Contains(b.String(), want) {
 		t.Errorf("comparisons = %q, want %q", b.String(), want)
 	}
 }
