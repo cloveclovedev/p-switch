@@ -69,12 +69,13 @@ func WriteReport(w io.Writer, res Result, notImported NotImported) error {
 
 // WriteComparisons writes the comparison of each weekly total to w as plain
 // English text: the date, the past total, the total of p-switch, and the
-// difference in yen.
+// difference, each rounded to whole yen, half away from zero. It rounds the
+// difference itself, not the difference of the two rounded totals.
 func WriteComparisons(w io.Writer, comparisons []TotalComparison) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nWeekly totals (difference = total of p-switch - past total, in yen): %d\n", len(comparisons))
 	for _, c := range comparisons {
-		fmt.Fprintf(&b, "  %s past %s, p-switch %s, difference %s\n", reportDate(c.Date), c.Past, c.Total, c.Difference)
+		fmt.Fprintf(&b, "  %s past %s, p-switch %s, difference %s\n", reportDate(c.Date), c.Past.Round(0), c.Total.Round(0), c.Difference.Round(0))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

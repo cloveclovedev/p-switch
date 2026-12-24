@@ -132,6 +132,7 @@ Weekly totals (difference = total of p-switch - past total, in yen): 2
 | `Weekly totals` | 過去のプロダクトの週ごとの合計と、p-switchの合計と、その差（円） |
 
 - `manual record exists`と`automatic record exists`は、p-switchにすでにある行を残したことを示す。直すことはない。
+- `Weekly totals`の合計と差は、それぞれ1円単位に四捨五入してある。このため、差は、出ている2つの合計の差と1円ずれることがある。
 - `Weekly totals`の差が大きい日は、その日の保有記録か価格が足りないかもしれない。比較は保存しない。
 
 ### 結び付かないものの一覧が出たとき
