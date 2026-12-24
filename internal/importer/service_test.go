@@ -52,6 +52,8 @@ func newImportDB(t *testing.T) *importDB {
 		VALUES ('Example Coin', 'BBB', 'crypto', 'exchange', false) RETURNING id`)
 	d.assets["CCC"] = d.id(t, `INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, is_estimate)
 		VALUES ('Example Fund', 'CCC', 'mixed', 'manual', 'JPY', false) RETURNING id`)
+	d.assets["DDD"] = d.id(t, `INSERT INTO asset_definitions (name, code, kind, price_method, price_currency, is_estimate, price_unit_size)
+		VALUES ('Example Index Fund', 'DDD', 'stock', 'manual', 'JPY', false, 10000) RETURNING id`)
 	return d
 }
 
@@ -157,6 +159,25 @@ func pastRecords(t *testing.T) Records {
 	}
 }
 
+// fundRecords are made-up records of the past product for DDD, the fund with
+// the price unit size 10000: a price and an estimated price in yen of one
+// unit, with rates of the US dollar.
+func fundRecords(t *testing.T) Records {
+	return Records{
+		Quantities: []QuantityRecord{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Account: "Example Bank", Code: "DDD", Quantity: dec(t, "25000")},
+		},
+		Prices: []PriceRecord{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Code: "DDD", Price: dec(t, "1.2345")},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Code: "DDD", Price: dec(t, "1.30000000000000004"), BaseAsset: "AAA"},
+		},
+		Rates: []Rate{
+			{Time: utc(2021, 3, 4, 10, 0, 0), Rate: dec(t, "110.5")},
+			{Time: utc(2021, 3, 11, 1, 0, 0), Rate: dec(t, "108.25")},
+		},
+	}
+}
+
 func TestImportSavesRecords(t *testing.T) {
 	d := newImportDB(t)
 	res, err := newService(d.db).Import(t.Context(), pastRecords(t), nil)
@@ -198,6 +219,38 @@ func TestImportSavesRecords(t *testing.T) {
 	}
 	if !res.Oldest.Equal(day(2021, 3, 4)) || !res.Newest.Equal(day(2021, 3, 11)) {
 		t.Errorf("Oldest, Newest = %s, %s, want 2021-03-04, 2021-03-11", res.Oldest, res.Newest)
+	}
+}
+
+func TestImportMultipliesPriceByUnitSize(t *testing.T) {
+	d := newImportDB(t)
+	if _, err := newService(d.db).Import(t.Context(), fundRecords(t), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	wantPrices := []string{
+		"DDD|2021-03-04|12345|JPY|import|NULL|NULL|NULL",
+		"USD|2021-03-04|110.5|JPY|import|NULL|NULL|NULL",
+		"DDD|2021-03-11|13000.0000000000004|JPY|import|NULL|AAA|NULL",
+		"USD|2021-03-11|108.25|JPY|import|NULL|NULL|NULL",
+	}
+	if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, wantPrices) {
+		t.Errorf("prices = %q, want %q", got, wantPrices)
+	}
+	wantHoldings := []string{"Example Bank|DDD|2021-03-04|25000|import"}
+	if got := d.rows(t, holdingsQuery); !reflect.DeepEqual(got, wantHoldings) {
+		t.Errorf("holding records = %q, want %q", got, wantHoldings)
+	}
+
+	prices := price.NewService(price.NewStore(d.db))
+	for _, past := range fundRecords(t).Prices {
+		got, ok, err := prices.PriceInYen(t.Context(), d.assets["DDD"], past.Time)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok || !got.Equal(past.Price) {
+			t.Errorf("PriceInYen at %s = %s, %t, want the past price %s", past.Time, got, ok, past.Price)
+		}
 	}
 }
 
@@ -285,6 +338,37 @@ func TestImportTwice(t *testing.T) {
 	}
 	if got := d.rows(t, manualQuery); !reflect.DeepEqual(got, manual) {
 		t.Errorf("automatic and manual rows = %q, want %q", got, manual)
+	}
+}
+
+func TestImportFundTwice(t *testing.T) {
+	d := newImportDB(t)
+	// A manual price on the key of a past price, and an automatic price on
+	// another key.
+	d.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, recorded_at)
+		VALUES ($1, '2021-03-11', 12900, 'JPY', 'manual', now())`, d.assets["DDD"])
+	d.exec(t, `INSERT INTO prices (asset_definition_id, priced_on, value, currency, record_method, source, recorded_at)
+		VALUES ($1, '2026-01-05', 15000, 'JPY', 'automatic', 'mufg_fund_api', now())`, d.assets["DDD"])
+	manual := d.rows(t, manualQuery)
+
+	s := newService(d.db)
+	want := []string{
+		"DDD|2021-03-04|12345|JPY|import|NULL|NULL|NULL",
+		"USD|2021-03-04|110.5|JPY|import|NULL|NULL|NULL",
+		"DDD|2021-03-11|12900|JPY|manual|NULL|NULL|NULL",
+		"USD|2021-03-11|108.25|JPY|import|NULL|NULL|NULL",
+		"DDD|2026-01-05|15000|JPY|automatic|mufg_fund_api|NULL|NULL",
+	}
+	for run := 1; run <= 2; run++ {
+		if _, err := s.Import(t.Context(), fundRecords(t), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.rows(t, pricesQuery); !reflect.DeepEqual(got, want) {
+			t.Errorf("prices after run %d = %q, want %q", run, got, want)
+		}
+		if got := d.rows(t, manualQuery); !reflect.DeepEqual(got, manual) {
+			t.Errorf("automatic and manual rows after run %d = %q, want %q", run, got, manual)
+		}
 	}
 }
 
@@ -429,5 +513,23 @@ func TestCompareTotals(t *testing.T) {
 
 	if after := d.tableRows(t); !reflect.DeepEqual(after, before) {
 		t.Errorf("rows of each table after the comparison = %q, want %q", after, before)
+	}
+}
+
+func TestCompareTotalsOfFund(t *testing.T) {
+	d := newImportDB(t)
+	s := newService(d.db)
+	r := fundRecords(t)
+	if _, err := s.Import(t.Context(), r, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	past := r.Quantities[0].Quantity.Mul(r.Prices[0].Price)
+	got, err := s.CompareTotals(t.Context(), []WeeklyTotal{{Date: day(2021, 3, 4), Total: past}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[0].Total.Equal(past) || !got[0].Difference.IsZero() {
+		t.Errorf("CompareTotals = %+v, want one comparison with the total %s and the difference 0", got, past)
 	}
 }

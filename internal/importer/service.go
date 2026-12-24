@@ -109,7 +109,8 @@ func (e *UnmatchedError) Error() string {
 // date for a rate of the US dollar.
 //
 // A price is saved in yen, the currency of the past records, also for an
-// asset definition with another price currency.
+// asset definition with another price currency. It is the past price times the
+// price unit size that the asset definition has at the time of the import.
 //
 // When the quantity records hold unmatched names, Import returns an
 // *UnmatchedError. On any error, Import saves nothing and removes nothing.

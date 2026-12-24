@@ -34,9 +34,9 @@ var (
 		{ID: 3, Name: "Closed Wallet", InUse: false},
 	}
 	testDefinitions = []asset.AssetDefinition{
-		{ID: 10, Code: "AAA"},
-		{ID: 11, Code: "BBB"},
-		{ID: 12, Code: "CCC"},
+		{ID: 10, Code: "AAA", PriceUnitSize: 1},
+		{ID: 11, Code: "BBB", PriceUnitSize: 1},
+		{ID: 12, Code: "CCC", PriceUnitSize: 1},
 	}
 )
 
@@ -253,5 +253,36 @@ func TestPlanSkippedPrices(t *testing.T) {
 	wantHoldings := []HoldingRow{{AccountID: 1, AssetID: 10, On: day(2021, 2, 1), Quantity: dec(t, "4")}}
 	if !reflect.DeepEqual(p.Holdings, wantHoldings) {
 		t.Errorf("Holdings = %+v, want %+v", p.Holdings, wantHoldings)
+	}
+}
+
+func TestPlanMultipliesPriceByUnitSize(t *testing.T) {
+	definitions := []asset.AssetDefinition{
+		{ID: 20, Code: "FUND", PriceUnitSize: 10000},
+		{ID: 21, Code: "STOCK", PriceUnitSize: 1},
+	}
+	at := utc(2021, 2, 1, 0, 0, 0)
+	for _, tc := range []struct {
+		name   string
+		record PriceRecord
+		want   PriceRow
+	}{
+		{"size 10000", PriceRecord{Code: "FUND", Price: dec(t, "1.2345")}, PriceRow{AssetID: 20, Price: dec(t, "12345")}},
+		{"size 1", PriceRecord{Code: "STOCK", Price: dec(t, "1.2345")}, PriceRow{AssetID: 21, Price: dec(t, "1.2345")}},
+		{"every digit stays", PriceRecord{Code: "FUND", Price: dec(t, "0.30000000000000004")}, PriceRow{AssetID: 20, Price: dec(t, "3000.0000000000004")}},
+		{"estimated price of size 10000", PriceRecord{Code: "FUND", Price: dec(t, "1.2345"), BaseAsset: "STOCK"}, PriceRow{AssetID: 20, Price: dec(t, "12345"), BaseID: 21}},
+		{"the size of the base asset does not count", PriceRecord{Code: "STOCK", Price: dec(t, "1.2345"), BaseAsset: "FUND"}, PriceRow{AssetID: 21, Price: dec(t, "1.2345"), BaseID: 20}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.record.Time = at
+			p := plan(Records{Prices: []PriceRecord{tc.record}}, testAccounts, definitions, nil)
+			if len(p.Prices) != 1 {
+				t.Fatalf("Prices = %+v, want one row", p.Prices)
+			}
+			got := p.Prices[0]
+			if got.AssetID != tc.want.AssetID || got.BaseID != tc.want.BaseID || !got.Price.Equal(tc.want.Price) {
+				t.Errorf("price row = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
